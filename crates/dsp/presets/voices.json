@@ -1,0 +1,12 @@
+[
+  {
+    "id": "clean", "name": "Clean", "category": "Everyday", "about": "Just you, exactly as you are.",
+    "color": "#d8dee9", "look": { "body": "blob", "eyes": "dot", "mouth": "smile", "top": "none" },
+    "chain": []
+  },
+  {
+    "id": "helium", "name": "Helium", "category": "Funny", "about": "You ate the balloon.",
+    "color": "#ffd166", "look": { "body": "round", "eyes": "big", "mouth": "small", "top": "none" },
+    "chain": [{ "kind": "pitch", "params": { "pitch": 7, "formant": 5 } }]
+  }
+]

@@ -4,5 +4,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+description = "Real-time voice effects, voice presets and offline clip rendering for Yapdeck"
 
 [dependencies]
+nnnoiseless = { version = "0.5.2", default-features = false }
+realfft = "3.5"
+serde.workspace = true
+serde_json.workspace = true
