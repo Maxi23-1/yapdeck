@@ -36,6 +36,7 @@ const LOOK_EVERY: Duration = Duration::from_secs(1);
 pub struct WindowState {
     /// Held while the window is being made, so that two requests do not make two.
     opening: Mutex<()>,
+    placement: Mutex<Placement>,
     /// Waits to put a minimised window to sleep.
     nap: Mutex<Option<JoinHandle<()>>>,
     /// Notices what the system does not report by itself.
@@ -123,12 +124,15 @@ fn open(app: &App) -> Result<()> {
     window.on_window_event(move |event| match event {
         WindowEvent::CloseRequested { .. } => {
             let handle = events.app_handle();
-            remember(handle);
             if !app::with(handle, |app| app.settings().close_to_tray) {
                 handle.exit(0);
             }
         }
-        WindowEvent::Resized(_) => minimised_or_not(&events),
+        WindowEvent::Moved(_) => note_placement(&events),
+        WindowEvent::Resized(_) => {
+            note_placement(&events);
+            minimised_or_not(&events);
+        }
         WindowEvent::Destroyed => app::with(events.app_handle(), App::window_closed),
         _ => {}
     });
@@ -167,6 +171,7 @@ fn restore(app: &App, window: &WebviewWindow) {
     if placement.width == 0 || !on_a_screen {
         return;
     }
+    *lock(&app.window.placement) = placement;
     let _ = window.set_position(PhysicalPosition::new(placement.x, placement.y));
     let _ = window.set_size(PhysicalSize::new(placement.width, placement.height));
     if placement.maximized {
@@ -174,35 +179,30 @@ fn restore(app: &App, window: &WebviewWindow) {
     }
 }
 
-/// Saves where the window is, if there is one.
-pub fn remember(handle: &AppHandle) {
-    let Some(window) = handle.get_webview_window(MAIN) else {
-        return;
-    };
-    let path = app::with(handle, |app| app.paths.window());
-    let before: Placement = store::load(&path);
+/// Notes where the window is. While it is maximised or minimised, the place it would go back to is
+/// still the one from before.
+fn note_placement(window: &WebviewWindow) {
     let is = |state: tauri::Result<bool>| state.unwrap_or(false);
-    let placement = if is(window.is_minimized()) {
-        before
-    } else if is(window.is_maximized()) {
-        // The size to go back to is the one from before.
-        Placement {
-            maximized: true,
-            ..before
+    if is(window.is_minimized()) || !is(window.is_visible()) {
+        return;
+    }
+    let maximized = is(window.is_maximized());
+    let bounds = (window.outer_position(), window.inner_size());
+    app::with(window.app_handle(), |app| {
+        let mut placement = lock(&app.window.placement);
+        placement.maximized = maximized;
+        if let (false, (Ok(at), Ok(size))) = (maximized, bounds) {
+            (placement.x, placement.y) = (at.x, at.y);
+            (placement.width, placement.height) = (size.width, size.height);
         }
-    } else {
-        let (Ok(at), Ok(size)) = (window.outer_position(), window.inner_size()) else {
-            return;
-        };
-        Placement {
-            x: at.x,
-            y: at.y,
-            width: size.width,
-            height: size.height,
-            maximized: false,
-        }
-    };
-    if placement != before {
+    });
+}
+
+/// Saves where the window was last seen.
+pub fn remember(app: &App) {
+    let path = app.paths.window();
+    let placement = *lock(&app.window.placement);
+    if placement != Placement::default() && placement != store::load(&path) {
         // Losing this only means that the window opens somewhere else.
         let _ = store::save(&path, &placement);
     }
@@ -279,6 +279,7 @@ impl App {
 
     /// Ends what only makes sense with a window.
     fn window_closed(&self) {
+        remember(self);
         for task in [&self.window.nap, &self.window.lookout] {
             if let Some(task) = lock(task).take() {
                 task.abort();

@@ -160,7 +160,7 @@ impl App {
         talk::hold(None);
         self.engine.set_voice(None);
         self.stop_remote();
-        window::remember(&self.handle);
+        window::remember(self);
         self.saver.finish();
         #[cfg(target_os = "linux")]
         if let Err(error) = crate::cable::remove() {
