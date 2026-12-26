@@ -1,6 +1,6 @@
 use super::{Context, Effect};
 use crate::catalog::{EffectSpec, ParamSpec};
-use crate::primitives::{Biquad, DelayLine, Lfo, OnePole, Ramp, Shape};
+use crate::primitives::{Filter, DelayLine, Lfo, OnePole, Ramp, Shape};
 
 pub(super) const SPEC: EffectSpec = EffectSpec {
     kind: "reverb",
@@ -37,7 +37,7 @@ struct Reverb {
     diffusers: [(DelayLine, f32); 4],
     lines: [Line; LINES],
     lfos: [Lfo; MODULATED],
-    low_cut: Biquad,
+    low_cut: Filter,
     level: Ramp,
     mix: Ramp,
     /// Decorrelates the right channel of stereo clips.
@@ -78,7 +78,7 @@ pub(super) fn build(context: &Context) -> Box<dyn Effect> {
             }
         }),
         lfos,
-        low_cut: Biquad::new(Shape::HighPass, rate, 140.0, 0.7, 0.0),
+        low_cut: Filter::new(Shape::HighPass, rate, 140.0, 0.7, 0.0),
         level: Ramp::new(1.0),
         mix: Ramp::new(0.0),
         flip: if context.channel == 0 { 1.0 } else { -1.0 },

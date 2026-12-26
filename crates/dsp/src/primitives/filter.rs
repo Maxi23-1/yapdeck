@@ -1,4 +1,4 @@
-use std::f32::consts::{PI, SQRT_2};
+use std::f32::consts::{FRAC_1_SQRT_2, PI};
 
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Shape {
@@ -9,80 +9,55 @@ pub(crate) enum Shape {
     HighShelf,
 }
 
-/// Second-order filter (RBJ cookbook), transposed direct form II.
+/// Second-order filter with a fixed response, built as a state-variable filter (Simper) because
+/// its state survives sweeping the frequency or gain without bumps.
 #[derive(Clone, Copy)]
-pub(crate) struct Biquad {
-    b: [f32; 3],
-    a: [f32; 2],
+pub(crate) struct Filter {
+    a: [f32; 3],
+    /// How much of the input, band and low signals make up the output.
+    mix: [f32; 3],
     z: [f32; 2],
 }
 
-impl Default for Biquad {
+impl Default for Filter {
     fn default() -> Self {
-        Self { b: [1.0, 0.0, 0.0], a: [0.0; 2], z: [0.0; 2] }
+        Self { a: [0.0; 3], mix: [1.0, 0.0, 0.0], z: [0.0; 2] }
     }
 }
 
-impl Biquad {
+impl Filter {
+    /// Q values that turn two cascaded low- or high-passes into a fourth-order Butterworth.
+    pub const BUTTERWORTH_4: [f32; 2] = [0.541_196_1, 1.306_563];
+    pub const BUTTERWORTH_2: f32 = FRAC_1_SQRT_2;
+
     pub fn new(shape: Shape, sample_rate: f32, hz: f32, q: f32, gain_db: f32) -> Self {
         let mut filter = Self::default();
         filter.set(shape, sample_rate, hz, q, gain_db);
         filter
     }
 
-    /// Changes the response and keeps the state, so it can be swept.
+    /// Changes the response and keeps the state. `gain_db` only matters to peaks and shelves.
     pub fn set(&mut self, shape: Shape, sample_rate: f32, hz: f32, q: f32, gain_db: f32) {
-        let w = 2.0 * PI * hz.clamp(1.0, sample_rate * 0.49) / sample_rate;
-        let (sin, cos) = w.sin_cos();
-        let alpha = sin / (2.0 * q.max(0.05));
+        let g = (PI * hz.clamp(1.0, sample_rate * 0.49) / sample_rate).tan();
+        let k = 1.0 / q;
         let amp = 10f32.powf(gain_db / 40.0);
-        let shelf = 2.0 * amp.sqrt() * alpha;
-        let (b, a) = match shape {
-            Shape::LowPass => {
-                let k = (1.0 - cos) / 2.0;
-                ([k, 2.0 * k, k], [1.0 + alpha, -2.0 * cos, 1.0 - alpha])
+        let (g, k, mix) = match shape {
+            Shape::LowPass => (g, k, [0.0, 0.0, 1.0]),
+            Shape::HighPass => (g, k, [1.0, -k, -1.0]),
+            Shape::Peak => (g, k / amp, [1.0, k / amp * (amp * amp - 1.0), 0.0]),
+            Shape::LowShelf => (g / amp.sqrt(), k, [1.0, k * (amp - 1.0), amp * amp - 1.0]),
+            Shape::HighShelf => {
+                (g * amp.sqrt(), k, [amp * amp, k * (1.0 - amp) * amp, 1.0 - amp * amp])
             }
-            Shape::HighPass => {
-                let k = (1.0 + cos) / 2.0;
-                ([k, -2.0 * k, k], [1.0 + alpha, -2.0 * cos, 1.0 - alpha])
-            }
-            Shape::Peak => (
-                [1.0 + alpha * amp, -2.0 * cos, 1.0 - alpha * amp],
-                [1.0 + alpha / amp, -2.0 * cos, 1.0 - alpha / amp],
-            ),
-            Shape::LowShelf => (
-                [
-                    amp * ((amp + 1.0) - (amp - 1.0) * cos + shelf),
-                    2.0 * amp * ((amp - 1.0) - (amp + 1.0) * cos),
-                    amp * ((amp + 1.0) - (amp - 1.0) * cos - shelf),
-                ],
-                [
-                    (amp + 1.0) + (amp - 1.0) * cos + shelf,
-                    -2.0 * ((amp - 1.0) + (amp + 1.0) * cos),
-                    (amp + 1.0) + (amp - 1.0) * cos - shelf,
-                ],
-            ),
-            Shape::HighShelf => (
-                [
-                    amp * ((amp + 1.0) + (amp - 1.0) * cos + shelf),
-                    -2.0 * amp * ((amp - 1.0) + (amp + 1.0) * cos),
-                    amp * ((amp + 1.0) + (amp - 1.0) * cos - shelf),
-                ],
-                [
-                    (amp + 1.0) - (amp - 1.0) * cos + shelf,
-                    2.0 * ((amp - 1.0) - (amp + 1.0) * cos),
-                    (amp + 1.0) - (amp - 1.0) * cos - shelf,
-                ],
-            ),
         };
-        self.b = b.map(|v| v / a[0]);
-        self.a = [a[1] / a[0], a[2] / a[0]];
+        let a = 1.0 / (1.0 + g * (g + k));
+        self.a = [a, g * a, g * g * a];
+        self.mix = mix;
     }
 
-    /// Lets everything through and keeps the state, so the change is only a coefficient step.
+    /// Lets everything through.
     pub fn bypass(&mut self) {
-        self.b = [1.0, 0.0, 0.0];
-        self.a = [0.0; 2];
+        self.mix = [1.0, 0.0, 0.0];
     }
 
     pub fn reset(&mut self) {
@@ -91,18 +66,15 @@ impl Biquad {
 
     #[inline]
     pub fn next(&mut self, x: f32) -> f32 {
-        let y = self.b[0] * x + self.z[0];
-        self.z[0] = self.b[1] * x - self.a[0] * y + self.z[1];
-        self.z[1] = self.b[2] * x - self.a[1] * y;
-        y
+        let v = x - self.z[1];
+        let band = self.a[0] * self.z[0] + self.a[1] * v;
+        let low = self.z[1] + self.a[1] * self.z[0] + self.a[2] * v;
+        self.z = [2.0 * band - self.z[0], 2.0 * low - self.z[1]];
+        self.mix[0] * x + self.mix[1] * band + self.mix[2] * low
     }
-
-    /// Q values that turn two cascaded low- or high-passes into a fourth-order Butterworth.
-    pub const BUTTERWORTH_4: [f32; 2] = [0.541_196_1, 1.306_563];
-    pub const BUTTERWORTH_2: f32 = 1.0 / SQRT_2;
 }
 
-/// State-variable filter that stays stable under fast cutoff modulation.
+/// State-variable filter with all its outputs, for sweeping and resonating.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Svf {
     g: f32,

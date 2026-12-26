@@ -1,6 +1,6 @@
 use super::{Context, Effect};
 use crate::catalog::{EffectSpec, ParamSpec};
-use crate::primitives::{db_to_gain, soft_clip, Biquad, DcBlock, Ramp, Shape};
+use crate::primitives::{db_to_gain, soft_clip, Filter, DcBlock, Ramp, Shape};
 
 pub(super) const SPEC: EffectSpec = EffectSpec {
     kind: "radio",
@@ -18,9 +18,9 @@ pub(super) const SPEC: EffectSpec = EffectSpec {
 
 struct Radio {
     sample_rate: f32,
-    low_cut: [Biquad; 2],
-    honk: Biquad,
-    high_cut: [Biquad; 2],
+    low_cut: [Filter; 2],
+    honk: Filter,
+    high_cut: [Filter; 2],
     grit: Ramp,
     mix: Ramp,
     dc: DcBlock,
@@ -29,9 +29,9 @@ struct Radio {
 pub(super) fn build(context: &Context) -> Box<dyn Effect> {
     Box::new(Radio {
         sample_rate: context.sample_rate,
-        low_cut: [Biquad::default(); 2],
-        honk: Biquad::default(),
-        high_cut: [Biquad::default(); 2],
+        low_cut: [Filter::default(); 2],
+        honk: Filter::default(),
+        high_cut: [Filter::default(); 2],
         grit: Ramp::new(0.0),
         mix: Ramp::new(1.0),
         dc: DcBlock::new(context.sample_rate),
@@ -42,7 +42,7 @@ impl Effect for Radio {
     fn configure(&mut self, params: &[f32]) {
         let &[low, high, honk, grit, mix] = params else { return };
         let rate = self.sample_rate;
-        for (i, q) in Biquad::BUTTERWORTH_4.into_iter().enumerate() {
+        for (i, q) in Filter::BUTTERWORTH_4.into_iter().enumerate() {
             self.low_cut[i].set(Shape::HighPass, rate, low, q, 0.0);
             self.high_cut[i].set(Shape::LowPass, rate, high.max(low), q, 0.0);
         }
@@ -68,7 +68,7 @@ impl Effect for Radio {
     }
 
     fn reset(&mut self) {
-        self.low_cut.iter_mut().chain(&mut self.high_cut).for_each(Biquad::reset);
+        self.low_cut.iter_mut().chain(&mut self.high_cut).for_each(Filter::reset);
         self.honk.reset();
         self.dc.reset();
         self.grit.finish();

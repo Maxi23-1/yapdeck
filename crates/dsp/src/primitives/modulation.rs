@@ -70,6 +70,13 @@ impl Lfo {
         self.phase
     }
 
+    /// The current sine value; then moves on by a whole block.
+    pub fn sine_over(&mut self, samples: usize) -> f32 {
+        let value = (self.phase * TAU).sin();
+        self.phase = (self.phase + self.step * samples as f32).fract();
+        value
+    }
+
     #[inline]
     pub fn sine(&mut self) -> f32 {
         (self.advance() * TAU).sin()

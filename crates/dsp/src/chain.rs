@@ -5,7 +5,7 @@ use crate::config::EffectConfig;
 use crate::effects::{self, Context, Effect, CONTROL_BLOCK};
 use crate::primitives::{flush_denormals, Limiter};
 
-const PARAM_SMOOTHING_S: f32 = 0.015;
+const PARAM_SMOOTHING_S: f32 = 0.025;
 const FADE_S: f32 = 0.012;
 const OUTPUT_CEILING: f32 = 0.98;
 
@@ -13,7 +13,7 @@ const OUTPUT_CEILING: f32 = 0.98;
 pub struct Chain {
     slots: Vec<Slot>,
     limiter: Limiter,
-    /// Samples left until the next control tick. Ticks are counted across calls so the result does
+    /// Samples left until the next control tick. Ticks are counted across calls, so the result does
     /// not depend on how the host slices its blocks.
     until_tick: usize,
 }
@@ -82,8 +82,12 @@ struct Slot {
     enabled: bool,
     fade: f32,
     fade_step: f32,
+    /// The effect was off and still holds old audio; it is reset at the next control tick.
+    stale: bool,
     /// Samples to keep feeding a freshly reset effect before its output is worth hearing.
     warm_up: usize,
+    /// Fades the input of a freshly reset effect in, so its delays never see a sudden start.
+    feed: f32,
 }
 
 struct Unit {
@@ -118,7 +122,9 @@ impl Slot {
             enabled: config.enabled,
             fade: if config.enabled { 1.0 } else { 0.0 },
             fade_step: 1.0 / (FADE_S * context.sample_rate),
+            stale: !config.enabled,
             warm_up: 0,
+            feed: 1.0,
         }
     }
 
@@ -139,13 +145,14 @@ impl Slot {
     /// Runs once per control block: moves parameters towards their targets.
     fn tick(&mut self) {
         let Some(unit) = &mut self.unit else { return };
-        let silent = self.fade == 0.0;
-        if unit.glide(silent) {
+        if unit.glide(self.stale) {
             unit.effect.configure(&unit.current);
         }
-        if silent && self.enabled && self.warm_up == 0 {
+        if self.stale && self.enabled {
             unit.effect.reset();
-            self.warm_up = unit.effect.latency() + 1;
+            self.stale = false;
+            self.warm_up = unit.effect.latency();
+            self.feed = 0.0;
         }
     }
 
@@ -153,28 +160,27 @@ impl Slot {
         let Some(unit) = &mut self.unit else { return };
         // A choice cannot be smoothed, so the effect fades out, switches, and fades back in.
         let audible = self.enabled && !unit.choice_pending();
-        if !audible && self.fade == 0.0 {
-            self.warm_up = 0;
+        if self.stale {
             return;
         }
-        if audible && self.fade == 1.0 {
+        if audible && self.fade == 1.0 && self.feed == 1.0 {
             unit.effect.process(block);
         } else {
             let mut wet = [0.0; CONTROL_BLOCK];
             let wet = &mut wet[..block.len()];
-            wet.copy_from_slice(block);
+            for (wet, &dry) in wet.iter_mut().zip(block.iter()) {
+                self.feed = (self.feed + self.fade_step).min(1.0);
+                *wet = dry * self.feed;
+            }
             unit.effect.process(wet);
-            for (dry, &wet) in block.iter_mut().zip(wet.iter()) {
-                if self.warm_up > 0 && audible {
-                    self.warm_up -= 1;
-                    if self.warm_up > 0 {
-                        continue;
-                    }
-                }
-                let step = if audible { self.fade_step } else { -self.fade_step };
+            let waiting = self.warm_up.min(block.len());
+            self.warm_up -= waiting;
+            let step = if audible { self.fade_step } else { -self.fade_step };
+            for (dry, &wet) in block.iter_mut().zip(wet.iter()).skip(waiting) {
                 self.fade = (self.fade + step).clamp(0.0, 1.0);
                 *dry += (wet - *dry) * self.fade;
             }
+            self.stale = !audible && self.fade == 0.0;
         }
         if block.iter().any(|x| !x.is_finite()) {
             block.fill(0.0);

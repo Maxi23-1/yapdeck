@@ -1,8 +1,15 @@
 use super::analysis::{Analysis, Mark};
+use crate::effects::CONTROL_BLOCK;
+use crate::primitives::{Noise, Ramp};
 
 const GRAINS: usize = 24;
 /// Longest fade-in of a grain; it covers the opening phase before the pulse.
 const RISE_S: f32 = 0.005;
+const SHORTEST_FADE_S: f32 = 0.001;
+/// Moving the pitch moves the harmonics on or off the formants; this is how fast and how far the
+/// loudness lost or gained that way is corrected.
+const LEVELLING_S: f32 = 0.06;
+const LEVELLING_RANGE: std::ops::RangeInclusive<f32> = 0.35..=6.0;
 
 /// What to do with one voiced epoch.
 #[derive(Clone, Copy)]
@@ -16,12 +23,14 @@ pub(crate) struct Grain {
 #[derive(Clone, Copy, Default)]
 struct Voice {
     active: bool,
+    voiced: bool,
     /// When the pulse is heard, in input samples.
     start: f64,
     /// Where the pulse is in the input.
     source: f64,
     speed: f32,
     rise: f32,
+    fall: f32,
     length: f32,
     gain: f32,
     /// Fades keep the power of unrelated material constant instead of its amplitude.
@@ -34,16 +43,40 @@ pub(crate) struct Synthesis {
     voices: [Voice; GRAINS],
     /// When the next pulse is due, in input samples.
     next: f64,
+    voiced: bool,
+    noise: Noise,
+    /// Correction applied to voiced grains.
+    levelling: Ramp,
+    levelling_on: bool,
+    /// Recent energy of the voice before and after, without the correction.
+    energy: (f32, f32),
+    /// The same, summed since the last control tick.
+    fresh_energy: (f32, f32),
 }
 
 impl Synthesis {
     pub fn new(sample_rate: f32) -> Self {
-        Self { sample_rate, voices: [Voice::default(); GRAINS], next: 0.0 }
+        Self {
+            sample_rate,
+            voices: [Voice::default(); GRAINS],
+            next: 0.0,
+            voiced: false,
+            noise: Noise::new(3),
+            levelling: Ramp::new(1.0),
+            levelling_on: false,
+            energy: (0.0, 0.0),
+            fresh_energy: (0.0, 0.0),
+        }
     }
 
     pub fn reset(&mut self) {
         self.voices = [Voice::default(); GRAINS];
         self.next = 0.0;
+        self.voiced = false;
+        self.levelling = Ramp::new(1.0);
+        self.levelling_on = false;
+        self.energy = (0.0, 0.0);
+        self.fresh_energy = (0.0, 0.0);
     }
 
     /// Adds the resynthesised voice to `out`, which lines up with the block pushed last.
@@ -56,21 +89,50 @@ impl Synthesis {
         unvoiced_formant: f32,
         mut plan: impl FnMut(&Mark) -> Grain,
     ) {
+        if analysis.block_starts_at_tick(out.len()) {
+            self.level();
+        }
         let start = analysis.block_start(out.len());
         let end = (start + out.len() as i64) as f64;
-        // A block reset or a long pause must not leave the schedule far behind.
-        self.next = self.next.max(start as f64 - f64::from(2.0 * analysis.unvoiced_hop()));
         loop {
             let mark = analysis.nearest(self.next);
             let rise = self.rise(&mark);
             if self.next - f64::from(rise) >= end {
                 break;
             }
-            self.start_grain(analysis, &mark, rise, unvoiced_formant, &mut plan);
+            // Voicing found at the last moment can ask for a longer fade than there is time for.
+            let shortest = rise.min(SHORTEST_FADE_S * self.sample_rate);
+            self.next = self.next.max(start as f64 + f64::from(shortest));
+            let fade_in = rise.min((self.next - start as f64) as f32);
+            self.start_grain(analysis, &mark, (fade_in, rise), unvoiced_formant, &mut plan);
         }
+        let mut voiced = [0.0; CONTROL_BLOCK];
+        let voiced = &mut voiced[..out.len()];
         for voice in self.voices.iter_mut().filter(|v| v.active) {
-            voice.add(analysis, start, out);
+            voice.add(analysis, start, if voice.voiced { voiced } else { out });
         }
+        for (i, (y, v)) in out.iter_mut().zip(voiced.iter()).enumerate() {
+            if self.levelling_on {
+                self.fresh_energy.0 += analysis.dry(start + i as i64).powi(2);
+                self.fresh_energy.1 += v * v;
+            }
+            *y += v * self.levelling.next();
+        }
+    }
+
+    /// Updates the loudness correction from what was heard during the last control block.
+    fn level(&mut self) {
+        self.levelling_on = self.voiced;
+        let (input, output) = std::mem::take(&mut self.fresh_energy);
+        if input == 0.0 {
+            return;
+        }
+        let blend = CONTROL_BLOCK as f32 / (LEVELLING_S * self.sample_rate);
+        self.energy.0 += (input - self.energy.0) * blend;
+        self.energy.1 += (output - self.energy.1) * blend;
+        let ratio = (self.energy.0 + 1e-9) / (self.energy.1 + 1e-9);
+        let (low, high) = LEVELLING_RANGE.into_inner();
+        self.levelling.set(ratio.sqrt().clamp(low, high));
     }
 
     fn rise(&self, mark: &Mark) -> f32 {
@@ -81,11 +143,19 @@ impl Synthesis {
         &mut self,
         analysis: &Analysis,
         mark: &Mark,
-        rise: f32,
+        (rise, fall): (f32, f32),
         unvoiced_formant: f32,
         plan: &mut impl FnMut(&Mark) -> Grain,
     ) {
-        let mut voice = Voice { active: true, start: self.next, rise, ..Voice::default() };
+        let mut voice = Voice {
+            active: true,
+            voiced: mark.voiced,
+            start: self.next,
+            rise,
+            fall,
+            ..Voice::default()
+        };
+        self.voiced = mark.voiced;
         if mark.voiced {
             let grain = plan(mark);
             voice.source = mark.time;
@@ -96,9 +166,12 @@ impl Synthesis {
             self.next += f64::from(grain.period);
         } else {
             let hop = f64::from(analysis.unvoiced_hop());
+            // Grains read faster than they play overlap in the input; an uneven rhythm keeps that
+            // from ringing like a comb filter.
+            let usual = hop * f64::from(self.noise.range(0.7, 1.3));
             let length = analysis
                 .voice_onset(self.next + 0.25 * hop, self.next + 1.6 * hop)
-                .map_or(hop, |onset| onset - self.next);
+                .map_or(usual, |onset| onset - self.next);
             voice.source = self.next;
             voice.speed = unvoiced_formant;
             voice.length = length as f32;
@@ -114,7 +187,7 @@ impl Synthesis {
 impl Voice {
     fn add(&mut self, analysis: &Analysis, block_start: i64, out: &mut [f32]) {
         let offset = (block_start as f64 - self.start) as f32;
-        let fall = self.rise.min(self.length);
+        let fall = self.fall.min(self.length);
         for (i, y) in out.iter_mut().enumerate() {
             let t = offset + i as f32;
             if t <= -self.rise || t >= self.length {

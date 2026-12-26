@@ -2,7 +2,7 @@
 
 use std::f32::consts::PI;
 
-use crate::primitives::{time_coefficient, Biquad, Envelope, Noise, Shape};
+use crate::primitives::{time_coefficient, Envelope, Filter, Noise, Shape};
 
 pub(super) const BANDS: usize = 24;
 const LOWEST_HZ: f32 = 95.0;
@@ -140,8 +140,8 @@ impl BandTransfer {
 
 /// Noise that follows the energy above the top band, where "s" and "t" live.
 struct Hiss {
-    detect: [Biquad; 2],
-    colour: Biquad,
+    detect: [Filter; 2],
+    colour: Filter,
     level: Envelope,
     noise: Noise,
 }
@@ -149,16 +149,16 @@ struct Hiss {
 impl Hiss {
     fn new(sample_rate: f32) -> Self {
         Self {
-            detect: Biquad::BUTTERWORTH_4
-                .map(|q| Biquad::new(Shape::HighPass, sample_rate, 5_500.0, q, 0.0)),
-            colour: Biquad::new(Shape::HighPass, sample_rate, 5_500.0, 0.7, 0.0),
+            detect: Filter::BUTTERWORTH_4
+                .map(|q| Filter::new(Shape::HighPass, sample_rate, 5_500.0, q, 0.0)),
+            colour: Filter::new(Shape::HighPass, sample_rate, 5_500.0, 0.7, 0.0),
             level: Envelope::new(sample_rate, 0.002, 0.012),
             noise: Noise::new(91),
         }
     }
 
     fn reset(&mut self) {
-        self.detect.iter_mut().for_each(Biquad::reset);
+        self.detect.iter_mut().for_each(Filter::reset);
         self.colour.reset();
         self.level.reset();
     }

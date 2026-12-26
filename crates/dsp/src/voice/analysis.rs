@@ -1,4 +1,5 @@
 use super::tracker::{Tracker, MIN_HZ};
+use crate::effects::CONTROL_BLOCK;
 use crate::primitives::hermite;
 
 /// Total delay of the voice path.
@@ -12,12 +13,18 @@ const SEARCH: f32 = 0.18;
 const PULL: f32 = 0.4;
 
 /// One glottal pulse, or an evenly spaced placeholder in unvoiced sound.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 pub(crate) struct Mark {
     /// In input samples since the start.
     pub time: f64,
     pub period: f32,
     pub voiced: bool,
+}
+
+impl Mark {
+    fn unvoiced(time: f64, hop: f32) -> Self {
+        Self { time, period: hop, voiced: false }
+    }
 }
 
 /// Recent input, its pitch and its epochs.
@@ -38,14 +45,15 @@ impl Analysis {
     pub fn new(sample_rate: f32) -> Self {
         let latency = (LATENCY_S * sample_rate).round() as usize;
         let reach = latency + (3.0 * sample_rate / MIN_HZ) as usize + 256;
+        let unvoiced_hop = UNVOICED_HOP_S * sample_rate;
         Self {
             latency,
             mark_lag: f64::from(MARK_LAG_S * sample_rate),
-            unvoiced_hop: UNVOICED_HOP_S * sample_rate,
+            unvoiced_hop,
             ring: vec![0.0; reach.next_power_of_two()],
             now: 0,
             tracker: Tracker::new(sample_rate),
-            marks: [Mark::default(); MARKS],
+            marks: [Mark::unvoiced(0.0, unvoiced_hop); MARKS],
             last_mark: 0,
             polarity: 1.0,
         }
@@ -55,7 +63,7 @@ impl Analysis {
         self.ring.fill(0.0);
         self.now = 0;
         self.tracker.reset();
-        self.marks = [Mark::default(); MARKS];
+        self.marks = [Mark::unvoiced(0.0, self.unvoiced_hop); MARKS];
         self.last_mark = 0;
     }
 
@@ -70,11 +78,24 @@ impl Analysis {
     pub fn push(&mut self, block: &[f32]) {
         let mask = self.ring.len() - 1;
         for &x in block {
+            if self.at_tick() {
+                self.place_marks();
+            }
             self.ring[self.now as usize & mask] = x;
             self.now += 1;
             self.tracker.push(x);
         }
-        self.place_marks();
+    }
+
+    /// Whether a control block starts here. Decisions are only taken at these moments, which
+    /// makes them independent of how blocks are sliced.
+    fn at_tick(&self) -> bool {
+        self.now % CONTROL_BLOCK as i64 == 0
+    }
+
+    /// The same question about the start of the block pushed last.
+    pub fn block_starts_at_tick(&self, block: usize) -> bool {
+        (self.now - block as i64) % CONTROL_BLOCK as i64 == 0
     }
 
     /// Input position that the first sample of the block pushed last corresponds to.
@@ -148,7 +169,7 @@ impl Analysis {
                 if time > horizon {
                     return;
                 }
-                Mark { time, period: self.unvoiced_hop, voiced: false }
+                Mark::unvoiced(time, self.unvoiced_hop)
             };
             self.last_mark = (self.last_mark + 1) % MARKS;
             self.marks[self.last_mark] = mark;

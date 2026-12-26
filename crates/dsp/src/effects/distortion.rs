@@ -75,7 +75,7 @@ impl Effect for Distortion {
         self.drive.set(db_to_gain(drive));
         // Speech sits around -20 dBFS; this keeps it about as loud at every drive setting.
         let typical = 0.14;
-        let driven = bend(self.curve, typical * db_to_gain(drive)).abs().max(0.3);
+        let driven = bend(self.curve, typical * db_to_gain(drive)).abs();
         self.level.set((typical / driven).min(1.0));
         for filter in &mut self.tone {
             filter.set(self.sample_rate, tone);

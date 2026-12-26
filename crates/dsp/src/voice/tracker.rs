@@ -1,6 +1,6 @@
 //! Pitch tracking with the normalised square difference (McLeod) on a decimated signal.
 
-use crate::primitives::{dot, Biquad, Shape};
+use crate::primitives::{dot, Filter, Shape};
 
 pub(super) const MIN_HZ: f32 = 60.0;
 const MAX_HZ: f32 = 1000.0;
@@ -13,6 +13,8 @@ const HOP_S: f32 = 0.003;
 const FLOOR: f32 = 6e-4;
 const VOICED_ON: f32 = 0.62;
 const VOICED_OFF: f32 = 0.45;
+const VOICED_ON_HIGH: f32 = 0.85;
+const HIGH_VOICE_HZ: f32 = 420.0;
 /// The first peak this close to the best one wins, which avoids picking a multiple of the period.
 const FIRST_PEAK: f32 = 0.88;
 const CONTINUITY_BONUS: f32 = 1.12;
@@ -23,7 +25,7 @@ const RING: usize = 2048;
 pub(super) struct Tracker {
     decimation: usize,
     until_sample: usize,
-    band: [Biquad; 2],
+    band: [Filter; 2],
     /// Group delay of the band filter, in input samples.
     band_delay: f64,
     skew: f32,
@@ -36,12 +38,13 @@ pub(super) struct Tracker {
     window: usize,
     min_lag: usize,
     max_lag: usize,
+    suspicious_lag: usize,
     frame: Vec<f32>,
     similarity: Vec<f32>,
 
     period: Option<f32>,
-    /// An octave jump has to show up in two frames in a row before it is believed.
-    suspect: bool,
+    /// What the last frame suggested, believed or not.
+    candidate: Option<f32>,
 }
 
 impl Tracker {
@@ -53,10 +56,10 @@ impl Tracker {
         Self {
             decimation,
             until_sample: decimation,
-            band: Biquad::BUTTERWORTH_4
-                .map(|q| Biquad::new(Shape::LowPass, sample_rate, BAND_HZ, q, 0.0)),
+            band: Filter::BUTTERWORTH_4
+                .map(|q| Filter::new(Shape::LowPass, sample_rate, BAND_HZ, q, 0.0)),
             band_delay: f64::from(
-                Biquad::BUTTERWORTH_4.iter().map(|q| 1.0 / q).sum::<f32>()
+                Filter::BUTTERWORTH_4.iter().map(|q| 1.0 / q).sum::<f32>()
                     / (std::f32::consts::TAU * BAND_HZ)
                     * sample_rate,
             ),
@@ -68,21 +71,22 @@ impl Tracker {
             window,
             min_lag: (rate / MAX_HZ).floor() as usize,
             max_lag,
+            suspicious_lag: (rate / HIGH_VOICE_HZ) as usize,
             frame: vec![0.0; window + max_lag + 1],
             similarity: vec![0.0; max_lag + 2],
             period: None,
-            suspect: false,
+            candidate: None,
         }
     }
 
     pub fn reset(&mut self) {
-        self.band.iter_mut().for_each(Biquad::reset);
+        self.band.iter_mut().for_each(Filter::reset);
         self.ring.fill(0.0);
         self.count = 0;
         self.until_sample = self.decimation;
         self.until_frame = 1;
         self.period = None;
-        self.suspect = false;
+        self.candidate = None;
     }
 
     pub fn push(&mut self, x: f32) {
@@ -145,17 +149,15 @@ impl Tracker {
             *slot = self.ring[(start + i as i64).rem_euclid(RING as i64) as usize];
         }
         let found = self.find_period();
-        let accepted = match (found, self.period) {
-            (Some(new), Some(old)) if !(0.7..1.45).contains(&(new / old)) && !self.suspect => {
-                self.suspect = true;
-                Some(old)
-            }
-            _ => {
-                self.suspect = false;
-                found
-            }
+        let near = |a: Option<f32>, b: Option<f32>| match (a, b) {
+            (Some(a), Some(b)) => (0.7..1.45).contains(&(a / b)),
+            _ => false,
         };
-        self.period = accepted;
+        // Where a voice starts, or seems to jump an octave, one frame alone proves nothing.
+        if found.is_none() || near(found, self.period) || near(found, self.candidate) {
+            self.period = found;
+        }
+        self.candidate = found;
     }
 
     fn find_period(&mut self) -> Option<f32> {
@@ -192,7 +194,12 @@ impl Tracker {
         let best = peaks().map(|lag| weigh(lag, s[lag])).fold(0.0, f32::max);
         let lag = peaks().find(|&lag| weigh(lag, s[lag]) >= FIRST_PEAK * best)?;
 
-        let threshold = if previous.is_some() { VOICED_OFF } else { VOICED_ON };
+        let threshold = match previous {
+            Some(_) => VOICED_OFF,
+            // The first pulse of a low voice rings like a short, high note.
+            None if lag < self.suspicious_lag => VOICED_ON_HIGH,
+            None => VOICED_ON,
+        };
         if s[lag] < threshold {
             return None;
         }

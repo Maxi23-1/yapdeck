@@ -49,7 +49,7 @@ pub(super) fn build(context: &Context) -> Box<dyn Effect> {
         analysis: Analysis::new(rate),
         singers: std::array::from_fn(|i| {
             let mut lfo = Lfo::at(i as f32 * 0.29);
-            lfo.set(rate / super::CONTROL_BLOCK as f32, DRIFT_HZ[i]);
+            lfo.set(rate, DRIFT_HZ[i]);
             Singer {
                 synthesis: Synthesis::new(rate),
                 lfo,
@@ -86,7 +86,7 @@ impl Effect for Harmonizer {
             *x = self.analysis.dry(start + i as i64) * self.dry.next();
         }
         for singer in &mut self.singers {
-            let wander = singer.lfo.sine() * DRIFT_SEMITONES * self.drift;
+            let wander = singer.lfo.sine_over(block.len()) * DRIFT_SEMITONES * self.drift;
             if singer.level.is_silent() {
                 continue;
             }

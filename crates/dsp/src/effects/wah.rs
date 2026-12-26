@@ -17,6 +17,9 @@ pub(super) const SPEC: EffectSpec = EffectSpec {
     ],
 };
 
+/// Samples between filter updates; often enough to sound continuous.
+const RETUNE_EVERY: usize = 4;
+
 struct Wah {
     sample_rate: f32,
     follow: bool,
@@ -26,6 +29,7 @@ struct Wah {
     lfo: Lfo,
     level: Envelope,
     filter: Svf,
+    until_retune: usize,
     mix: Ramp,
 }
 
@@ -39,6 +43,7 @@ pub(super) fn build(context: &Context) -> Box<dyn Effect> {
         lfo: Lfo::default(),
         level: Envelope::new(context.sample_rate, 0.008, 0.12),
         filter: Svf::default(),
+        until_retune: 0,
         mix: Ramp::new(1.0),
     })
 }
@@ -55,20 +60,19 @@ impl Effect for Wah {
     }
 
     fn process(&mut self, block: &mut [f32]) {
-        for chunk in block.chunks_mut(4) {
-            let mut swing = 0.0;
-            for x in chunk.iter() {
-                let level = self.level.next(*x);
-                let wave = self.lfo.sine();
-                swing = if self.follow { (level * 6.0).min(1.0) * 2.0 - 1.0 } else { wave };
+        for x in block {
+            let level = self.level.next(*x);
+            let wave = self.lfo.sine();
+            if self.until_retune == 0 {
+                self.until_retune = RETUNE_EVERY;
+                let swing = if self.follow { (level * 6.0).min(1.0) * 2.0 - 1.0 } else { wave };
+                let hz = self.freq * (swing * self.range * 0.5).exp2();
+                self.filter.set(self.sample_rate, hz, self.resonance);
             }
-            let hz = self.freq * (swing * self.range * 0.5).exp2();
-            self.filter.set(self.sample_rate, hz, self.resonance);
-            for x in chunk {
-                let (low, band, _) = self.filter.next(*x);
-                let wet = band * 1.6 + low * 0.35;
-                *x += (wet - *x) * self.mix.next();
-            }
+            self.until_retune -= 1;
+            let (low, band, _) = self.filter.next(*x);
+            let wet = band * 1.6 + low * 0.35;
+            *x += (wet - *x) * self.mix.next();
         }
     }
 

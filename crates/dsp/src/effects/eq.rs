@@ -1,6 +1,6 @@
 use super::{Context, Effect};
 use crate::catalog::{EffectSpec, ParamSpec};
-use crate::primitives::{Biquad, Shape};
+use crate::primitives::{Filter, Shape};
 
 pub(super) const SPEC: EffectSpec = EffectSpec {
     kind: "eq",
@@ -26,21 +26,21 @@ const HIGH_CUT_OFF: f32 = 19_500.0;
 
 struct Eq {
     sample_rate: f32,
-    low_cut: Biquad,
-    bass: Biquad,
-    middle: Biquad,
-    treble: Biquad,
-    high_cut: Biquad,
+    low_cut: Filter,
+    bass: Filter,
+    middle: Filter,
+    treble: Filter,
+    high_cut: Filter,
 }
 
 pub(super) fn build(context: &Context) -> Box<dyn Effect> {
     Box::new(Eq {
         sample_rate: context.sample_rate,
-        low_cut: Biquad::default(),
-        bass: Biquad::default(),
-        middle: Biquad::default(),
-        treble: Biquad::default(),
-        high_cut: Biquad::default(),
+        low_cut: Filter::default(),
+        bass: Filter::default(),
+        middle: Filter::default(),
+        treble: Filter::default(),
+        high_cut: Filter::default(),
     })
 }
 
@@ -48,7 +48,7 @@ impl Effect for Eq {
     fn configure(&mut self, params: &[f32]) {
         let &[low_cut, bass, mid_freq, mid, width, treble, high_cut] = params else { return };
         let rate = self.sample_rate;
-        let q = Biquad::BUTTERWORTH_2;
+        let q = Filter::BUTTERWORTH_2;
         if low_cut > LOW_CUT_OFF {
             self.low_cut.set(Shape::HighPass, rate, low_cut, q, 0.0);
         } else {

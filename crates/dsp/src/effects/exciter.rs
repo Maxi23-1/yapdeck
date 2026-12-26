@@ -1,6 +1,6 @@
 use super::{Context, Effect};
 use crate::catalog::{EffectSpec, ParamSpec};
-use crate::primitives::{soft_clip, Biquad, Ramp, Shape};
+use crate::primitives::{soft_clip, Filter, Ramp, Shape};
 
 pub(super) const SPEC: EffectSpec = EffectSpec {
     kind: "exciter",
@@ -16,16 +16,16 @@ pub(super) const SPEC: EffectSpec = EffectSpec {
 struct Exciter {
     sample_rate: f32,
     amount: Ramp,
-    before: Biquad,
-    after: Biquad,
+    before: Filter,
+    after: Filter,
 }
 
 pub(super) fn build(context: &Context) -> Box<dyn Effect> {
     Box::new(Exciter {
         sample_rate: context.sample_rate,
         amount: Ramp::new(0.0),
-        before: Biquad::default(),
-        after: Biquad::default(),
+        before: Filter::default(),
+        after: Filter::default(),
     })
 }
 

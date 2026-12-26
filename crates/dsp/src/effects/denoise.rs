@@ -14,12 +14,13 @@ pub(super) const SPEC: EffectSpec = EffectSpec {
 
 const FRAME: usize = DenoiseState::FRAME_SIZE;
 const NETWORK_RATE: f32 = 48_000.0;
+/// Frames of history inside the network, rounded up.
+const FLUSH_FRAMES: usize = 5;
 /// The network works on 16-bit sample values.
 const SCALE: f32 = 32_768.0;
 
 struct Denoise {
     state: Box<DenoiseState<'static>>,
-    fresh: Box<DenoiseState<'static>>,
     /// Converters to and from 48 kHz, when the chain runs at another rate.
     converters: Option<(StreamResampler, StreamResampler)>,
     input: [f32; FRAME],
@@ -42,10 +43,8 @@ pub(super) fn build(context: &Context) -> Box<dyn Effect> {
         StreamResampler::LATENCY as f32 * (1.0 + rate / NETWORK_RATE)
     };
     let latency = queued + (frame + conversion).round() as usize - 1;
-    let state = DenoiseState::new();
     Box::new(Denoise {
-        fresh: state.clone(),
-        state,
+        state: DenoiseState::new(),
         converters: (!native).then(|| {
             (StreamResampler::new(rate, NETWORK_RATE), StreamResampler::new(NETWORK_RATE, rate))
         }),
@@ -106,7 +105,10 @@ impl Effect for Denoise {
     }
 
     fn reset(&mut self) {
-        (*self.state).clone_from(&self.fresh);
+        // The network cannot be reset without allocating; silence pushes the old audio out.
+        for _ in 0..FLUSH_FRAMES {
+            self.state.process_frame(&mut [0.0; FRAME], &[0.0; FRAME]);
+        }
         if let Some((a, b)) = &mut self.converters {
             a.reset();
             b.reset();
