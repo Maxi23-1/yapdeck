@@ -184,7 +184,7 @@ impl Library {
     }
 
     /// The first collection called `name`, created if there is none.
-    pub fn collection_named(&mut self, name: &str, color: u8) -> Id {
+    pub fn collection_named(&mut self, name: &str, color: u8, emoji: &str) -> Id {
         if let Some(known) = self.collections.iter().find(|c| c.name == name) {
             return known.id.clone();
         }
@@ -193,6 +193,7 @@ impl Library {
             id: id.clone(),
             name: name.to_owned(),
             color,
+            emoji: Some(emoji.to_owned()),
             ..Collection::default()
         });
         id
@@ -280,8 +281,8 @@ mod tests {
     #[test]
     fn collections_are_removed_from_sounds() {
         let mut library = library(&["a", "b"]);
-        let memes = library.collection_named("Memes", 3);
-        assert_eq!(library.collection_named("Memes", 5), memes);
+        let memes = library.collection_named("Memes", 3, "😂");
+        assert_eq!(library.collection_named("Memes", 5, "😂"), memes);
         library.assign(&ids(&["a", "b"]), &memes, true);
         library.assign(&ids(&["a"]), &memes, true);
         assert_eq!(library.sounds[0].collections, std::slice::from_ref(&memes));

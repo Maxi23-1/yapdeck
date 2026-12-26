@@ -325,11 +325,14 @@ impl App {
                 .cache()
                 .join(format!("starter-{}.wav", starter.id));
             write_wav(&path, &samples)?;
-            let color = starter_sounds()
-                .iter()
-                .position(|sound| sound.category == starter.category);
-            let color = color.unwrap_or_default() as u8 % 12;
-            let collection = lock(&self.library).collection_named(starter.category, color);
+            let (color, emoji) = match starter.category {
+                "Reactions" => (9, "😂"),
+                "Cartoon" => (2, "🤪"),
+                "Drums" => (0, "🥁"),
+                "Games" => (7, "🎮"),
+                _ => (8, "👻"),
+            };
+            let collection = lock(&self.library).collection_named(starter.category, color, emoji);
             self.add_sound(
                 Arrival {
                     path,

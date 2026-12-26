@@ -318,4 +318,8 @@
     margin-top: -14px;
     inset-inline-end: 12px;
   }
+  /* Next to the heart, whichever way the title itself is written. */
+  :global([dir="rtl"]) .title {
+    text-align: right;
+  }
 </style>

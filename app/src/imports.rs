@@ -258,8 +258,11 @@ impl Job {
     async fn download_elsewhere(&self, track: &ImportTrack) -> Option<Arrival> {
         let sources = app::with(&self.handle, |app| app.sources().clone());
         let matches = sources.match_track_on(SourceId::SoundCloud, track).await;
-        // Official uploads are often a preview of half a minute.
-        let whole = |duration: f32| track.duration.is_none_or(|wanted| duration > wanted * 0.8);
+        // Official uploads are often a preview of half a minute, others are long live versions.
+        let whole = |duration: f32| {
+            let wanted = track.duration.unwrap_or(duration);
+            (wanted * 0.85..=wanted * 1.15).contains(&duration)
+        };
         let good = matches.ok()?.into_iter().filter(|found| {
             found.confidence >= SURE_ENOUGH && found.hit.duration.is_none_or(whole)
         });

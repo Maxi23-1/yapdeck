@@ -25,8 +25,8 @@ use windows_sys::{
             Input::{
                 GetRawInputData,
                 KeyboardAndMouse::{
-                    GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_MBUTTON, VK_MENU, VK_RWIN, VK_SHIFT,
-                    VK_XBUTTON1, VK_XBUTTON2,
+                    GetAsyncKeyState, MapVirtualKeyW, MAPVK_VK_TO_VSC_EX, VK_CONTROL, VK_LWIN,
+                    VK_MBUTTON, VK_MENU, VK_RWIN, VK_SHIFT, VK_XBUTTON1, VK_XBUTTON2,
                 },
                 RegisterRawInputDevices, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER,
                 RAWKEYBOARD, RIDEV_INPUTSINK, RIDEV_REMOVE, RID_INPUT, RIM_TYPEKEYBOARD,
@@ -176,7 +176,8 @@ unsafe fn watch_keyboard(window: windows_sys::Win32::Foundation::HWND, on: bool)
     RegisterRawInputDevices(&device, 1, size_of::<RAWINPUTDEVICE>() as u32) != 0
 }
 
-/// The key and whether it went down. `None` for keys pressed by programs, ours included.
+/// The key and whether it went down. `None` for the keys we press ourselves. Those of other
+/// programs count, because macro keyboards and Stream Decks work that way.
 unsafe fn read(handle: HRAWINPUT) -> Option<(Key, bool)> {
     let mut input: RAWINPUT = std::mem::zeroed();
     let mut size = size_of::<RAWINPUT>() as u32;
@@ -187,11 +188,12 @@ unsafe fn read(handle: HRAWINPUT) -> Option<(Key, bool)> {
         &mut size,
         size_of::<RAWINPUTHEADER>() as u32,
     );
-    let from_hardware = !input.header.hDevice.is_null();
-    if read == u32::MAX || input.header.dwType != RIM_TYPEKEYBOARD || !from_hardware {
+    if read == u32::MAX || input.header.dwType != RIM_TYPEKEYBOARD {
         return None;
     }
-    decode(&input.data.keyboard)
+    let keyboard = &input.data.keyboard;
+    let ours = keyboard.ExtraInformation == crate::talk::OURS;
+    (!ours).then(|| decode(keyboard)).flatten()
 }
 
 fn decode(keyboard: &RAWKEYBOARD) -> Option<(Key, bool)> {
@@ -206,7 +208,12 @@ fn decode(keyboard: &RAWKEYBOARD) -> Option<(Key, bool)> {
         f if f & RI_KEY_E1 != 0 => 0xE100,
         _ => 0,
     };
-    let key = Key::from_scan(prefix | keyboard.MakeCode & 0x7F)?;
+    let scan = match keyboard.MakeCode {
+        // Programs may press a key by its meaning only.
+        0 => unsafe { MapVirtualKeyW(keyboard.VKey as u32, MAPVK_VK_TO_VSC_EX) as u16 },
+        code => prefix | code & 0x7F,
+    };
+    let key = Key::from_scan(scan)?;
     Some((key, flags & RI_KEY_BREAK == 0))
 }
 

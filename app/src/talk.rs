@@ -4,6 +4,10 @@ use crate::hotkeys::Key;
 
 pub const SUPPORTED: bool = cfg!(windows);
 
+/// Marks the keys we press, so that they are not taken for the user's.
+#[cfg(windows)]
+pub const OURS: u32 = 0x5941_5044;
+
 /// Holds `key` down, or lets go with `None`. Doing it again changes nothing.
 #[cfg(windows)]
 pub fn hold(key: Option<Key>) {
@@ -87,7 +91,7 @@ mod system {
             wScan: scan & 0xFF,
             dwFlags: flags,
             time: 0,
-            dwExtraInfo: 0,
+            dwExtraInfo: super::OURS as usize,
         };
         INPUT {
             r#type: INPUT_KEYBOARD,
@@ -113,7 +117,7 @@ mod system {
             mouseData: data,
             dwFlags: flags,
             time: 0,
-            dwExtraInfo: 0,
+            dwExtraInfo: super::OURS as usize,
         };
         INPUT {
             r#type: INPUT_MOUSE,
