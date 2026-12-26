@@ -1,0 +1,279 @@
+//! Sound devices, and whether sounds and effects reach other programs.
+
+use crate::{
+    app::App,
+    error::{AppError, Result},
+    model::{Route, Settings},
+    util::lock,
+};
+use serde::Serialize;
+use std::sync::Mutex;
+use yapdeck_engine::{list_devices, DeviceList};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+pub struct MicStatus {
+    pub supported: bool,
+    pub attached: bool,
+    pub outdated: bool,
+    pub live: bool,
+}
+
+/// What was last learned from the system, because asking takes tens of milliseconds.
+#[derive(Default)]
+pub struct Mic {
+    devices: Mutex<DeviceList>,
+    component: Mutex<MicStatus>,
+    #[cfg(windows)]
+    section: Mutex<Option<yapdeck_bus::Section>>,
+}
+
+impl Mic {
+    pub fn devices(&self) -> DeviceList {
+        lock(&self.devices).clone()
+    }
+}
+
+impl App {
+    /// Looks at the system's devices again. Slow: never call it on the main thread.
+    pub fn refresh_devices(&self) {
+        let devices = list_devices();
+        let changed = std::mem::replace(&mut *lock(&self.mic.devices), devices.clone()) != devices;
+        if changed {
+            self.announce_devices();
+        }
+        self.refresh_mic();
+        // The virtual cable may have appeared or gone.
+        self.apply_audio_settings();
+    }
+
+    /// Checks whether the chosen microphone has the component.
+    pub fn refresh_mic(&self) -> MicStatus {
+        let input = self.settings().input;
+        let fresh = component::inspect(input.as_deref());
+        let changed = std::mem::replace(&mut *lock(&self.mic.component), fresh) != fresh;
+        if changed {
+            self.announce_mic();
+        }
+        self.mic_status()
+    }
+
+    pub fn mic_status(&self) -> MicStatus {
+        MicStatus {
+            live: self.is_live(|| self.engine.levels().capturing),
+            ..*lock(&self.mic.component)
+        }
+    }
+
+    /// Whether some program is recording, so that others can hear us. `capturing` says whether the
+    /// engine is getting microphone audio, which settles it for every route but the direct one.
+    #[cfg(windows)]
+    pub fn is_live(&self, capturing: impl FnOnce() -> bool) -> bool {
+        /// Recording programs move the heartbeat every few milliseconds.
+        const RECENT_MS: u64 = 500;
+        if self.settings().route != Route::Direct {
+            return capturing();
+        }
+        let mut section = lock(&self.mic.section);
+        if section.is_none() {
+            *section = yapdeck_bus::Section::open();
+        }
+        let now = yapdeck_bus::now_ms();
+        section.as_ref().is_some_and(|section| {
+            section.slots.iter().any(|slot| {
+                let beat = slot.heartbeat.load(std::sync::atomic::Ordering::Relaxed);
+                slot.is_live(now) && now.saturating_sub(beat) < RECENT_MS
+            })
+        })
+    }
+
+    #[cfg(not(windows))]
+    pub fn is_live(&self, capturing: impl FnOnce() -> bool) -> bool {
+        capturing()
+    }
+
+    /// Whether playing to others leads anywhere.
+    pub fn reaches_others(&self) -> bool {
+        let settings = self.settings();
+        match settings.route {
+            Route::Direct => lock(&self.mic.component).attached,
+            Route::Virtual => self.cable(&settings).is_some(),
+            Route::Off => false,
+        }
+    }
+
+    /// The virtual cable to play into: the chosen one, our own, or any.
+    pub fn cable(&self, settings: &Settings) -> Option<String> {
+        if settings.virtual_output.is_some() {
+            return settings.virtual_output.clone();
+        }
+        let devices = lock(&self.mic.devices);
+        let cables = || devices.outputs.iter().filter(|device| device.is_virtual);
+        cables()
+            .find(|device| device.name.contains("Yapdeck"))
+            .or_else(|| cables().next())
+            .map(|device| device.id.clone())
+    }
+
+    /// Installs the component on the chosen microphone. Shows the Windows permission prompt and
+    /// waits for it.
+    pub fn attach_mic(&self) -> Result<MicStatus> {
+        component::attach(self.settings().input.as_deref())?;
+        Ok(self.refresh_mic())
+    }
+
+    pub fn detach_mic(&self) -> Result<MicStatus> {
+        component::detach()?;
+        Ok(self.refresh_mic())
+    }
+}
+
+#[cfg(windows)]
+mod component {
+    use super::*;
+    use std::path::PathBuf;
+    use yapdeck_engine::{raw_id, Direction};
+    use yapdeck_mic_setup::{endpoint_guid, is_attached, is_current, run_elevated, Outcome};
+
+    /// Next to the program both when installed and in a cargo target folder.
+    fn library() -> Result<PathBuf> {
+        let library = std::env::current_exe()?.with_file_name("yapdeck_apo.dll");
+        if library.exists() {
+            Ok(library)
+        } else {
+            Err(AppError::new("io", "yapdeck_apo.dll is missing"))
+        }
+    }
+
+    pub fn inspect(input: Option<&str>) -> MicStatus {
+        let attached =
+            raw_id(input, Direction::Input).is_some_and(|id| is_attached(endpoint_guid(&id)));
+        MicStatus {
+            supported: true,
+            attached,
+            outdated: attached && library().is_ok_and(|library| !is_current(&library)),
+            live: false,
+        }
+    }
+
+    pub fn attach(input: Option<&str>) -> Result<()> {
+        let device = raw_id(input, Direction::Input).ok_or_else(AppError::not_found)?;
+        let library = library()?;
+        let library = library
+            .to_str()
+            .ok_or_else(|| AppError::unsupported("the program's folder name"))?;
+        elevated(&["attach", library, endpoint_guid(&device)])
+    }
+
+    pub fn detach() -> Result<()> {
+        elevated(&["uninstall"])
+    }
+
+    fn elevated(arguments: &[&str]) -> Result<()> {
+        match run_elevated(arguments)? {
+            Outcome::Done => Ok(()),
+            Outcome::Declined => Err(AppError::declined()),
+            Outcome::Failed(code) => Err(std::io::Error::from_raw_os_error(code).into()),
+        }
+    }
+}
+
+#[cfg(not(windows))]
+mod component {
+    use super::*;
+
+    pub fn inspect(_: Option<&str>) -> MicStatus {
+        MicStatus::default()
+    }
+
+    pub fn attach(_: Option<&str>) -> Result<()> {
+        Err(AppError::unsupported("this system"))
+    }
+
+    pub fn detach() -> Result<()> {
+        Err(AppError::unsupported("this system"))
+    }
+}
+
+/// Calls [`App::refresh_devices`] when a device is plugged in, removed or made the default.
+#[cfg(windows)]
+pub fn watch_devices(handle: tauri::AppHandle) {
+    use std::{sync::mpsc::channel, time::Duration};
+    use windows::Win32::{
+        Foundation::PROPERTYKEY,
+        Media::Audio::{
+            EDataFlow, ERole, IMMDeviceEnumerator, IMMNotificationClient,
+            IMMNotificationClient_Impl, MMDeviceEnumerator, DEVICE_STATE,
+        },
+        System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED},
+    };
+    use windows_core::{implement, PCWSTR};
+
+    #[implement(IMMNotificationClient)]
+    struct Client(std::sync::mpsc::Sender<()>);
+
+    impl Client_Impl {
+        fn changed(&self) -> windows_core::Result<()> {
+            let _ = self.0.send(());
+            Ok(())
+        }
+    }
+
+    impl IMMNotificationClient_Impl for Client_Impl {
+        fn OnDeviceStateChanged(&self, _: &PCWSTR, _: DEVICE_STATE) -> windows_core::Result<()> {
+            self.changed()
+        }
+        fn OnDeviceAdded(&self, _: &PCWSTR) -> windows_core::Result<()> {
+            self.changed()
+        }
+        fn OnDeviceRemoved(&self, _: &PCWSTR) -> windows_core::Result<()> {
+            self.changed()
+        }
+        fn OnDefaultDeviceChanged(
+            &self,
+            _: EDataFlow,
+            _: ERole,
+            _: &PCWSTR,
+        ) -> windows_core::Result<()> {
+            self.changed()
+        }
+        // Mostly volume changes.
+        fn OnPropertyValueChanged(&self, _: &PCWSTR, _: &PROPERTYKEY) -> windows_core::Result<()> {
+            Ok(())
+        }
+    }
+
+    std::thread::spawn(move || {
+        let (tx, rx) = channel();
+        let client: IMMNotificationClient = Client(tx).into();
+        let enumerator = unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL)
+                .and_then(|enumerator| {
+                    enumerator.RegisterEndpointNotificationCallback(&client)?;
+                    Ok(enumerator)
+                })
+        };
+        // The first look also happens here, so that starting up does not wait for it.
+        crate::app::with(&handle, |app| app.refresh_devices());
+        let Ok(_enumerator) = enumerator else {
+            return;
+        };
+        while rx.recv().is_ok() {
+            // One plugged-in headset causes a dozen notifications.
+            while rx.recv_timeout(Duration::from_millis(400)).is_ok() {}
+            crate::app::with(&handle, |app| app.refresh_devices());
+        }
+    });
+}
+
+/// Elsewhere there is no common notification, so devices are read again while the window is open.
+#[cfg(not(windows))]
+pub fn watch_devices(handle: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        #[cfg(target_os = "linux")]
+        if let Err(error) = crate::cable::create() {
+            crate::app::with(&handle, |app| app.problem("cable", error.to_string()));
+        }
+        crate::app::with(&handle, |app| app.refresh_devices());
+    });
+}

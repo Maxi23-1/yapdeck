@@ -1,0 +1,67 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Yapdeck",
+  "mainBinaryName": "yapdeck",
+  "identifier": "io.github.maxi23-1.yapdeck",
+  "build": {
+    "devUrl": "http://localhost:5173",
+    "frontendDist": "../ui/dist",
+    "beforeDevCommand": { "script": "bun run dev", "cwd": "../ui" },
+    "beforeBuildCommand": { "script": "bun run build", "cwd": "../ui" }
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: blob: https:",
+        "media-src": "'self' blob: https:",
+        "font-src": "'self' data:",
+        "connect-src": "'self' ipc: http://ipc.localhost",
+        "object-src": "'none'",
+        "base-uri": "'none'",
+        "form-action": "'none'",
+        "frame-src": "'none'"
+      },
+      "dangerousDisableAssetCspModification": ["style-src"],
+      "capabilities": ["main"]
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "REPLACE_WITH_UPDATER_PUBLIC_KEY",
+      "endpoints": [
+        "https://github.com/Maxi23-1/yapdeck/releases/latest/download/latest.json"
+      ],
+      "windows": { "installMode": "passive" }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "app", "dmg", "appimage", "deb", "rpm"],
+    "publisher": "Yapdeck contributors",
+    "copyright": "Yapdeck contributors, GPL-3.0-or-later",
+    "license": "GPL-3.0-or-later",
+    "licenseFile": "../LICENSE",
+    "homepage": "https://github.com/Maxi23-1/yapdeck",
+    "category": "Music",
+    "shortDescription": "Free soundboard and real-time voice changer",
+    "longDescription": "Plays sounds and changes your voice in games and calls, straight into your microphone.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "windows/uninstall.nsh"
+      }
+    },
+    "macOS": { "minimumSystemVersion": "10.15" }
+  }
+}

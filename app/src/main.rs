@@ -1,0 +1,41 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod app;
+mod audio;
+mod backup;
+#[cfg(any(target_os = "linux", test))]
+mod cable;
+mod cli;
+mod commands;
+mod drafts;
+mod error;
+mod events;
+mod files;
+mod gain;
+mod hotkeys;
+mod imports;
+mod mic;
+mod model;
+mod patch;
+mod paths;
+mod playback;
+mod profiles;
+mod recording;
+mod remote;
+mod settings;
+mod store;
+mod talk;
+mod tray;
+mod updates;
+mod util;
+mod voices;
+mod window;
+
+fn main() {
+    let arguments: Vec<String> = std::env::args().collect();
+    #[cfg(windows)]
+    if let Some(code) = yapdeck_mic_setup::run_from_args(&arguments) {
+        std::process::exit(code);
+    }
+    app::run(cli::Request::parse(arguments.get(1..).unwrap_or_default()));
+}

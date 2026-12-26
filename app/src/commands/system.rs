@@ -1,0 +1,178 @@
+use super::{slowly, Yapdeck};
+use crate::{
+    error::{AppError, Result},
+    mic::MicStatus,
+    model::{Collection, Settings, Sound, Voice},
+    patch::Patch,
+    paths::folder_size,
+    profiles::{running_programs as list_programs, Program},
+    remote::RemoteInfo,
+    updates::{self, Available},
+    util::lock,
+    voices::VoiceState,
+};
+use serde::Serialize;
+use std::path::PathBuf;
+use tauri::{command, AppHandle};
+use yapdeck_dsp::{ClipPreset, EffectSpec};
+use yapdeck_engine::DeviceList;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Boot {
+    version: &'static str,
+    platform: &'static str,
+    sounds: Vec<Sound>,
+    collections: Vec<Collection>,
+    voices: Vec<Voice>,
+    effects: &'static [EffectSpec],
+    clip_presets: &'static [ClipPreset],
+    settings: Settings,
+    devices: DeviceList,
+    mic: MicStatus,
+    voice: VoiceState,
+}
+
+#[command]
+pub async fn boot(handle: AppHandle) -> Result<Boot> {
+    slowly(handle, |app| {
+        // On Windows the list is kept up to date, once the first look at the system is done.
+        if cfg!(not(windows)) || app.mic.devices().outputs.is_empty() {
+            app.refresh_devices();
+        }
+        let library = lock(&app.library).clone();
+        Ok(Boot {
+            version: env!("CARGO_PKG_VERSION"),
+            platform: std::env::consts::OS,
+            sounds: library.sounds,
+            collections: library.collections,
+            voices: lock(&app.voices).all(),
+            effects: yapdeck_dsp::catalog(),
+            clip_presets: yapdeck_dsp::clip_presets(),
+            settings: app.settings(),
+            devices: app.mic.devices(),
+            mic: app.mic_status(),
+            voice: app.voice_state(),
+        })
+    })
+    .await
+}
+
+#[command]
+pub fn update_settings(app: Yapdeck, patch: Patch) -> Result<Settings> {
+    app.patch_settings(&patch)
+}
+
+#[command]
+pub async fn devices(handle: AppHandle) -> Result<DeviceList> {
+    slowly(handle, |app| {
+        app.refresh_devices();
+        Ok(app.mic.devices())
+    })
+    .await
+}
+
+#[command]
+pub fn watch_mic(app: Yapdeck, on: bool) {
+    app.engine.watch_mic(on);
+}
+
+#[command]
+pub async fn mic_status(handle: AppHandle) -> Result<MicStatus> {
+    slowly(handle, |app| Ok(app.refresh_mic())).await
+}
+
+#[command]
+pub async fn attach_mic(handle: AppHandle) -> Result<MicStatus> {
+    slowly(handle, |app| app.attach_mic()).await
+}
+
+#[command]
+pub async fn detach_mic(handle: AppHandle) -> Result<MicStatus> {
+    slowly(handle, |app| app.detach_mic()).await
+}
+
+#[command]
+pub fn suspend_hotkeys(app: Yapdeck, on: bool) {
+    app.suspend_hotkeys(on);
+}
+
+#[command]
+pub async fn running_programs(handle: AppHandle) -> Result<Vec<Program>> {
+    slowly(handle, |_| Ok(list_programs())).await
+}
+
+#[command]
+pub fn remote_info(app: Yapdeck) -> Result<RemoteInfo> {
+    app.remote_info()
+}
+
+#[command]
+pub fn reset_remote_key(app: Yapdeck) -> Result<RemoteInfo> {
+    app.reset_remote_key()
+}
+
+/// Sizes in bytes.
+#[derive(Serialize)]
+pub struct Storage {
+    sounds: u64,
+    cache: u64,
+    path: PathBuf,
+}
+
+#[command]
+pub async fn storage(handle: AppHandle) -> Result<Storage> {
+    slowly(handle, |app| {
+        Ok(Storage {
+            sounds: folder_size(&app.paths.sounds()),
+            cache: folder_size(&app.paths.cache()) + folder_size(&app.paths.bin()),
+            path: app.paths.root.clone(),
+        })
+    })
+    .await
+}
+
+#[command]
+pub async fn clear_cache(handle: AppHandle) -> Result<()> {
+    slowly(handle, |app| app.clear_cache()).await
+}
+
+#[command]
+pub async fn open_folder(handle: AppHandle) -> Result<()> {
+    slowly(handle, |app| {
+        tauri_plugin_opener::open_path(&app.paths.root, None::<&str>).map_err(AppError::other)
+    })
+    .await
+}
+
+#[command]
+pub async fn export_backup(handle: AppHandle, path: PathBuf) -> Result<()> {
+    slowly(handle, move |app| app.export_backup(&path)).await
+}
+
+#[command]
+pub async fn import_backup(handle: AppHandle, path: PathBuf) -> Result<()> {
+    slowly(handle, move |app| app.import_backup(&path)).await
+}
+
+#[command]
+pub async fn check_update(handle: AppHandle) -> Result<Option<Available>> {
+    updates::check(&handle).await
+}
+
+#[command]
+pub async fn install_update(handle: AppHandle) -> Result<()> {
+    updates::install(&handle).await
+}
+
+/// Only web pages: anything else could start a program.
+#[command]
+pub async fn open_url(handle: AppHandle, url: String) -> Result<()> {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Err(AppError::unsupported("this kind of link"));
+    }
+    slowly(handle, move |_| {
+        tauri_plugin_opener::open_url(url, None::<&str>).map_err(AppError::other)
+    })
+    .await
+}

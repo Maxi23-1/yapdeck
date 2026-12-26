@@ -44,6 +44,9 @@ Failures have a JSON body: `{"error": {"kind": "notFound", "detail": "..."}}`. `
 | 403 | `badOrigin` | Refused `Host` or `Origin`. |
 | 404 | `notFound` | No such sound, collection, voice or path. |
 | 429 | `tooManyTries` | Too many wrong keys. Try again in a minute. |
+| 500 | anything else | The app could not do it. |
+
+A body over 16 KB gets a plain `413`.
 
 ## Objects
 
@@ -182,6 +185,7 @@ that loses its signal does not leave a sound playing.
 The app sends a WebSocket ping every 20 seconds and closes a connection that has been silent for 60.
 Browsers answer pings by themselves. When the connection closes, reconnect after 1 second, then 2, 4
 and at most 10. Close codes: `4401` wrong or replaced key (ask the user to scan again, do not
-retry), `4408` no key within 5 seconds, `1001` the app is closing or the remote was switched off.
+retry), `4408` no key within 5 seconds, `1013` too many connections, `1001` the app is closing or
+the remote was switched off.
 
 At most 16 connections are served at once.

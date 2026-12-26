@@ -1,0 +1,1467 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Yapdeck</title>
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Yapdeck">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0e0f11" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f1f0ed" media="(prefers-color-scheme: light)">
+<meta name="color-scheme" content="dark light">
+<meta name="format-detection" content="telephone=no">
+<style>
+:root {
+  --bg: #0e0f11; --pane: #17181b; --raised: #212327; --hover: #2a2c31;
+  --text: #f5f4f1; --dim: #a2a3a9; --faint: #6f7178;
+  --solid: #f5f4f1; --on-solid: #131416;
+  --ink: #17130f; --accent: #f59fe2;
+  --shadow: 0 18px 50px rgb(0 0 0 / .5), 0 2px 8px rgb(0 0 0 / .35);
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --edge: 12px;
+  --top: env(safe-area-inset-top, 0px);
+  --bottom: env(safe-area-inset-bottom, 0px);
+  --left: env(safe-area-inset-left, 0px);
+  --right: env(safe-area-inset-right, 0px);
+  color-scheme: dark;
+  font: 15px/1.4 system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f1f0ed; --pane: #fff; --raised: #e9e7e3; --hover: #dedcd6;
+    --text: #191816; --dim: #62615d; --faint: #8f8d87;
+    --solid: #191816; --on-solid: #fff;
+    --shadow: 0 18px 50px rgb(30 25 15 / .2), 0 2px 8px rgb(30 25 15 / .1);
+    color-scheme: light;
+  }
+}
+*, ::before, ::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; background: var(--bg); }
+body {
+  position: fixed; inset: 0;
+  color: var(--text);
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+button, input, select { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; margin: 0; text-align: start; }
+h1, h2, p { margin: 0; }
+h1 { font-size: 26px; font-weight: 750; letter-spacing: -.025em; line-height: 1.12; }
+svg { display: block; flex: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.num { font-variant-numeric: tabular-nums; }
+.dim { color: var(--dim); }
+.grow { flex: 1; min-width: 0; }
+
+/* Frame: tabs, pads, dock */
+#app {
+  display: grid;
+  grid-template: "head" auto "main" minmax(0, 1fr) "dock" auto / minmax(0, 1fr);
+  height: 100%;
+  padding: var(--top) var(--right) 0 var(--left);
+}
+header { grid-area: head; display: flex; align-items: center; gap: 2px; height: 56px; padding-inline-end: 6px; }
+main { grid-area: main; position: relative; }
+.icon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 13px; color: var(--dim); }
+.icon:active { background: var(--raised); color: var(--text); }
+
+.strip {
+  flex: 1; min-width: 0; height: 100%;
+  display: flex; align-items: center; gap: 2px;
+  padding-inline: var(--edge) 18px;
+  overflow: auto hidden; overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.strip, .chips {
+  -webkit-mask: linear-gradient(90deg, #000 calc(100% - 22px), #0000);
+  mask: linear-gradient(90deg, #000 calc(100% - 22px), #0000);
+}
+.strip::-webkit-scrollbar, .chips::-webkit-scrollbar, .scroll::-webkit-scrollbar, #pager::-webkit-scrollbar { display: none; }
+.tab {
+  display: flex; align-items: center; gap: 9px; flex: none;
+  height: 42px; max-width: 230px; padding: 0 13px 0 7px;
+  border-radius: 13px;
+  color: var(--dim); font-weight: 600; letter-spacing: -.01em;
+  transition: background .15s, color .15s;
+}
+.tab[aria-selected=true] { background: var(--raised); color: var(--text); }
+.tab:active { color: var(--text); }
+.mark {
+  display: grid; place-items: center; flex: none;
+  width: 28px; height: 28px; border-radius: 9px;
+  background: var(--pane); font-size: 15px;
+}
+.tab[aria-selected=true] .mark:not([style]) { background: var(--hover); }
+.tab small { font-size: 12px; font-weight: 600; color: var(--faint); }
+.tab small:empty { display: none; }
+
+.find {
+  flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0;
+  height: 42px; margin-inline-start: var(--edge); padding-inline: 13px 4px;
+  border-radius: 13px; background: var(--raised); color: var(--dim);
+}
+.find input {
+  flex: 1; min-width: 0; height: 100%; padding: 0;
+  border: 0; outline: 0; background: none; color: var(--text);
+  font-size: 16px; -webkit-appearance: none; appearance: none;
+  -webkit-user-select: text; user-select: text;
+}
+.find input::placeholder { color: var(--dim); opacity: 1; }
+.find input::-webkit-search-cancel-button { display: none; }
+.find .icon { width: 36px; height: 36px; }
+.word { flex: none; height: 44px; padding: 0 10px; font-weight: 600; color: var(--dim); }
+.word:active { color: var(--text); }
+
+/* Pads */
+#pager {
+  position: absolute; inset: 0; display: flex;
+  overflow: auto hidden; overscroll-behavior: none;
+  scroll-snap-type: x mandatory; scrollbar-width: none;
+}
+.page { position: relative; flex: 0 0 100%; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; }
+.scroll { position: absolute; inset: 0; overflow: hidden auto; overscroll-behavior: auto contain; scrollbar-width: none; }
+.sheet-of { position: relative; }
+.locked #pager, .locked .page .scroll { overflow: hidden; }
+.locked .page .pad { touch-action: none; }
+
+.pad {
+  position: absolute; top: 0; left: 0;
+  display: grid; grid-template-rows: minmax(0, 1fr) auto;
+  border-radius: 18px; padding: calc(var(--s) * .085) calc(var(--s) * .09) calc(var(--s) * .07);
+  background: var(--c); color: var(--ink);
+  box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .36), inset 0 -3px 0 rgb(0 0 0 / .11);
+  overflow: hidden; contain: strict; outline-offset: -5px;
+  scale: 1; transition: scale .22s var(--ease);
+}
+.pad:focus-visible { outline: 3px solid var(--ink); }
+.pad.down { scale: .945; transition-duration: .05s; }
+.pad b {
+  position: relative; align-self: start;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  font-size: clamp(12.5px, calc(var(--s) * .125), 21px); font-weight: 680; line-height: 1.17; letter-spacing: -.016em;
+  overflow-wrap: anywhere; padding-bottom: .12em;
+}
+.pad.loved b { padding-inline-end: calc(var(--s) * .14); }
+.pad.plain b { -webkit-line-clamp: 3; font-size: clamp(14px, calc(var(--s) * .15), 26px); }
+.pad em {
+  position: absolute; inset-inline-end: calc(var(--s) * .07); bottom: calc(var(--s) * .07);
+  font: calc(var(--s) * .37)/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  transform: rotate(-8deg); transition: transform .25s var(--ease);
+}
+.pad.on em { transform: rotate(4deg) scale(1.12); }
+.pad i {
+  position: absolute; inset: 0; background: var(--hi);
+  transform: scaleX(0); transform-origin: left; opacity: 0;
+}
+.pad.on { background: var(--lo); }
+.pad.on i { opacity: 1; }
+.pad u {
+  position: relative; display: flex; align-items: center; gap: 4px;
+  font-size: clamp(11px, calc(var(--s) * .092), 14px); font-weight: 640; text-decoration: none; opacity: .78;
+}
+.pad.on u { opacity: 1; }
+.pad u svg { width: 1.25em; height: 1.25em; }
+.pad > svg { position: absolute; top: calc(var(--s) * .075); inset-inline-end: calc(var(--s) * .07); width: 15px; height: 15px; }
+/* Too small for more than a name and a picture. */
+.pad.tiny u, .pad.tiny > svg { display: none; }
+.pad.tiny b { font-size: clamp(11.5px, calc(var(--s) * .14), 13px); }
+.pad.tiny em { font-size: calc(var(--s) * .35); }
+.off .pad { transition: opacity .3s; opacity: .45; }
+
+/* Voices */
+.tile {
+  position: absolute; top: 0; left: 0; display: block;
+  border-radius: 20px; background: var(--c); color: var(--ink);
+  padding: 12px 13px; contain: layout style;
+  scale: 1; transition: scale .22s var(--ease);
+}
+.tile:active { scale: .955; }
+.tile b { position: absolute; z-index: 1; top: 13px; inset-inline: 14px 10px; font-size: 15px; font-weight: 700; letter-spacing: -.018em; line-height: 1.12; padding-inline-end: 14px; }
+.tile span { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; }
+.tile span svg {
+  position: absolute; inset-inline-end: 7%; bottom: -10%; width: 62%; height: auto;
+  overflow: visible; transition: transform .28s var(--ease);
+}
+.tile.on span svg { transform: translateY(-11%) rotate(-3deg); }
+.tile.on::after {
+  content: ""; position: absolute; inset: -4px;
+  border: 3px solid var(--text); border-radius: 24px; pointer-events: none;
+}
+.tile > svg { position: absolute; top: 12px; inset-inline-end: 10px; width: 14px; height: 14px; }
+
+.view { position: absolute; inset: 0; background: var(--bg); display: flex; flex-direction: column; }
+.view .area { position: relative; flex: 1; }
+.chips { flex: none; display: flex; gap: 2px; height: 46px; align-items: center; padding-inline: 8px 18px; overflow: auto hidden; scrollbar-width: none; }
+.chip { flex: none; height: 36px; padding: 0 14px; border-radius: 99px; color: var(--dim); font-weight: 580; }
+.chip[aria-pressed=true] { background: var(--solid); color: var(--on-solid); }
+
+/* Dock */
+footer {
+  grid-area: dock; display: flex; align-items: center; gap: 12px;
+  height: 76px; margin: 8px var(--edge) max(var(--edge), calc(var(--bottom) - 6px)); padding: 0 10px;
+  border-radius: 22px; background: var(--pane);
+}
+.voice { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; height: 100%; }
+.face {
+  flex: none; width: 56px; height: 56px; padding: 7px 7px 0;
+  border-radius: 15px; overflow: hidden; background: var(--c);
+  transition: scale .2s var(--ease), filter .2s; scale: 1;
+}
+.voice:active .face { scale: .93; }
+.face svg { width: 100%; overflow: visible; }
+.quiet .face { filter: grayscale(1) brightness(.72); }
+.voice b { display: block; font-size: 15px; font-weight: 680; letter-spacing: -.012em; line-height: 1.25; }
+.voice small { display: block; font-size: 13px; color: var(--dim); }
+.switch { flex: none; width: 56px; height: 34px; padding: 4px; border-radius: 99px; background: var(--hover); transition: background .18s; }
+.switch::before { content: ""; display: block; width: 26px; height: 26px; border-radius: 50%; background: var(--faint); transition: transform .22s var(--ease), background .18s; }
+.switch[aria-checked=true] { background: var(--accent); }
+.switch[aria-checked=true]::before { background: var(--ink); transform: translateX(22px); }
+.stop {
+  flex: none; display: flex; align-items: center; justify-content: center; gap: 7px;
+  height: 56px; min-width: 92px; padding: 0 18px 0 14px; border-radius: 15px;
+  background: var(--raised); color: var(--dim); font-weight: 680;
+  scale: 1; transition: scale .2s var(--ease), background .12s, color .12s;
+}
+.stop:active { scale: .94; }
+.stop.live { background: var(--solid); color: var(--on-solid); }
+.now { flex: 1.3; min-width: 0; display: none; }
+.now p { display: flex; gap: 10px; align-items: baseline; }
+.now b { font-weight: 660; }
+.now div { height: 6px; margin-top: 8px; border-radius: 9px; background: var(--hover); overflow: hidden; }
+.now div i { display: block; height: 100%; border-radius: inherit; background: var(--c); transform-origin: left; }
+@media (max-width: 379px) { .stop { width: 56px; min-width: 0; padding: 0; } .stop span { display: none; } }
+@media (min-width: 680px) { .now { display: block; } .now[data-empty] { visibility: hidden; } }
+.lively { animation: breathe 4.2s ease-in-out infinite; transform-origin: 50% 90%; }
+.lively .eyes { animation: blink 5.3s infinite; transform-origin: 50% 43px; }
+@keyframes breathe { 50% { transform: scale(1.018, .985); } }
+@keyframes blink { 0%, 95%, 100% { transform: none; } 97.5% { transform: scaleY(.08); } }
+
+/* A phone on its side is short: the dock moves to the edge. */
+@media (orientation: landscape) and (max-height: 520px) {
+  #app {
+    grid-template: "head dock" auto "main dock" minmax(0, 1fr) / minmax(0, 1fr) auto;
+    padding-bottom: max(8px, calc(var(--bottom) - 8px));
+  }
+  header { height: 50px; }
+  footer {
+    flex-direction: column; gap: 10px; width: 92px; height: auto; margin: 8px var(--edge) 0 0; padding: 10px;
+  }
+  .voice { flex: none; height: auto; flex-direction: column; gap: 5px; width: 100%; }
+  .voice .grow { flex: none; width: 100%; text-align: center; }
+  .voice b { font-size: 12px; line-height: 1.15; white-space: normal; max-height: 2.4em; }
+  .voice small, .now { display: none; }
+  .face { width: 72px; height: 62px; padding: 7px 12px 0; }
+  .switch { width: 72px; }
+  .switch[aria-checked=true]::before { transform: translateX(38px); }
+  .stop { flex: 1; width: 72px; min-width: 0; min-height: 56px; padding: 0; flex-direction: column; gap: 3px; font-size: 14px; }
+}
+
+/* Messages */
+.empty, #notice {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; padding: 20px 34px 40px; text-align: center;
+}
+.empty p, #notice p { max-width: 34ch; color: var(--dim); }
+.ghosts { display: grid; grid-template-columns: repeat(3, 68px); gap: 9px; margin-bottom: 18px; }
+.ghosts i { height: 58px; border-radius: 15px; box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .36), inset 0 -3px 0 rgb(0 0 0 / .11); }
+#notice { position: fixed; z-index: 5; background: var(--bg); overflow: auto; padding-bottom: calc(24px + var(--bottom)); }
+#notice .who { width: 132px; margin-bottom: 14px; }
+#notice .who svg { width: 100%; overflow: visible; }
+#notice form { display: flex; gap: 8px; width: min(100%, 360px); margin-top: 18px; }
+.field {
+  width: 100%; min-width: 0; height: 48px; padding: 0 15px; border: 0; border-radius: 14px;
+  background: var(--raised); color: var(--text); font-size: 16px; -webkit-appearance: none; appearance: none;
+  -webkit-user-select: text; user-select: text;
+}
+.field::placeholder { color: var(--faint); opacity: 1; }
+.btn {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; height: 48px; padding: 0 20px;
+  border-radius: 14px; background: var(--raised); font-weight: 640; white-space: nowrap;
+}
+.btn.main { background: var(--solid); color: var(--on-solid); }
+.btn:active { opacity: .75; }
+#pill {
+  position: absolute; z-index: 3; top: 6px; inset-inline: 0; width: max-content; max-width: calc(100% - 24px); margin: auto;
+  display: flex; align-items: center; gap: 10px; padding: 9px 16px 9px 12px; border-radius: 99px;
+  background: var(--solid); color: var(--on-solid); font-weight: 620; font-size: 14px; box-shadow: var(--shadow);
+  animation: rise .25s var(--ease);
+}
+.spin { flex: none; width: 16px; height: 16px; border: 2.4px solid; border-right-color: #0000; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+
+/* Options */
+dialog {
+  width: min(100%, 480px); max-width: none; max-height: min(92%, 720px); margin: auto auto 0; border: 0;
+  padding: 24px 20px calc(20px + var(--bottom)); border-radius: 26px 26px 0 0;
+  background: var(--pane); color: var(--text); box-shadow: var(--shadow); overflow: hidden auto;
+  overscroll-behavior: contain; scrollbar-width: none;
+}
+dialog[open] { animation: sheet .32s var(--ease); }
+@keyframes sheet { from { transform: translateY(100%); } }
+dialog::backdrop { background: rgb(0 0 0 / .55); }
+@media (min-width: 680px) and (min-height: 560px) {
+  dialog { margin: auto; padding-bottom: 20px; border-radius: 26px; }
+  dialog[open] { animation: rise .25s var(--ease); }
+}
+dialog header { height: auto; padding: 0 0 6px; }
+dialog h1 { flex: 1; }
+dialog .icon { margin: -8px -8px -8px 0; }
+dialog h2 { margin: 20px 0 9px; font-size: 14px; font-weight: 640; color: var(--dim); }
+.per { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.per button { display: grid; justify-items: center; gap: 9px; padding: 13px 0 10px; border-radius: 14px; background: var(--raised); font-weight: 660; color: var(--dim); }
+.per span { display: grid; gap: 2.5px; width: 46px; height: 32px; }
+.per i { border-radius: 3px; background: var(--faint); }
+.per [aria-pressed=true] { background: var(--solid); color: var(--on-solid); }
+.per [aria-pressed=true] i { background: var(--accent); }
+.pick { position: relative; }
+.pick svg { position: absolute; inset-inline-end: 15px; top: 15px; pointer-events: none; color: var(--dim); }
+.pick select { padding-inline-end: 42px; text-overflow: ellipsis; }
+.line { display: flex; align-items: center; gap: 16px; margin-top: 20px; }
+.line b { font-weight: 640; }
+.line p { font-size: 13.5px; line-height: 1.35; color: var(--dim); }
+.level { display: flex; align-items: center; gap: 14px; height: 44px; color: var(--dim); }
+input[type=range] { flex: 1; min-width: 0; height: 44px; margin: 0; background: none; -webkit-appearance: none; appearance: none; touch-action: pan-y; }
+input[type=range]::-webkit-slider-runnable-track { height: 8px; border-radius: 9px; background: linear-gradient(90deg, var(--accent) var(--at), var(--hover) var(--at)); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -9px; border-radius: 50%; background: var(--solid); box-shadow: 0 1px 5px rgb(0 0 0 / .35); }
+.level .num { width: 44px; text-align: end; font-weight: 600; }
+dialog footer { height: auto; margin: 22px 0 0; padding: 0; background: none; border-radius: 0; flex-direction: row; width: auto; font-size: 13px; color: var(--faint); justify-content: space-between; }
+dialog footer button { color: var(--dim); font-weight: 600; padding: 10px 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation: none !important; transition: none !important; }
+  .spin { animation: spin 1.6s linear infinite !important; }
+}
+</style>
+</head>
+<body>
+<div id="app" hidden>
+  <header id="head">
+    <div class="strip" id="tabs" role="tablist"></div>
+    <button class="icon" id="toSearch"></button>
+    <button class="icon" id="toOptions"></button>
+  </header>
+  <header id="searchHead" hidden>
+    <label class="find"><span id="searchMark"></span><input id="query" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button class="icon" id="clear" hidden></button></label>
+    <button class="word" id="searchDone"></button>
+  </header>
+  <header id="voicesHead" hidden>
+    <button class="icon" id="voicesBack"></button>
+    <h1 class="grow" id="voicesTitle"></h1>
+  </header>
+  <main>
+    <div id="pager"></div>
+    <div class="view" id="results" hidden><div class="area"></div></div>
+    <div class="view" id="voices" hidden><div class="chips" id="categories"></div><div class="area"></div></div>
+    <div id="pill" role="status" hidden><span class="spin"></span><span id="pillText"></span></div>
+  </main>
+  <footer id="dock">
+    <button class="voice" id="toVoices"><span class="face" id="face"></span><span class="grow"><b class="clip" id="voiceName" dir="auto"></b><small class="clip" id="voiceState"></small></span></button>
+    <button class="switch" id="voiceOn" role="switch"></button>
+    <div class="now" id="now" data-empty><p><b class="clip grow" id="nowTitle" dir="auto"></b><span class="dim num" id="nowTime"></span></p><div><i id="nowBar"></i></div></div>
+    <button class="stop" id="stop"></button>
+  </footer>
+</div>
+<div id="notice" hidden></div>
+<dialog id="options"></dialog>
+
+<script>
+"use strict";
+// Texts. A translation is a second object with the same keys, for example TEXTS.es.
+const TEXTS = {
+  en: {
+    all: "All sounds", favorites: "Favorites", unsorted: "Not in a collection",
+    play: "Play {title}", search: "Search your sounds", find: "Search", done: "Done", clear: "Clear",
+    back: "Back", close: "Close", stop: "Stop", options: "Options",
+    voices: "Voices", openVoices: "Open voices", allVoices: "All", mine: "Mine",
+    yourVoice: "Your own voice", effects: "Voice effects", effectsOn: "Effects on", effectsOff: "Effects off",
+    perRow: "Pads per row", opensWith: "Opens with", volume: "Volume",
+    volumeMe: "How loud sounds are for you", volumeOthers: "How loud sounds are for others",
+    lock: "Lock swiping", lockAbout: "Pads react the instant you touch them. Tap the open tab for its next pads.",
+    forget: "Disconnect this phone", version: "Yapdeck {version}",
+    connecting: "Connecting…", reconnecting: "Reconnecting…",
+    lost: "Can’t reach your computer", lostAbout: "Check that Yapdeck is running and that this phone is on the same Wi-Fi.",
+    stale: "This link no longer works", staleAbout: "A new code was made on your computer. In Yapdeck, open Settings, then Phone and Stream Deck, and scan the code again.",
+    welcome: "Let’s find your deck", welcomeAbout: "In Yapdeck on your computer, open Settings, then Phone and Stream Deck, and scan the code with this phone.",
+    paste: "Or paste the link here", connect: "Connect", badLink: "That link has no code in it.",
+    emptyLibrary: "Your deck is empty", emptyLibraryAbout: "Add sounds in Yapdeck on your computer. They show up here right away.",
+    emptyShelf: "Nothing here yet", emptyShelfAbout: "Drag sounds onto this collection in Yapdeck on your computer.",
+    noMatch: "No “{query}” in your sounds", noMatchAbout: "Try another word.",
+  },
+};
+let texts = TEXTS.en;
+const t = (key, values = {}) => (texts[key] ?? TEXTS.en[key]).replace(/\{(\w+)\}/g, (_, name) => values[name]);
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, className = "", ...children) => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  node.append(...children);
+  return node;
+};
+
+const PATHS = {
+  search: "M9 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12Zm4.4-1.6L17 17",
+  close: "m5 5 10 10M15 5 5 15",
+  back: "M12 5l-5 5 5 5",
+  chevron: "m6 8 4 4 4-4",
+  folder: "M3.5 15.2V5.6a1 1 0 0 1 1-1h3.4l1.7 2h5.9a1 1 0 0 1 1 1v7.6a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1Z",
+  grid: "M4 4h5v5H4zM11 4h5v5h-5zM4 11h5v5H4zM11 11h5v5h-5z",
+  loop: "M4 9.5V9a3.5 3.5 0 0 1 3.5-3.5H15M13 3.3l2.2 2.2L13 7.7M16 10.5v.5a3.5 3.5 0 0 1-3.5 3.5H5M7 16.7l-2.2-2.2L7 12.3",
+  hold: "M10 16.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13ZM10 11.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z",
+  sliders: "M4 6h7M15 6h1M4 14h1M9 14h7M13 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM7 16a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z",
+  headphones: "M4 13v-2.6a6 6 0 0 1 12 0V13M4 11.8h1.6a1 1 0 0 1 1 1v2.4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM16 11.8h-1.6a1 1 0 0 0-1 1v2.4a1 1 0 0 0 1 1h.6a1 1 0 0 0 1-1z",
+  people: "M7.6 9.4a2.7 2.7 0 1 0 0-5.4 2.7 2.7 0 0 0 0 5.4ZM2.7 16c0-2.7 2.2-4.4 4.9-4.4s4.9 1.7 4.9 4.4M13 4.4a2.7 2.7 0 0 1 0 4.7M14.6 12c1.6.6 2.7 2 2.7 4",
+  heart: "M10 16.3S3.4 12.6 3.4 8a3.4 3.4 0 0 1 6.6-1.3A3.4 3.4 0 0 1 16.6 8c0 4.6-6.6 8.3-6.6 8.3Z",
+  stop: "M6.5 5h7A1.5 1.5 0 0 1 15 6.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 5 13.5v-7A1.5 1.5 0 0 1 6.5 5Z",
+};
+const icon = (name, size = 20) => {
+  const solid = name === "heart" || name === "stop";
+  return `<svg width="${size}" height="${size}" viewBox="0 0 20 20" aria-hidden="true" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ${solid ? 'fill="currentColor"' : 'fill="none" stroke="currentColor"'}><path d="${PATHS[name]}"/></svg>`;
+};
+
+const PALETTE = ["#ff7d68", "#ffa351", "#ffcb4a", "#cbe063", "#82da88", "#5fd9bd", "#70cbf4", "#8fb1ff", "#b8a0ff", "#f59fe2", "#ff93ad", "#dccfb8"];
+const paint = (index) => PALETTE[((index % 12) + 12) % 12];
+/** Moves a hex colour towards black (negative) or white (positive), -1 to 1. */
+const shade = (hex, amount) =>
+  "#" + [1, 3, 5].map((at) => {
+    const value = parseInt(hex.slice(at, at + 2), 16);
+    return Math.round(value + ((amount < 0 ? 0 : 255) - value) * Math.abs(amount)).toString(16).padStart(2, "0");
+  }).join("");
+const TONES = PALETTE.map((color) => [color, shade(color, 0.24), shade(color, -0.34)]);
+const hashColor = (text) => [...text].reduce((hash, char) => (hash * 31 + char.codePointAt(0)) >>> 0, 7) % 12;
+
+const clock = (seconds) => {
+  const whole = Math.max(0, Math.round(seconds));
+  const pad = (value) => String(value % 60).padStart(2, "0");
+  const minutes = Math.floor(whole / 60);
+  return minutes < 60 ? `${minutes}:${pad(whole)}` : `${Math.floor(minutes / 60)}:${pad(minutes)}:${pad(whole)}`;
+};
+const plain = (text) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+
+/* ---- A voice's creature, the same drawing as in the desktop app ---- */
+
+const BODIES = {
+  blob: "M50 14c22 0 34 15 35 34 1 22-9 40-35 40S14 72 15 49c1-20 13-35 35-35Z",
+  round: "M50 14a37 37 0 1 1 0 74 37 37 0 0 1 0-74Z",
+  square: "M28 16h44a14 14 0 0 1 14 14v44a14 14 0 0 1-14 14H28a14 14 0 0 1-14-14V30a14 14 0 0 1 14-14Z",
+  tall: "M50 6c17 0 26 11 26 28v38c0 11-8 17-26 17s-26-6-26-17V34C24 17 33 6 50 6Z",
+  wide: "M34 27h32c17 0 28 13 28 30S83 87 66 87H34C17 87 6 74 6 57s11-30 28-30Z",
+  spiky: "m50 7 9 13 15-7 1 16 16 1-6 15 13 9-13 9 6 15-16 2-3 15-15-7-7 5-7-5-15 7-3-15-16-2 6-15L2 54l13-9-6-15 16-1 1-16 15 7Z",
+  ghost: "M50 10c22 0 33 16 33 37v43c0 2-3 3-5 1l-7-6-8 7c-1 1-3 1-4 0l-9-7-9 7c-1 1-3 1-4 0l-8-7-7 6c-2 2-5 1-5-1V47c0-21 11-37 33-37Z",
+  bot: "M24 22h52a8 8 0 0 1 8 8v8h4a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-4v18a8 8 0 0 1-8 8H24a8 8 0 0 1-8-8V60h-4a4 4 0 0 1-4-4V42a4 4 0 0 1 4-4h4v-8a8 8 0 0 1 8-8Z",
+  drop: "M50 5c5 14 33 29 33 52 0 20-14 31-33 31S17 77 17 57C17 34 45 19 50 5Z",
+  cloud: "M30 33c3-13 17-19 29-13 8 3 12 9 13 16 12 1 21 10 21 23 0 15-10 25-24 25H30C16 84 6 75 6 60c0-14 10-25 24-27Z",
+  bean: "M40 11c18-5 35 6 38 23 2 13-4 17-3 27 1 14-8 26-25 27-19 1-31-11-32-29-1-22 4-43 22-48Z",
+  hex: "M44 11a12 12 0 0 1 12 0l24 14a12 12 0 0 1 6 10v31a12 12 0 0 1-6 10L56 90a12 12 0 0 1-12 0L20 76a12 12 0 0 1-6-10V35a12 12 0 0 1 6-10Z",
+};
+let clipCount = 0;
+
+function creature({ look = {}, color }, lively = false) {
+  // Voices can come from files made by strangers, and this becomes markup.
+  if (!/^#[0-9a-f]{6}$/i.test(color)) color = PALETTE[9];
+  const ink = "#1d1512";
+  const skin = shade(color, 0.5);
+  const dark = shade(color, -0.2);
+  const body = BODIES[look.body] ?? BODIES.blob;
+  const clip = `body${clipCount++}`;
+  const path = (d, fill, more = "") => `<path d="${d}" fill="${fill}" ${more}/>`;
+  const line = (d, width, more = "") => path(d, "none", `stroke="${ink}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" ${more}`);
+  const edge = (width) => `stroke="${ink}" stroke-width="${width}" stroke-linejoin="round"`;
+  const circle = (x, y, r, fill, more = "") => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" ${more}/>`;
+  const oval = (x, y, rx, ry, fill, more = "") => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${fill}" ${more}/>`;
+  const box = (x, y, w, h, r, fill) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}"/>`;
+  const eye = (x, r, pupil) => circle(x, 43, r, "#fff") + circle(x + 1, 44, pupil, ink) + circle(x + 2.4, 42, pupil * 0.32, "#fff");
+  const pair = (left, right, r, pupil) => eye(left, r, pupil) + eye(right, r, pupil);
+  const star = (x) => "M" + Array.from({ length: 10 }, (_, n) => {
+    const r = n % 2 ? 3.6 : 8.6, a = (n * Math.PI) / 5 - Math.PI / 2;
+    return `${(x + r * Math.cos(a)).toFixed(1)} ${(43 + r * Math.sin(a)).toFixed(1)}`;
+  }).join("L") + "Z";
+  const lids = () => pair(36, 64, 8.5, 4.2) + path("M26 43a10 10 0 0 1 20 0ZM54 43a10 10 0 0 1 20 0Z", shade(color, 0.08));
+
+  const behind = {
+    horns: () => path("M27 27C17 22 13 12 16 3c5 8 12 11 21 13ZM73 27c10-5 14-15 11-24-5 8-12 11-21 13Z", "#fff4e2"),
+    ears: () => path("M22 34 18 5c10 2 19 9 23 17ZM78 34 82 5c-10 2-19 9-23 17Z", skin) + path("m26 25-3-12c5 2 9 5 11 9ZM74 25l3-12c-5 2-9 5-11 9Z", dark),
+    antenna: () => line("M50 18V4", 3) + circle(50, 4, 5, "#fff", edge(2.4)),
+    bolt: () => path("M54-2 41 13h8l-4 11 15-15h-9Z", "#fff", edge(2)),
+    mohawk: () => path("M36 22c-3-9 1-12 1-19 5 2 6 6 7 9 0-6 3-9 6-13 3 4 6 7 6 13 1-3 2-7 7-9 0 7 4 10 1 19Z", ink),
+  }[look.top];
+  const eyes = {
+    big: () => pair(35, 64, 11.5, 6),
+    sleepy: lids,
+    tired: () => lids() + path("M30 55q6 3 12 0M58 55q6 3 12 0", "none", `stroke="${dark}" stroke-width="2.4" stroke-linecap="round"`),
+    angry: () => pair(36, 64, 8, 4.2) + line("M25 31 46 40M75 31 54 40", 5),
+    cyclops: () => eye(50, 15, 8),
+    three: () => pair(28, 72, 7, 3.8) + eye(50, 8.5, 4.6),
+    visor: () => box(21, 34, 58, 17, 8.5, ink) + box(27, 39, 22, 6, 3, color),
+    wink: () => eye(36, 9, 5) + line("M56 44q8-8 16 0", 4),
+    spiral: () => [35, 65].map((x) => circle(x, 43, 10.5, "#fff") + line(`M${x} 43a2 2 0 0 1 4 0a4 4 0 0 1-8 0a6 6 0 0 1 12 0a8 8 0 0 1-8 7`, 2.2)).join(""),
+    star: () => path(star(36) + star(65), "#fff", edge(2.4)),
+    cross: () => line("m30 37 12 12M42 37 30 49M58 37l12 12M70 37 58 49", 4.2),
+  }[look.eyes] ?? (() => oval(37, 43, 4.6, 6, ink) + oval(63, 43, 4.6, 6, ink) + circle(38.5, 40.5, 1.5, "#fff") + circle(64.5, 40.5, 1.5, "#fff"));
+  const smile = path("M33 61q17 9 34 0q-1 15-17 15T33 61Z", ink);
+  const mouth = {
+    flat: () => box(38, 65, 24, 4, 2, ink),
+    zigzag: () => line("M31 64l6 5 6-5 7 5 7-5 6 5 6-5", 4),
+    grill: () => box(31, 60, 38, 13, 4, ink) + path("M40.5 60v13M50 60v13M59.5 60v13", "none", `stroke="${skin}" stroke-width="2.6"`),
+    beak: () => path("M50 53 34 64h32Z", "#ffb43d", edge(2.4)) + path("M37 66h26L50 75Z", "#f0992a", edge(2.4)),
+    small: () => oval(50, 65, 4, 3.4, ink),
+    open: () => path("M35 60h30c0 13-6 19-15 19S35 73 35 60Z", ink) + oval(50, 74, 8, 4.5, "#ff7f8c"),
+    fangs: () => smile + path("M38 63.5l3.5 8 3.5-6.5ZM62 63.5l-3.5 8-3.5-6.5Z", "#fff"),
+    teeth: () => smile + path("M36 63q14 6 28 0l-2 6q-12 4-24 0Z", "#fff"),
+    tongue: () => smile + path("M43 70h15v6a7.5 7.5 0 0 1-15 0Z", "#ff7f8c"),
+  }[look.mouth] ?? (() => smile);
+  const front = {
+    halo: () => oval(50, 7, 21, 5.5, "none", 'stroke="#fff3b0" stroke-width="4.5"'),
+    headset: () => line("M14 50C12 22 28 8 50 8s38 14 36 42", 5) + box(7, 43, 12, 21, 6, ink) + box(81, 43, 12, 21, 6, ink) + line("M13 62c0 12 8 17 19 17", 3.4) + circle(33, 79, 4, ink),
+    tophat: () => path("M33 21V-3a3 3 0 0 1 3-3h28a3 3 0 0 1 3 3v24Z", ink) + box(33, 10, 34, 6, 0, color) + box(21, 18, 58, 7, 3.5, ink),
+    crown: () => path("m29 24-4-22 13 10L50-3l12 15L75 2l-4 22Z", "#ffd44d", edge(2.6)),
+    cap: () => path("M22 28C24 10 36 3 51 3s26 8 27 25Z", ink) + path("M60 22h33a4 4 0 0 1 0 8H56Z", ink),
+    leaf: () => path("M50 17C49 8 54-1 67-3c1 12-6 18-17 20Z", "#7fd07f", edge(2.2)) + line("M50 18c3-7 7-11 12-15", 1.8),
+  }[look.top];
+
+  return `<svg viewBox="0 0 100 100" aria-hidden="true"${lively ? ' class="lively"' : ""}><clipPath id="${clip}"><path d="${body}"/></clipPath>` +
+    (behind?.() ?? "") + path(body, shade(color, 0.3)) +
+    `<g clip-path="url(#${clip})">${path(body, skin, 'transform="translate(-2.5 -3.5)"')}${oval(33, 24, 13, 6, "#fff", 'opacity=".34" transform="rotate(-24 33 24)"')}</g>` +
+    `<g class="eyes">${eyes()}</g>${mouth()}${front?.() ?? ""}</svg>`;
+}
+
+/* ---- What this phone remembers ---- */
+
+const memory = {
+  get(name) {
+    try { return localStorage.getItem(`yapdeck.${name}`); } catch { return null; }
+  },
+  set(name, value) {
+    try { value == null ? localStorage.removeItem(`yapdeck.${name}`) : localStorage.setItem(`yapdeck.${name}`, value); } catch { /* private browsing */ }
+  },
+};
+const isTablet = Math.min(screen.width, screen.height) >= 600;
+const prefs = {
+  perRow: Math.min(5, Math.max(2, Number(memory.get("perRow")) || (isTablet ? 5 : 3))),
+  start: memory.get("start") ?? "all",
+  locked: memory.get("locked") === "1",
+};
+function savePref(name, value) {
+  prefs[name] = value;
+  memory.set(name, value === true ? "1" : value === false ? null : value);
+}
+
+/* ---- State ---- */
+
+const state = {
+  version: "", sounds: [], collections: [], voices: [],
+  voice: { on: false, current: null, hearSelf: false }, volume: { monitor: 1, mic: 1 }, playing: [], accent: 9,
+};
+let byId = new Map();
+/** Sound id to its latest playback. */
+let active = new Map();
+let playingSince = 0;
+let hasState = false;
+
+const toneOf = (sound) => TONES[(sound.color ?? hashColor(sound.id)) % 12];
+const positionOf = (playback) => {
+  const at = playback.position + (playback.paused ? 0 : (performance.now() - playingSince) / 1000);
+  return playback.looping ? at % Math.max(0.05, playback.duration) : Math.min(at, playback.duration);
+};
+
+/* ---- A scrolling grid that only holds the tiles on screen ---- */
+
+class Grid {
+  constructor(area, { make, fill, measure }) {
+    this.sheet = el("div", "sheet-of");
+    this.scroller = el("div", "scroll", this.sheet);
+    this.cells = new Map();
+    this.items = [];
+    Object.assign(this, { area, make, fill, measure });
+    this.scroller.addEventListener("scroll", () => this.draw(), { passive: true });
+    area.append(this.scroller);
+  }
+  show(items) {
+    this.items = items;
+    this.layout();
+  }
+  layout() {
+    const width = this.area.clientWidth, height = this.area.clientHeight;
+    if (!width || !height) return;
+    this.size = this.measure(width, height, this.items.length);
+    const { rows, step, top } = this.size;
+    this.sheet.style.height = `${top + rows * step}px`;
+    this.draw(true);
+  }
+  draw(refresh = false) {
+    if (!this.size) return;
+    const { columns, step, top, left, width, height, gap } = this.size;
+    const at = this.scroller.scrollTop;
+    const first = Math.max(0, Math.floor((at - top) / step) - 1) * columns;
+    const last = Math.min(this.items.length, (Math.ceil((at + this.scroller.clientHeight - top) / step) + 1) * columns);
+    const spare = [];
+    for (const [index, cell] of this.cells) {
+      if (index >= first && index < last) continue;
+      spare.push(cell);
+      this.cells.delete(index);
+    }
+    for (let index = first; index < last; index++) {
+      let cell = this.cells.get(index);
+      if (cell && !refresh) continue;
+      if (!cell) {
+        cell = spare.pop() ?? this.sheet.appendChild(this.make());
+        cell.classList.remove("down");
+        this.cells.set(index, cell);
+      }
+      cell.style.cssText = `width:${width}px;height:${height}px;transform:translate(${left + (index % columns) * (width + gap)}px,${top + Math.floor(index / columns) * step}px);--s:${Math.min(width, height * 1.15)}px;`;
+      cell.item = this.items[index];
+      this.fill(cell, cell.item);
+    }
+    for (const cell of spare) cell.remove();
+  }
+  clear() {
+    for (const cell of this.cells.values()) cell.remove();
+    this.cells.clear();
+  }
+  screens() {
+    const page = this.size ? this.size.perScreen * this.size.step : 1;
+    return { count: Math.max(1, Math.ceil(this.items.length / this.size.columns / this.size.perScreen)), at: Math.round(this.scroller.scrollTop / page), page };
+  }
+}
+
+/** Pads keep their width when the phone is turned, and whole rows fill the screen. */
+function measurePads(width, height, count) {
+  const gap = 10, edge = 12, top = 4;
+  const inner = width - edge * 2;
+  const short = Math.min(innerWidth, innerHeight) - edge * 2;
+  const ideal = (short - gap * (prefs.perRow - 1)) / prefs.perRow;
+  const columns = Math.max(prefs.perRow, Math.round((inner + gap) / (ideal + gap)));
+  const wide = (inner - gap * (columns - 1)) / columns;
+  const perScreen = Math.max(1, Math.round((height - top) / (wide * 0.94 + gap)));
+  const rows = Math.ceil(count / columns);
+  // When there is more below, a sliver of the next row says so.
+  const peek = rows > perScreen && !prefs.locked ? 0.24 : 0;
+  const step = (height - top - peek * wide * 0.94 + (peek ? 0 : gap)) / perScreen;
+  return { columns, rows: prefs.locked ? Math.ceil(rows / perScreen) * perScreen : rows, perScreen, gap, left: edge, top, width: wide, step, height: step - gap };
+}
+
+function measureVoices(width) {
+  const gap = 12, edge = 16, top = 6;
+  const inner = width - edge * 2;
+  const columns = Math.max(2, Math.floor((inner + gap) / (156 + gap)));
+  const wide = (inner - gap * (columns - 1)) / columns;
+  const step = Math.min(wide * 0.92, 168) + gap;
+  return { columns, rows: 0, perScreen: 1, gap, left: edge, top, width: wide, step, height: step - gap };
+}
+
+/* ---- Pads ---- */
+
+function makePad() {
+  const pad = el("button", "pad", el("i"), el("b"), el("em"), el("u", "num"));
+  pad.children[1].dir = "auto";
+  return pad;
+}
+
+function fillPad(pad, sound) {
+  const [color, light, deep] = toneOf(sound);
+  pad.style.setProperty("--c", color);
+  pad.style.setProperty("--hi", light);
+  pad.style.setProperty("--lo", deep);
+  const [flood, title, emoji, foot] = pad.children;
+  title.textContent = sound.title;
+  emoji.textContent = sound.emoji ?? "";
+  pad.classList.toggle("plain", !sound.emoji);
+  pad.classList.toggle("tiny", parseFloat(pad.style.width) < 100);
+  pad.classList.toggle("loved", sound.favorite && !pad.classList.contains("tiny"));
+  pad.querySelector(":scope > svg")?.remove();
+  if (sound.favorite) pad.insertAdjacentHTML("beforeend", icon("heart"));
+  pad.setAttribute("aria-label", t("play", { title: sound.title }));
+  foot.innerHTML = sound.mode === "loop" || sound.mode === "hold" ? icon(sound.mode) : "";
+  pad.time = document.createTextNode("");
+  foot.append(pad.time);
+  pad.flood = flood;
+  tick(pad);
+}
+
+function tick(pad) {
+  const playback = active.get(pad.item.id);
+  pad.classList.toggle("on", !!playback);
+  let left = pad.item.duration;
+  if (playback) {
+    const at = positionOf(playback);
+    left = playback.duration - at;
+    pad.flood.style.transform = `scaleX(${Math.min(1, at / Math.max(0.05, playback.duration))})`;
+  }
+  const text = clock(Math.ceil(left));
+  if (pad.time.data !== text) pad.time.data = text;
+}
+
+const pads = { make: makePad, fill: fillPad, measure: measurePads };
+const results = new Grid($("results").firstChild, pads);
+/** One per tab, in the same order. */
+let pages = [];
+let tab = 0;
+
+const visibleGrids = () => (view === "search" ? [results] : view === "deck" ? pages.map((page) => page.grid) : []);
+
+let ticking = false;
+function animate() {
+  const isMoving = active.size > 0;
+  for (const grid of visibleGrids()) for (const pad of grid.cells.values()) tick(pad);
+  showNow();
+  ticking = isMoving && !document.hidden;
+  if (ticking) requestAnimationFrame(animate);
+}
+const refreshPlaying = () => ticking || animate();
+
+/* ---- Touch ---- */
+
+/** A swipe also begins on a pad. Waiting this long tells the two apart without feeling slow. */
+const TELL_APART = 80;
+const SLOP = 9;
+const touches = new Map();
+
+const buzz = () => navigator.vibrate?.(12);
+
+function press(sound) {
+  if (!send({ type: "play", sound: sound.id })) return false;
+  buzz();
+  return true;
+}
+
+function listenForPads(area) {
+  const lift = (event, cancelled) => {
+    const touch = touches.get(event.pointerId);
+    if (!touch) return;
+    touches.delete(event.pointerId);
+    clearTimeout(touch.timer);
+    touch.pad.classList.remove("down");
+    if (!touch.fired && !cancelled) fire(touch);
+    if (touch.fired && touch.sound.mode === "hold") send({ type: "release", sound: touch.sound.id });
+  };
+  const fire = (touch) => {
+    touch.fired = press(touch.sound);
+    if (!touch.fired) nudgePill();
+  };
+  area.addEventListener("pointerdown", (event) => {
+    const pad = event.target.closest(".pad");
+    if (!pad || event.button) return;
+    const moving = performance.now() - lastScroll < 60;
+    const touch = { pad, sound: pad.item, x: event.clientX, y: event.clientY, fired: false, timer: 0 };
+    lastTouch = event.timeStamp;
+    // A finger that stops a rolling list is not a press.
+    if (moving && !prefs.locked) return;
+    touches.set(event.pointerId, touch);
+    pad.classList.add("down");
+    if (event.pointerType === "mouse" || (prefs.locked && view === "deck")) fire(touch);
+    else touch.timer = setTimeout(() => fire(touch), TELL_APART);
+  });
+  area.addEventListener("pointermove", (event) => {
+    const touch = touches.get(event.pointerId);
+    if (touch && !touch.fired && Math.hypot(event.clientX - touch.x, event.clientY - touch.y) > SLOP) lift(event, true);
+  });
+  // Listened to on the window: a pad can leave the page while it is held.
+  addEventListener("pointerup", (event) => lift(event, false));
+  addEventListener("pointercancel", (event) => lift(event, true));
+  // Once a pad plays, the finger holds it and must not start scrolling.
+  area.addEventListener("touchmove", (event) => {
+    if (event.cancelable && [...touches.values()].some((touch) => touch.fired)) event.preventDefault();
+  }, { passive: false });
+  // Keyboards and screen readers click without touching first.
+  area.addEventListener("click", (event) => {
+    const pad = event.target.closest(".pad");
+    if (pad && event.timeStamp - lastTouch > 700 && event.detail === 0) press(pad.item);
+  });
+}
+let lastTouch = -1e4;
+let lastScroll = -1e4;
+document.addEventListener("scroll", () => (lastScroll = performance.now()), { capture: true, passive: true });
+
+function letGoOfAll() {
+  for (const touch of touches.values()) {
+    clearTimeout(touch.timer);
+    touch.pad.classList.remove("down");
+    if (touch.fired && touch.sound.mode === "hold") send({ type: "release", sound: touch.sound.id });
+  }
+  touches.clear();
+}
+
+/* ---- Tabs and pages ---- */
+
+function shelves() {
+  const { sounds, collections } = state;
+  const list = [{ id: "all", name: t("all"), icon: "grid", sounds }];
+  const loved = sounds.filter((sound) => sound.favorite);
+  if (loved.length) list.push({ id: "favorites", name: t("favorites"), icon: "heart", sounds: loved });
+  const groups = new Map(collections.map((item) => [item.id, []]));
+  const loose = [];
+  for (const sound of sounds) {
+    if (!sound.collections.length) loose.push(sound);
+    for (const id of sound.collections) groups.get(id)?.push(sound);
+  }
+  for (const item of collections) list.push({ ...item, sounds: groups.get(item.id) });
+  if (collections.length && loose.length) list.push({ id: "unsorted", name: t("unsorted"), icon: "folder", sounds: loose });
+  return list;
+}
+
+function message(title, about, hasGhosts = false) {
+  const box = el("div", "empty");
+  if (hasGhosts) {
+    box.append(el("div", "ghosts", ...[5, 0, 2, 6, 8, 3].map((color) => {
+      const ghost = el("i");
+      ghost.style.background = PALETTE[color];
+      return ghost;
+    })));
+  }
+  box.append(el("h1", "", title), el("p", "", about));
+  return box;
+}
+
+function buildPages(wanted = pages[tab]?.shelf.id) {
+  const list = shelves();
+  const kept = new Map(pages.map((page) => [page.shelf.id, page]));
+  $("tabs").replaceChildren();
+  pages = list.map((shelf, index) => {
+    const page = kept.get(shelf.id) ?? { node: el("div", "page") };
+    page.grid ??= new Grid(page.node, pads);
+    page.shelf = shelf;
+    page.note?.remove();
+    page.note = shelf.sounds.length ? null
+      : state.sounds.length ? message(t("emptyShelf"), t("emptyShelfAbout"))
+      : message(t("emptyLibrary"), t("emptyLibraryAbout"), true);
+    if (page.note) page.node.append(page.note);
+
+    const mark = el("span", "mark");
+    if (shelf.icon) mark.innerHTML = icon(shelf.icon, 16);
+    else {
+      mark.textContent = shelf.emoji ?? "";
+      mark.style.background = paint(shelf.color);
+    }
+    const name = el("span", "clip", shelf.name);
+    name.dir = "auto";
+    page.count = el("small", "num");
+    page.tab = el("button", "tab", mark, name, page.count);
+    page.tab.setAttribute("role", "tab");
+    page.tab.onclick = () => (index === tab ? nextScreen() : openTab(index));
+    $("tabs").append(page.tab);
+    return page;
+  });
+  for (const page of kept.values()) if (!pages.includes(page)) page.node.remove();
+  pages.forEach((page, index) => $("pager").children[index] === page.node || $("pager").insertBefore(page.node, $("pager").children[index] ?? null));
+  openTab(Math.max(0, pages.findIndex((page) => page.shelf.id === wanted)), false);
+}
+
+/** Only the open page and its neighbours hold pads. */
+function fillPages() {
+  pages.forEach((page, index) => (Math.abs(index - tab) <= 1 ? page.grid.show(page.shelf.sounds) : page.grid.clear()));
+  countScreens();
+}
+
+function markTab() {
+  pages.forEach((page, index) => page.tab.setAttribute("aria-selected", index === tab));
+  const strip = $("tabs"), node = pages[tab].tab;
+  const left = node.offsetLeft - strip.offsetLeft - (strip.clientWidth - node.offsetWidth) / 2;
+  strip.scrollTo({ left, behavior: "smooth" });
+}
+
+function openTab(index, smooth = true) {
+  const near = Math.abs(index - tab) === 1;
+  tab = index;
+  fillPages();
+  markTab();
+  $("pager").scrollTo({ left: index * $("pager").clientWidth, behavior: smooth && near ? "smooth" : "instant" });
+}
+
+function nextScreen() {
+  const { scroller } = pages[tab].grid;
+  if (!prefs.locked) return scroller.scrollTo({ top: 0, behavior: "smooth" });
+  const { count, at, page } = pages[tab].grid.screens();
+  scroller.scrollTo({ top: ((at + 1) % count) * page, behavior: "instant" });
+  countScreens();
+}
+
+function countScreens() {
+  for (const page of pages) page.count.textContent = "";
+  const { grid, count } = pages[tab];
+  if (!prefs.locked || !grid.size || !grid.items.length) return;
+  const screens = grid.screens();
+  if (screens.count > 1) count.textContent = `${screens.at + 1}/${screens.count}`;
+}
+
+$("pager").addEventListener("scroll", () => {
+  const width = $("pager").clientWidth;
+  if (!width || resizing) return;
+  const index = Math.min(pages.length - 1, Math.max(0, Math.round($("pager").scrollLeft / width)));
+  // While a tapped tab glides into place, the pages it passes are not choices.
+  if (index === tab) return;
+  clearTimeout(settle);
+  settle = setTimeout(() => {
+    const now = Math.min(pages.length - 1, Math.round($("pager").scrollLeft / width));
+    if (now === tab) return;
+    tab = now;
+    fillPages();
+    markTab();
+  }, 40);
+}, { passive: true });
+let settle = 0;
+
+let resizing = false;
+new ResizeObserver(() => {
+  if (!hasState) return;
+  resizing = true;
+  fillPages();
+  $("pager").scrollTo({ left: tab * $("pager").clientWidth, behavior: "instant" });
+  if (view === "search") results.layout();
+  if (view === "voices") voiceGrid.layout();
+  requestAnimationFrame(() => (resizing = false));
+}).observe(document.querySelector("main"));
+
+/* ---- Views ---- */
+
+let view = "deck";
+function openView(next) {
+  letGoOfAll();
+  view = next;
+  $("head").hidden = next !== "deck";
+  $("searchHead").hidden = $("results").hidden = next !== "search";
+  $("voicesHead").hidden = $("voices").hidden = next !== "voices";
+  if (next === "voices") showVoices();
+  if (next === "search") {
+    $("query").value = "";
+    find();
+    $("query").focus();
+  } else $("query").blur();
+  refreshPlaying();
+}
+
+function find() {
+  const query = $("query").value.trim();
+  const words = plain(query).split(/\s+/).filter(Boolean);
+  const names = new Map(state.collections.map((item) => [item.id, plain(item.name)]));
+  const found = state.sounds.filter((sound) => {
+    const text = `${plain(sound.title)} ${sound.collections.map((id) => names.get(id)).join(" ")}`;
+    return words.every((word) => text.includes(word));
+  });
+  $("clear").hidden = !query;
+  $("results").querySelector(".empty")?.remove();
+  if (!found.length && query) $("results").firstChild.append(message(t("noMatch", { query }), t("noMatchAbout")));
+  results.scroller.scrollTop = 0;
+  results.show(found);
+}
+
+/* ---- Voices ---- */
+
+const voiceGrid = new Grid($("voices").querySelector(".area"), {
+  make() {
+    const tile = el("button", "tile", el("b"), el("span"));
+    tile.firstChild.dir = "auto";
+    tile.onclick = () => {
+      const isOn = state.voice.on && state.voice.current === tile.item.id;
+      if (send(isOn ? { type: "voice-on", on: false } : { type: "voice", voice: tile.item.id })) buzz();
+    };
+    return tile;
+  },
+  fill(tile, voice) {
+    tile.style.setProperty("--c", creatureColor(voice));
+    tile.firstChild.textContent = voice.name;
+    tile.children[1].innerHTML = creature(voice);
+    tile.querySelector(":scope > svg")?.remove();
+    if (voice.favorite) tile.insertAdjacentHTML("beforeend", icon("heart"));
+    markVoice(tile);
+  },
+  measure(width, height, count) {
+    const size = measureVoices(width);
+    return { ...size, rows: Math.ceil(count / size.columns) };
+  },
+});
+const creatureColor = (voice) => (/^#[0-9a-f]{6}$/i.test(voice.color) ? voice.color : PALETTE[9]);
+const markVoice = (tile) => {
+  const isOn = state.voice.on && state.voice.current === tile.item.id;
+  tile.classList.toggle("on", isOn);
+  tile.setAttribute("aria-pressed", isOn);
+};
+
+let category = "all";
+function showVoices() {
+  const groups = [...new Set(state.voices.map((voice) => voice.category))];
+  const chips = [["all", t("allVoices")]];
+  if (state.voices.some((voice) => voice.favorite)) chips.push(["favorites", t("favorites")]);
+  chips.push(...groups.map((name) => [`in:${name}`, name === "Mine" ? t("mine") : name]));
+  if (!chips.some(([id]) => id === category)) category = "all";
+  const scrolled = $("categories").scrollLeft;
+  $("categories").replaceChildren(...chips.map(([id, name]) => {
+    const chip = el("button", "chip", name);
+    chip.setAttribute("aria-pressed", id === category);
+    chip.onclick = () => {
+      category = id;
+      voiceGrid.scroller.scrollTop = 0;
+      showVoices();
+    };
+    return chip;
+  }));
+  $("categories").scrollLeft = scrolled;
+  voiceGrid.show(state.voices.filter((voice) => category === "all" || (category === "favorites" ? voice.favorite : `in:${voice.category}` === category)));
+}
+
+/* ---- Dock ---- */
+
+let drawnVoice = "";
+function showDock() {
+  const { on, current } = state.voice;
+  const voice = state.voices.find((item) => item.id === current) ?? state.voices[0];
+  $("dock").classList.toggle("quiet", !on);
+  $("voiceName").textContent = on && voice ? voice.name : t("yourVoice");
+  $("voiceState").textContent = t(on ? "effectsOn" : "effectsOff");
+  $("voiceOn").setAttribute("aria-checked", on);
+  $("toVoices").hidden = $("voiceOn").hidden = !voice;
+  // Drawn anew only for another creature, or it would blink out of rhythm.
+  const drawing = JSON.stringify([voice?.look, voice?.color]);
+  if (voice && drawing !== drawnVoice) {
+    drawnVoice = drawing;
+    $("face").innerHTML = creature(voice, true);
+    $("face").style.setProperty("--c", creatureColor(voice));
+  }
+  if (view === "voices") voiceGrid.cells.forEach(markVoice);
+}
+
+function showNow() {
+  const latest = state.playing.at(-1);
+  $("stop").classList.toggle("live", !!latest);
+  $("now").toggleAttribute("data-empty", !latest);
+  if (!latest) return;
+  const sound = byId.get(latest.sound);
+  const at = positionOf(latest);
+  $("nowTitle").textContent = sound?.title ?? "";
+  $("nowTime").textContent = `${clock(at)} / ${clock(latest.duration)}`;
+  $("nowBar").style.cssText = `--c:${sound ? toneOf(sound)[0] : "var(--accent)"};transform:scaleX(${Math.min(1, at / Math.max(0.05, latest.duration))})`;
+}
+
+/* ---- Options ---- */
+
+function switchButton(label, isOn, change) {
+  const button = el("button", "switch");
+  button.setAttribute("role", "switch");
+  button.setAttribute("aria-label", label);
+  button.setAttribute("aria-checked", isOn);
+  button.onclick = () => {
+    const next = button.getAttribute("aria-checked") !== "true";
+    button.setAttribute("aria-checked", next);
+    change(next);
+  };
+  return button;
+}
+
+function volumeLine(name, iconName, label) {
+  const line = el("label", "level");
+  line.innerHTML = `${icon(iconName, 22)}<input type="range" min="0" max="1.5" step="0.01"><span class="num"></span>`;
+  const [, slider, value] = line.children;
+  slider.setAttribute("aria-label", label);
+  const show = () => {
+    slider.style.setProperty("--at", `${(slider.value / 1.5) * 100}%`);
+    value.textContent = `${Math.round(slider.value * 100)}%`;
+  };
+  slider.value = state.volume[name];
+  show();
+  let waiting = 0;
+  slider.oninput = () => {
+    show();
+    waiting ||= setTimeout(() => {
+      waiting = 0;
+      send({ type: "volume", [name]: Number(slider.value) });
+    }, 60);
+  };
+  line.sync = () => {
+    if (waiting || slider.matches(":active")) return;
+    slider.value = state.volume[name];
+    show();
+  };
+  return line;
+}
+
+let volumeLines = [];
+function openOptions() {
+  const sheet = $("options");
+  const head = el("header", "", el("h1", "", t("options")));
+  const close = el("button", "icon");
+  close.innerHTML = icon("close");
+  close.setAttribute("aria-label", t("close"));
+  close.onclick = () => sheet.close();
+  head.append(close);
+
+  const choices = [2, 3, 4, 5].map((count) => {
+    const drawing = el("span");
+    drawing.style.gridTemplateColumns = `repeat(${count}, 1fr)`;
+    for (let n = 0; n < count * Math.max(2, count - 1); n++) drawing.append(el("i"));
+    const button = el("button", "", drawing, String(count));
+    button.setAttribute("aria-pressed", count === prefs.perRow);
+    button.onclick = () => {
+      savePref("perRow", count);
+      choices.forEach((other) => other.setAttribute("aria-pressed", other === button));
+      fillPages();
+    };
+    return button;
+  });
+
+  const select = el("select", "field");
+  select.setAttribute("aria-label", t("opensWith"));
+  for (const { shelf } of pages) select.append(new Option(shelf.emoji ? `${shelf.emoji}  ${shelf.name}` : shelf.name, shelf.id));
+  select.value = pages.some((page) => page.shelf.id === prefs.start) ? prefs.start : "all";
+  select.onchange = () => savePref("start", select.value);
+  const pick = el("div", "pick", select);
+  pick.insertAdjacentHTML("beforeend", icon("chevron"));
+
+  volumeLines = [volumeLine("monitor", "headphones", t("volumeMe")), volumeLine("mic", "people", t("volumeOthers"))];
+
+  const lock = el("div", "line", el("div", "grow", el("b", "", t("lock")), el("p", "", t("lockAbout"))),
+    switchButton(t("lock"), prefs.locked, (isOn) => {
+      savePref("locked", isOn);
+      document.body.classList.toggle("locked", isOn);
+      pages.forEach((page) => (page.grid.scroller.scrollTop = 0));
+      fillPages();
+    }));
+
+  const forget = el("button", "", t("forget"));
+  forget.onclick = () => {
+    sheet.close();
+    forgetKey();
+  };
+  sheet.replaceChildren(head,
+    el("h2", "", t("perRow")), el("div", "per", ...choices),
+    el("h2", "", t("volume")), ...volumeLines,
+    el("h2", "", t("opensWith")), pick, lock,
+    el("footer", "", el("span", "", t("version", { version: state.version })), forget));
+  sheet.showModal();
+  sheet.scrollTop = 0;
+}
+$("options").addEventListener("click", (event) => event.target === $("options") && $("options").close());
+
+/* ---- Messages from the app ---- */
+
+function receive(message) {
+  heardAt = performance.now();
+  const { type } = message;
+  if (type === "state") {
+    const isFirst = !hasState;
+    Object.assign(state, message);
+    texts = { ...TEXTS.en, ...TEXTS[String(message.language).slice(0, 2)] };
+    hasState = true;
+    label();
+    showLook();
+    setPlaying(message.playing);
+    byId = new Map(state.sounds.map((sound) => [sound.id, sound]));
+    $("app").hidden = false;
+    buildPages(isFirst ? prefs.start : undefined);
+    if (view === "search") find();
+    if (view === "voices") showVoices();
+    showDock();
+    refreshPlaying();
+  } else if (type === "library") {
+    Object.assign(state, { sounds: message.sounds, collections: message.collections });
+    byId = new Map(state.sounds.map((sound) => [sound.id, sound]));
+    buildPages();
+    if (view === "search") find();
+  } else if (type === "voices") {
+    state.voices = message.voices;
+    if (view === "voices") showVoices();
+    showDock();
+  } else if (type === "voice") {
+    state.voice = message.voice;
+    showDock();
+  } else if (type === "volume") {
+    state.volume = message.volume;
+    volumeLines.forEach((line) => line.sync());
+  } else if (type === "playing") {
+    setPlaying(message.playing);
+    refreshPlaying();
+  } else if (type === "look") {
+    Object.assign(state, { theme: message.theme, accent: message.accent });
+    showLook();
+  }
+}
+
+function setPlaying(playing) {
+  state.playing = playing;
+  playingSince = performance.now();
+  active = new Map(playing.map((playback) => [playback.sound, playback]));
+}
+
+const showLook = () => document.documentElement.style.setProperty("--accent", paint(state.accent));
+
+/* ---- Connection ---- */
+
+const RETRIES = [1000, 2000, 4000, 8000, 10000];
+let socket = null;
+let key = null;
+let tries = 0;
+let retryTimer = 0;
+let lostSince = 0;
+let heardAt = 0;
+let isReady = false;
+
+function send(command) {
+  if (!isReady || socket?.readyState !== WebSocket.OPEN) return false;
+  socket.send(JSON.stringify(command));
+  checkAlive();
+  return true;
+}
+
+/** A phone that changed networks keeps a dead connection open for minutes, so silence after a command is looked into. */
+let aliveTimer = 0;
+function checkAlive() {
+  if (aliveTimer) return;
+  const askedAt = performance.now();
+  aliveTimer = setTimeout(async () => {
+    aliveTimer = 0;
+    if (heardAt > askedAt || !isReady) return;
+    try {
+      await fetch("/", { cache: "no-store", signal: AbortSignal.timeout(3000) });
+    } catch {
+      if (isReady && heardAt < askedAt) connect();
+    }
+  }, 2500);
+}
+
+function connect() {
+  clearTimeout(retryTimer);
+  if (socket) {
+    socket.onclose = socket.onmessage = null;
+    socket.close();
+  }
+  if (isReady) letGoOfAll();
+  isReady = false;
+  lostSince ||= performance.now();
+  showConnection();
+  const mine = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/live`);
+  socket = mine;
+  // A computer that is asleep does not refuse, it just never answers.
+  const patience = setTimeout(() => mine === socket && !isReady && connectLater(), 6000);
+  mine.onopen = () => mine.send(JSON.stringify({ type: "auth", key }));
+  mine.onmessage = ({ data }) => {
+    const message = JSON.parse(data);
+    if (message.type === "state") {
+      clearTimeout(patience);
+      isReady = true;
+      tries = lostSince = 0;
+      memory.set("key", key);
+    }
+    receive(message);
+    if (message.type === "state") showConnection();
+  };
+  mine.onclose = ({ code }) => {
+    clearTimeout(patience);
+    if (mine !== socket) return;
+    letGoOfAll();
+    isReady = false;
+    if (code === 4401) return refuseKey();
+    connectLater();
+  };
+}
+
+function connectLater() {
+  lostSince ||= performance.now();
+  showConnection();
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(connect, RETRIES[Math.min(tries++, RETRIES.length - 1)]);
+}
+
+function refuseKey() {
+  // A home screen icon carries the key it was made with. A newer one may be remembered.
+  const remembered = memory.get("key");
+  if (remembered && remembered !== key) {
+    key = remembered;
+    return connect();
+  }
+  memory.set("key", null);
+  key = null;
+  showNotice("stale");
+}
+
+function forgetKey() {
+  clearTimeout(retryTimer);
+  isReady = false;
+  if (socket) socket.onclose = null;
+  socket?.close();
+  memory.set("key", null);
+  key = null;
+  showNotice("welcome");
+}
+
+function showConnection() {
+  document.body.classList.toggle("off", !isReady && hasState && performance.now() - lostSince > 500);
+  if (isReady) {
+    $("pill").hidden = $("notice").hidden = true;
+    return;
+  }
+  const lostFor = performance.now() - lostSince;
+  if (hasState) {
+    // Coming back from the lock screen takes a moment. Not worth a word unless it lasts.
+    if (lostFor < 500) return void setTimeout(() => isReady || !key || showConnection(), 520);
+    $("pill").hidden = false;
+    $("pillText").textContent = t(lostFor > 12000 ? "lost" : "reconnecting");
+  } else showNotice(lostFor > 5000 ? "lost" : "connecting");
+  setTimeout(() => isReady || !key || showConnection(), 2500);
+}
+
+function nudgePill() {
+  $("pill").animate?.([{ transform: "none" }, { transform: "translateX(-6px)" }, { transform: "translateX(5px)" }, { transform: "none" }], 260);
+}
+
+const keyIn = (text) => {
+  const found = /[?&]key=([\w-]+)/.exec(text)?.[1] ?? /^\s*([\w-]{16,})\s*$/.exec(text)?.[1];
+  return found ?? null;
+};
+
+let shownNotice = "";
+function showNotice(kind) {
+  const notice = $("notice");
+  notice.hidden = false;
+  if (shownNotice === kind && notice.firstChild) return;
+  shownNotice = kind;
+  const LOOKS = {
+    connecting: { color: PALETTE[9], look: { body: "square", eyes: "dot", mouth: "smile" } },
+    welcome: { color: PALETTE[9], look: { body: "square", eyes: "big", mouth: "open" } },
+    lost: { color: PALETTE[7], look: { body: "cloud", eyes: "sleepy", mouth: "small" } },
+    stale: { color: PALETTE[2], look: { body: "ghost", eyes: "cross", mouth: "flat" } },
+  };
+  const who = el("div", "who");
+  who.innerHTML = creature(LOOKS[kind], true);
+  notice.replaceChildren(who, el("h1", "", t(kind)));
+  if (kind === "connecting") return;
+  notice.append(el("p", "", t(`${kind}About`)));
+  if (kind === "lost") return;
+  $("app").hidden = true;
+  $("options").close();
+  const field = el("input", "field");
+  Object.assign(field, { placeholder: t("paste"), autocapitalize: "off", autocomplete: "off", spellcheck: false });
+  field.setAttribute("aria-label", t("paste"));
+  const form = el("form", "", field, el("button", "btn main", t("connect")));
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    key = keyIn(field.value);
+    if (!key) {
+      field.value = "";
+      field.placeholder = t("badLink");
+      return;
+    }
+    hasState = false;
+    lostSince = tries = 0;
+    field.blur();
+    connect();
+  };
+  notice.append(form);
+}
+
+/* ---- Being an app ---- */
+
+let wakeLock = null;
+async function stayAwake() {
+  // Browsers offer this only on secure pages, so over plain http the phone's own timer applies.
+  if (document.hidden || (wakeLock && !wakeLock.released)) return;
+  try { wakeLock = await navigator.wakeLock?.request("screen"); } catch { /* low battery */ }
+}
+
+/** Home screen icon and manifest are made here, as the page is a single file. */
+function describeApp() {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 512;
+  const pen = canvas.getContext("2d");
+  pen.scale(8, 8);
+  const draw = (color, path) => {
+    pen.fillStyle = color;
+    pen.fill(new Path2D(path));
+  };
+  const dot = (x, y, rx, ry) => `M${x - rx} ${y}a${rx} ${ry} 0 1 0 ${rx * 2} 0a${rx} ${ry} 0 1 0 ${-rx * 2} 0Z`;
+  draw("#f59fe2", "M0 0h64v64H0Z");
+  draw("#de8dcb", "M0 48q32 10 64-6v22H0Z");
+  // Smaller than the logo: phones cut the corners of icons.
+  pen.translate(5, 5);
+  pen.scale(0.84, 0.84);
+  draw("#1d1512", dot(21, 23, 4.6, 6.4) + dot(43, 23, 4.6, 6.4) + "M15 36h34c0 12.6-7 15.6-17 15.6S15 48.6 15 36Z");
+  draw("#fff", dot(22.6, 20.6, 1.6, 1.6) + dot(44.6, 20.6, 1.6, 1.6));
+  draw("#ff7f8c", "M23 47q9-5 18 0-3 4.8-9 4.8t-9-4.8Z");
+  const picture = canvas.toDataURL("image/png");
+  const link = (rel, href) => document.head.append(Object.assign(document.createElement("link"), { rel, href }));
+  link("icon", picture);
+  link("apple-touch-icon", picture);
+  // iOS gives a home screen app its own storage, so it has to bring the key along.
+  const start = `${location.origin}/${key ? `?key=${key}` : ""}`;
+  const manifest = {
+    id: `${location.origin}/`, name: "Yapdeck", short_name: "Yapdeck", start_url: start, scope: `${location.origin}/`,
+    display: "standalone", background_color: "#0e0f11", theme_color: "#0e0f11",
+    icons: [{ src: picture, sizes: "512x512", type: "image/png", purpose: "any maskable" }],
+  };
+  link("manifest", `data:application/manifest+json,${encodeURIComponent(JSON.stringify(manifest))}`);
+}
+
+function label() {
+  const set = (id, iconName, text) => {
+    $(id).innerHTML = icon(iconName, 22);
+    $(id).setAttribute("aria-label", t(text));
+  };
+  set("toSearch", "search", "find");
+  set("toOptions", "sliders", "options");
+  set("voicesBack", "back", "back");
+  set("clear", "close", "clear");
+  $("searchMark").innerHTML = icon("search");
+  $("query").placeholder = t("search");
+  $("query").setAttribute("aria-label", t("search"));
+  $("searchDone").textContent = t("done");
+  $("voicesTitle").textContent = t("voices");
+  $("stop").innerHTML = icon("stop", 22) + "<span></span>";
+  $("stop").lastChild.textContent = t("stop");
+  $("voiceOn").setAttribute("aria-label", t("effects"));
+}
+
+$("toSearch").onclick = () => openView("search");
+$("searchDone").onclick = $("voicesBack").onclick = () => openView("deck");
+$("toOptions").onclick = openOptions;
+$("toVoices").onclick = () => openView(view === "voices" ? "deck" : "voices");
+$("query").oninput = find;
+$("query").onkeydown = (event) => event.key === "Enter" && $("query").blur();
+$("clear").onclick = () => {
+  $("query").value = "";
+  find();
+  $("query").focus();
+};
+$("voiceOn").onclick = () => send({ type: "voice-on", on: !state.voice.on }) && buzz();
+$("stop").addEventListener("pointerdown", () => send({ type: "stop" }) && buzz());
+$("stop").onclick = (event) => event.detail === 0 && send({ type: "stop" });
+document.querySelectorAll("#pager, #results").forEach(listenForPads);
+document.addEventListener("contextmenu", (event) => event.target.closest("input") || event.preventDefault());
+// Safari ignores user-scalable=no.
+document.addEventListener("gesturestart", (event) => event.preventDefault());
+document.addEventListener("dblclick", (event) => event.preventDefault());
+
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    hiddenAt = performance.now();
+    letGoOfAll();
+    return;
+  }
+  stayAwake();
+  refreshPlaying();
+  // Phones cut connections of sleeping pages without telling them.
+  if (key && (!isReady || performance.now() - hiddenAt > 4000)) {
+    tries = 0;
+    connect();
+  }
+});
+addEventListener("pagehide", letGoOfAll);
+addEventListener("online", () => key && !isReady && connect());
+document.addEventListener("pointerdown", stayAwake, { passive: true });
+
+key = keyIn(location.search) ?? memory.get("key");
+if (location.search) history.replaceState(null, "", "/");
+document.body.classList.toggle("locked", prefs.locked);
+label();
+describeApp();
+stayAwake();
+if (key) connect();
+else showNotice("welcome");
+</script>
+</body>
+</html>

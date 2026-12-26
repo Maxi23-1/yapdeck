@@ -1,0 +1,61 @@
+[package]
+name = "yapdeck"
+description = "Free soundboard and real-time voice changer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+yapdeck-dsp = { path = "../crates/dsp" }
+yapdeck-engine = { path = "../crates/engine" }
+yapdeck-sources = { path = "../crates/sources" }
+
+tauri = { version = "2.13.1", features = ["tray-icon"] }
+tauri-plugin-autostart = "2.7"
+tauri-plugin-dialog = "2.9"
+tauri-plugin-opener = "2.7"
+tauri-plugin-single-instance = "2.5.5"
+tauri-plugin-updater = "2.14"
+
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio", "ws"] }
+cpal = "0.18.2"
+getrandom = "0.4"
+if-addrs = "0.16"
+qrcode = { version = "0.15", default-features = false, features = ["std", "svg"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sys-locale = "0.3"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[target.'cfg(windows)'.dependencies]
+yapdeck-bus = { path = "../crates/bus" }
+yapdeck-mic-setup = { path = "../crates/mic-setup" }
+webview2-com = "0.39"
+windows = { version = "0.62", features = [
+  "Win32_Devices_Properties",
+  "Win32_Media_Audio",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+] }
+windows-core = "0.62"
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Dwm",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Threading",
+  "Win32_UI_Accessibility",
+  "Win32_UI_Input",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(not(windows))'.dependencies]
+tauri-plugin-global-shortcut = "2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }
