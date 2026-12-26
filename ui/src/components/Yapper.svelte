@@ -34,6 +34,18 @@
   const jaw = $derived(Math.min(1, Math.max(0, open)));
   const drop = $derived(jaw * 15);
 
+  // A timer rather than an endless animation, which would redraw the window sixty or more times a
+  // second for as long as it is open.
+  let blinking = $state(false);
+  $effect(() => {
+    if (!lively) return;
+    let timer = setTimeout(function blink() {
+      blinking = !blinking;
+      timer = setTimeout(blink, blinking ? 110 : 2500 + Math.random() * 4000);
+    }, 1500);
+    return () => clearTimeout(timer);
+  });
+
   function star(x: number): string {
     const points = Array.from({ length: 10 }, (_, n) => {
       const r = n % 2 ? 3.6 : 8.6;
@@ -50,7 +62,7 @@
   <circle cx={x + 2.4} cy="42" r={pupil * 0.32} fill="#fff" />
 {/snippet}
 
-<svg class={{ lively }} viewBox="0 0 100 100" aria-hidden="true">
+<svg viewBox="0 0 100 100" aria-hidden="true">
   <defs><clipPath {id}><path d={body} /></clipPath></defs>
 
   {#if look.top === "horns"}
@@ -73,7 +85,7 @@
     <ellipse cx="33" cy="24" rx="13" ry="6" fill="#fff" opacity="0.34" transform="rotate(-24 33 24)" />
   </g>
 
-  <g class="eyes">
+  <g class={["eyes", { blinking }]}>
     {#if look.eyes === "big"}
       {@render eye(35, 11.5, 6)}{@render eye(64, 11.5, 6)}
     {:else if look.eyes === "sleepy" || look.eyes === "tired"}
@@ -165,27 +177,10 @@
     height: 100%;
     overflow: visible;
   }
-  .lively {
-    animation: breathe 4.2s ease-in-out infinite;
-    transform-origin: 50% 90%;
-  }
-  .lively .eyes {
-    animation: blink 5.3s infinite;
+  .eyes {
     transform-origin: 50% 43px;
   }
-  @keyframes breathe {
-    50% {
-      transform: scale(1.018, 0.985);
-    }
-  }
-  @keyframes blink {
-    0%,
-    95%,
-    100% {
-      transform: scaleY(1);
-    }
-    97.5% {
-      transform: scaleY(0.08);
-    }
+  .blinking {
+    transform: scaleY(0.08);
   }
 </style>
