@@ -40,7 +40,7 @@
     return watchLevels();
   });
 
-  const TASTE = ["clean", "helium", "dark-overlord", "walkie-talkie", "classic-robot", "cathedral", "nervous-goat", "hard-tune"];
+  const TASTE = ["clean", "helium", "dark-overlord", "walkie-talkie", "monotone-bot", "cathedral", "nervous-goat", "chart-topper"];
   const samples = $derived.by(() => {
     const picked = TASTE.map((id) => app.voices.find((voice) => voice.id === id)).filter((voice): voice is Voice => !!voice);
     const rest = app.voices.filter((voice) => !picked.includes(voice));

@@ -1,0 +1,37 @@
+name: Something is broken
+description: Sounds do not reach others, a hotkey fails, a crash, anything that should work and does not.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen again
+      placeholder: |
+        1. Open Voices
+        2. Pick Helium
+        3. ...
+  - type: input
+    id: version
+    attributes:
+      label: Yapdeck version
+      description: Settings, About.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: Windows 11 24H2, Fedora 43 with KDE, macOS 26...
+    validations:
+      required: true
+  - type: input
+    id: devices
+    attributes:
+      label: Microphone and headphones
+      placeholder: USB headset, Bluetooth, audio interface...

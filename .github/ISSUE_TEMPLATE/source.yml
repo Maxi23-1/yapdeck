@@ -1,0 +1,20 @@
+name: A sound source stopped working
+description: Search, playlists or downloads from one site fail while others work.
+labels: [source]
+body:
+  - type: input
+    id: source
+    attributes:
+      label: Which site?
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: A link or search that fails
+    validations:
+      required: true
+  - type: input
+    id: message
+    attributes:
+      label: The message Yapdeck shows
