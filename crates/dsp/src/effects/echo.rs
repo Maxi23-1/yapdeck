@@ -1,6 +1,6 @@
 use super::{Context, Effect};
 use crate::catalog::{EffectSpec, ParamSpec};
-use crate::primitives::{soft_clip, time_coefficient, DelayLine, OnePole, Ramp};
+use crate::primitives::{space_mix, soft_clip, time_coefficient, DelayLine, OnePole, Ramp};
 
 pub(super) const SPEC: EffectSpec = EffectSpec {
     kind: "echo",
@@ -28,7 +28,8 @@ struct Echo {
     feedback: Ramp,
     tone: OnePole,
     low_cut: OnePole,
-    mix: Ramp,
+    dry: Ramp,
+    wet: Ramp,
 }
 
 pub(super) fn build(context: &Context) -> Box<dyn Effect> {
@@ -42,7 +43,8 @@ pub(super) fn build(context: &Context) -> Box<dyn Effect> {
         feedback: Ramp::new(0.0),
         tone: OnePole::default(),
         low_cut: OnePole::new(rate, LOW_CUT_HZ),
-        mix: Ramp::new(0.0),
+        dry: Ramp::new(1.0),
+        wet: Ramp::new(0.0),
     })
 }
 
@@ -52,7 +54,9 @@ impl Effect for Echo {
         self.target = time / 1000.0 * self.sample_rate;
         self.feedback.set(0.98 * feedback / 100.0);
         self.tone.set(self.sample_rate, tone);
-        self.mix.set(mix / 100.0);
+        let (dry, wet) = space_mix(mix / 100.0);
+        self.dry.set(dry);
+        self.wet.set(wet);
     }
 
     fn process(&mut self, block: &mut [f32]) {
@@ -61,8 +65,7 @@ impl Effect for Echo {
             let echo = self.line.read(self.delay);
             let echo = self.low_cut.high(self.tone.low(echo));
             self.line.push(*x + 1.5 * soft_clip(echo * self.feedback.next() / 1.5));
-            let mix = self.mix.next();
-            *x = *x * (2.0 - 2.0 * mix).min(1.0) + echo * (2.0 * mix).min(1.0);
+            *x = *x * self.dry.next() + echo * self.wet.next();
         }
     }
 
@@ -72,6 +75,7 @@ impl Effect for Echo {
         self.low_cut.reset();
         self.delay = self.target;
         self.feedback.finish();
-        self.mix.finish();
+        self.dry.finish();
+        self.wet.finish();
     }
 }

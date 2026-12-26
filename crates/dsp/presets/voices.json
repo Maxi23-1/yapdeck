@@ -1,12 +1,2004 @@
 [
   {
-    "id": "clean", "name": "Clean", "category": "Everyday", "about": "Just you, exactly as you are.",
-    "color": "#d8dee9", "look": { "body": "blob", "eyes": "dot", "mouth": "smile", "top": "none" },
+    "id": "clean",
+    "name": "Clean",
+    "category": "Everyday",
+    "about": "Just you, exactly as you are.",
+    "color": "#d9dee7",
+    "look": { "body": "blob", "eyes": "dot", "mouth": "smile", "top": "none" },
     "chain": []
   },
   {
-    "id": "helium", "name": "Helium", "category": "Funny", "about": "You ate the balloon.",
-    "color": "#ffd166", "look": { "body": "round", "eyes": "big", "mouth": "small", "top": "none" },
-    "chain": [{ "kind": "pitch", "params": { "pitch": 7, "formant": 5 } }]
+    "id": "lower-register",
+    "name": "Lower Register",
+    "category": "Everyday",
+    "about": "You, after good news from the voice department.",
+    "color": "#81ebaf",
+    "look": { "body": "square", "eyes": "dot", "mouth": "smile", "top": "none" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -3, "formant": -1.5 } },
+      { "kind": "gain", "params": { "gain": 0.1 } }
+    ]
+  },
+  {
+    "id": "brighter-register",
+    "name": "Brighter Register",
+    "category": "Everyday",
+    "about": "A lighter you that still sounds like a person.",
+    "color": "#cbbcfc",
+    "look": { "body": "round", "eyes": "big", "mouth": "smile", "top": "leaf" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": 4, "formant": 2 } },
+      { "kind": "gain", "params": { "gain": -0.1 } }
+    ]
+  },
+  {
+    "id": "deep-stranger",
+    "name": "Deep Stranger",
+    "category": "Everyday",
+    "about": "Orders black coffee and says little.",
+    "color": "#ebb266",
+    "look": { "body": "tall", "eyes": "tired", "mouth": "flat", "top": "cap" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -6, "formant": -2.6 } },
+      { "kind": "eq", "params": { "bass": 2, "treble": 1 } },
+      { "kind": "gain", "params": { "gain": -0.5 } }
+    ]
+  },
+  {
+    "id": "sunny-neighbour",
+    "name": "Sunny Neighbour",
+    "category": "Everyday",
+    "about": "Waves at every car.",
+    "color": "#57e7fe",
+    "look": { "body": "drop", "eyes": "wink", "mouth": "smile", "top": "tophat" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": 6, "formant": 3 } },
+      { "kind": "exciter", "params": { "amount": 15, "freq": 3200 } },
+      { "kind": "gain", "params": { "gain": -0.2 } }
+    ]
+  },
+  {
+    "id": "teenager",
+    "name": "Teenager",
+    "category": "Everyday",
+    "about": "Old enough to argue, too young to rent a car.",
+    "color": "#ffa8d5",
+    "look": { "body": "bean", "eyes": "tired", "mouth": "flat", "top": "headset" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": 1.5, "formant": 1.8 } },
+      { "kind": "vibrato", "params": { "rate": 1.1, "depth": 1.9, "wander": 100 } },
+      { "kind": "gain", "params": { "gain": -0.2 } }
+    ]
+  },
+  {
+    "id": "tired-parent",
+    "name": "Tired Parent",
+    "category": "Everyday",
+    "about": "Has said it twice already.",
+    "color": "#adcb77",
+    "look": { "body": "wide", "eyes": "tired", "mouth": "flat", "top": "none" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -1.5, "formant": -1.5 } },
+      { "kind": "eq", "params": { "bass": 1, "treble": -14, "high_cut": 2600 } },
+      { "kind": "compressor", "params": { "threshold": -34, "ratio": 6, "attack": 5, "release": 400, "makeup": 5 } },
+      { "kind": "gain", "params": { "gain": 11.3 } }
+    ]
+  },
+  {
+    "id": "sore-throat",
+    "name": "Sore Throat",
+    "category": "Everyday",
+    "about": "Two concerts and no regrets.",
+    "color": "#bad2fd",
+    "look": { "body": "blob", "eyes": "tired", "mouth": "zigzag", "top": "leaf" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -1.5, "formant": 0 } },
+      { "kind": "growl", "params": { "depth": 38, "rate": 62, "chaos": 85, "rasp": 45 } },
+      { "kind": "whisper", "params": { "amount": 35, "air": 40, "formant": 0, "smear": 8 } },
+      { "kind": "gain", "params": { "gain": -1.4 } }
+    ]
+  },
+  {
+    "id": "just-whispering",
+    "name": "Just Whispering",
+    "category": "Everyday",
+    "about": "For secrets, libraries and sleeping babies.",
+    "color": "#fdb399",
+    "look": { "body": "ghost", "eyes": "sleepy", "mouth": "small", "top": "none" },
+    "chain": [
+      { "kind": "whisper", "params": { "amount": 100, "air": 55, "formant": 0, "smear": 8 } },
+      { "kind": "gain", "params": { "gain": 1.5 } }
+    ]
+  },
+  {
+    "id": "undercover",
+    "name": "Undercover",
+    "category": "Everyday",
+    "about": "Same words, nobody recognises you.",
+    "color": "#5dd6bd",
+    "look": { "body": "hex", "eyes": "visor", "mouth": "flat", "top": "tophat" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -2.5, "formant": 2.4 } },
+      { "kind": "eq", "params": { "mid_freq": 900, "mid": 3 } },
+      { "kind": "gain", "params": { "gain": -1.4 } }
+    ]
+  },
+  {
+    "id": "morning-voice",
+    "name": "Morning Voice",
+    "category": "Everyday",
+    "about": "Not a person until the second coffee.",
+    "color": "#eabdfe",
+    "look": { "body": "drop", "eyes": "sleepy", "mouth": "flat", "top": "none" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -4, "formant": 0 } },
+      { "kind": "growl", "params": { "depth": 52, "rate": 30, "chaos": 80, "rasp": 30 } },
+      { "kind": "eq", "params": { "bass": 4, "treble": -4 } },
+      { "kind": "gain", "params": { "gain": -2.3 } }
+    ]
+  },
+  {
+    "id": "big-sibling",
+    "name": "Big Sibling",
+    "category": "Everyday",
+    "about": "Taller, louder and always right.",
+    "color": "#e8c447",
+    "look": { "body": "tall", "eyes": "angry", "mouth": "smile", "top": "cap" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -1.5, "formant": -3 } },
+      { "kind": "gain", "params": { "gain": 0.1 } }
+    ]
+  },
+  {
+    "id": "helium",
+    "name": "Helium",
+    "category": "Funny",
+    "about": "You ate the balloon.",
+    "color": "#66cbfa",
+    "look": { "body": "round", "eyes": "big", "mouth": "small", "top": "none" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": 7, "formant": 5.5 } },
+      { "kind": "gain", "params": { "gain": -0.2 } }
+    ]
+  },
+  {
+    "id": "nervous-goat",
+    "name": "Nervous Goat",
+    "category": "Funny",
+    "about": "Somebody asked it a direct question.",
+    "color": "#fdbdc8",
+    "look": { "body": "bean", "eyes": "big", "mouth": "tongue", "top": "horns" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": 3, "formant": 3 } },
+      { "kind": "vibrato", "params": { "rate": 7.4, "depth": 2.4, "wander": 35 } },
+      { "kind": "tremolo", "params": { "rate": 7.4, "depth": 78, "chop": 25 } },
+      { "kind": "eq", "params": { "mid_freq": 1300, "mid": 5 } },
+      { "kind": "gain", "params": { "gain": 1.5 } }
+    ]
+  },
+  {
+    "id": "tiny-giant",
+    "name": "Tiny Giant",
+    "category": "Funny",
+    "about": "Huge lungs, very small head.",
+    "color": "#87e08b",
+    "look": { "body": "wide", "eyes": "dot", "mouth": "small", "top": "crown" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -7, "formant": 6 } },
+      { "kind": "gain", "params": { "gain": -0.4 } }
+    ]
+  },
+  {
+    "id": "big-baby",
+    "name": "Big Baby",
+    "category": "Funny",
+    "about": "Wants juice. Wants it now.",
+    "color": "#b4b6fd",
+    "look": { "body": "round", "eyes": "three", "mouth": "teeth", "top": "none" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": 10, "formant": 8 } },
+      { "kind": "vibrato", "params": { "rate": 4, "depth": 0.3, "wander": 80 } },
+      { "kind": "gain", "params": { "gain": -0.4 } }
+    ]
+  },
+  {
+    "id": "ten-coffees",
+    "name": "Ten Coffees",
+    "category": "Funny",
+    "about": "Can hear colours, talks in italics.",
+    "color": "#fdc495",
+    "look": { "body": "spiky", "eyes": "spiral", "mouth": "zigzag", "top": "bolt" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": 5.5, "formant": 1 } },
+      { "kind": "tremolo", "params": { "rate": 17, "depth": 80, "chop": 40 } },
+      { "kind": "vibrato", "params": { "rate": 12, "depth": 0.9, "wander": 70 } },
+      { "kind": "stutter", "params": { "rate": 1.3, "slice": 60, "repeats": 2, "slide": 0 } },
+      { "kind": "gain", "params": { "gain": 3.2 } }
+    ]
+  },
+  {
+    "id": "one-too-many",
+    "name": "One Too Many",
+    "category": "Funny",
+    "about": "Loves you, man. Really, really loves you.",
+    "color": "#0ee2e7",
+    "look": { "body": "drop", "eyes": "sleepy", "mouth": "tongue", "top": "cap" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -2, "formant": -1 } },
+      { "kind": "vibrato", "params": { "rate": 0.7, "depth": 2.4, "wander": 100 } },
+      { "kind": "eq", "params": { "treble": -6, "high_cut": 6000 } },
+      { "kind": "chorus", "params": { "rate": 0.4, "depth": 5, "spread": 20, "mix": 25 } },
+      { "kind": "gain", "params": { "gain": 1 } }
+    ]
+  },
+  {
+    "id": "blocked-nose",
+    "name": "Blocked Nose",
+    "category": "Funny",
+    "about": "Mondays, but for the face.",
+    "color": "#eca1db",
+    "look": { "body": "blob", "eyes": "tired", "mouth": "open", "top": "leaf" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": 0, "formant": 1.2 } },
+      { "kind": "eq", "params": { "low_cut": 420, "mid_freq": 1050, "mid": 13, "width": 1.6, "treble": -14, "high_cut": 3300 } },
+      { "kind": "gain", "params": { "gain": -2.4 } }
+    ]
+  },
+  {
+    "id": "grumpy-granny",
+    "name": "Grumpy Granny",
+    "category": "Funny",
+    "about": "You call that a haircut?",
+    "color": "#d2da70",
+    "look": { "body": "round", "eyes": "angry", "mouth": "teeth", "top": "none" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": 5, "formant": 1.2 } },
+      { "kind": "vibrato", "params": { "rate": 6.3, "depth": 0.65, "wander": 70 } },
+      { "kind": "growl", "params": { "depth": 30, "rate": 70, "chaos": 70, "rasp": 18 } },
+      { "kind": "gain", "params": { "gain": -0.6 } }
+    ]
+  },
+  {
+    "id": "back-in-my-day",
+    "name": "Back in My Day",
+    "category": "Funny",
+    "about": "Walked to school uphill, both ways.",
+    "color": "#9dccfd",
+    "look": { "body": "square", "eyes": "sleepy", "mouth": "teeth", "top": "tophat" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -0.5, "formant": 1.8 } },
+      { "kind": "vibrato", "params": { "rate": 5.2, "depth": 0.8, "wander": 80 } },
+      { "kind": "growl", "params": { "depth": 48, "rate": 52, "chaos": 90, "rasp": 28 } },
+      { "kind": "gain", "params": { "gain": -1.6 } }
+    ]
+  },
+  {
+    "id": "mouth-full",
+    "name": "Mouth Full",
+    "category": "Funny",
+    "about": "Should have waited before answering.",
+    "color": "#fda296",
+    "look": { "body": "wide", "eyes": "big", "mouth": "open", "top": "none" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -1, "formant": -5 } },
+      { "kind": "wah", "params": { "follow": 0, "freq": 620, "range": 1.2, "rate": 3.4, "resonance": 2.5, "mix": 85 } },
+      { "kind": "eq", "params": { "treble": -14, "high_cut": 2100 } },
+      { "kind": "gain", "params": { "gain": 1.8 } }
+    ]
+  },
+  {
+    "id": "burp-royalty",
+    "name": "Burp Royalty",
+    "category": "Funny",
+    "about": "Every syllable is a performance.",
+    "color": "#73ecbc",
+    "look": { "body": "round", "eyes": "wink", "mouth": "open", "top": "crown" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -9, "formant": 2 } },
+      { "kind": "growl", "params": { "depth": 95, "rate": 27, "chaos": 75, "rasp": 30 } },
+      { "kind": "eq", "params": { "low_cut": 70, "mid_freq": 500, "mid": 5 } },
+      { "kind": "gain", "params": { "gain": -2.8 } }
+    ]
+  },
+  {
+    "id": "squirrel-energy",
+    "name": "Squirrel Energy",
+    "category": "Funny",
+    "about": "Forgot where it left the nuts.",
+    "color": "#d4b8fd",
+    "look": { "body": "bean", "eyes": "big", "mouth": "teeth", "top": "ears" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": 12, "formant": 4 } },
+      { "kind": "vibrato", "params": { "rate": 9, "depth": 0.35, "wander": 40 } },
+      { "kind": "stutter", "params": { "rate": 0.6, "slice": 70, "repeats": 2, "slide": 0 } },
+      { "kind": "gain", "params": { "gain": 0.1 } }
+    ]
+  },
+  {
+    "id": "cartoon-crook",
+    "name": "Cartoon Crook",
+    "category": "Funny",
+    "about": "Ties people to railway tracks for a living.",
+    "color": "#e4b562",
+    "look": { "body": "tall", "eyes": "wink", "mouth": "zigzag", "top": "tophat" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -4, "formant": 3.5 } },
+      { "kind": "vibrato", "params": { "rate": 5.5, "depth": 0.7, "wander": 20 } },
+      { "kind": "eq", "params": { "mid_freq": 1500, "mid": 5 } },
+      { "kind": "gain", "params": { "gain": -1.6 } }
+    ]
+  },
+  {
+    "id": "tiny-lawyer",
+    "name": "Tiny Lawyer",
+    "category": "Funny",
+    "about": "Objection, from the pocket of a shirt.",
+    "color": "#79e2ff",
+    "look": { "body": "square", "eyes": "visor", "mouth": "small", "top": "tophat" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": 8, "formant": 6 } },
+      { "kind": "radio", "params": { "low": 500, "high": 6000, "honk": 5, "grit": 15, "mix": 100 } },
+      { "kind": "compressor", "params": { "threshold": -28, "ratio": 4, "attack": 5, "release": 120, "makeup": 6 } },
+      { "kind": "gain", "params": { "gain": 1.6 } }
+    ]
+  },
+  {
+    "id": "sock-puppet",
+    "name": "Sock Puppet",
+    "category": "Funny",
+    "about": "Left hand, but with opinions.",
+    "color": "#feabca",
+    "look": { "body": "drop", "eyes": "dot", "mouth": "open", "top": "ears" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": 5, "formant": -3 } },
+      { "kind": "eq", "params": { "high_cut": 3600, "mid_freq": 700, "mid": 6 } },
+      { "kind": "gain", "params": { "gain": -2.4 } }
+    ]
+  },
+  {
+    "id": "dark-overlord",
+    "name": "Dark Overlord",
+    "category": "Dark",
+    "about": "Has a throne, a cape and a meeting at four.",
+    "color": "#a1ce80",
+    "look": { "body": "spiky", "eyes": "angry", "mouth": "fangs", "top": "horns" },
+    "chain": [
+      { "kind": "harmonizer", "params": { "voices": 2, "formant": -3, "dry": 0, "wet": 100, "drift": 25, "voice1": -7, "voice2": -19 } },
+      { "kind": "eq", "params": { "bass": 4, "treble": 2 } },
+      { "kind": "reverb", "params": { "size": 65, "decay": 2.4, "damping": 3500, "predelay": 12, "mix": 26 } },
+      { "kind": "gain", "params": { "gain": -1.8 } }
+    ]
+  },
+  {
+    "id": "basement-demon",
+    "name": "Basement Demon",
+    "category": "Dark",
+    "about": "Pays rent in screams.",
+    "color": "#c0d0fd",
+    "look": { "body": "bot", "eyes": "angry", "mouth": "teeth", "top": "horns" },
+    "chain": [
+      { "kind": "harmonizer", "params": { "voices": 3, "formant": 0, "dry": 35, "wet": 100, "drift": 70, "voice1": -12, "voice2": -5, "voice3": 0.5 } },
+      { "kind": "growl", "params": { "depth": 45, "rate": 38, "chaos": 70, "rasp": 40 } },
+      { "kind": "distortion", "params": { "shape": 0, "drive": 16, "tone": 5000, "mix": 100 } },
+      { "kind": "reverb", "params": { "size": 35, "decay": 1.6, "damping": 3000, "predelay": 12, "mix": 18 } },
+      { "kind": "gain", "params": { "gain": -1.5 } }
+    ]
+  },
+  {
+    "id": "the-void",
+    "name": "The Void",
+    "category": "Dark",
+    "about": "It talks back now.",
+    "color": "#fdb48e",
+    "look": { "body": "cloud", "eyes": "cyclops", "mouth": "open", "top": "none" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -12, "formant": -5 } },
+      { "kind": "echo", "params": { "time": 410, "feedback": 45, "tone": 1800, "mix": 22 } },
+      { "kind": "reverb", "params": { "size": 100, "decay": 9, "damping": 2200, "predelay": 12, "mix": 52 } },
+      { "kind": "gain", "params": { "gain": -1.3 } }
+    ]
+  },
+  {
+    "id": "protected-witness",
+    "name": "Protected Witness",
+    "category": "Dark",
+    "about": "Saw everything, will say some of it.",
+    "color": "#54d6c8",
+    "look": { "body": "hex", "eyes": "visor", "mouth": "flat", "top": "none" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -5.5, "formant": -3.8 } },
+      { "kind": "eq", "params": { "high_cut": 4200, "bass": 3 } },
+      { "kind": "gain", "params": { "gain": -0.5 } }
+    ]
+  },
+  {
+    "id": "pale-ghost",
+    "name": "Pale Ghost",
+    "category": "Dark",
+    "about": "Dead tired of your nonsense.",
+    "color": "#f5b8fd",
+    "look": { "body": "ghost", "eyes": "big", "mouth": "open", "top": "halo" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": 3, "formant": 1 } },
+      { "kind": "whisper", "params": { "amount": 65, "air": 70, "formant": 0, "smear": 8 } },
+      { "kind": "chorus", "params": { "rate": 0.5, "depth": 4, "spread": 18, "mix": 45 } },
+      { "kind": "reverb", "params": { "size": 80, "decay": 4.5, "damping": 6500, "predelay": 12, "mix": 45 } },
+      { "kind": "gain", "params": { "gain": 2.2 } }
+    ]
+  },
+  {
+    "id": "evil-twin",
+    "name": "Evil Twin",
+    "category": "Dark",
+    "about": "The one who got the good hair.",
+    "color": "#ddc94a",
+    "look": { "body": "round", "eyes": "wink", "mouth": "fangs", "top": "mohawk" },
+    "chain": [
+      { "kind": "harmonizer", "params": { "voices": 2, "formant": 0, "dry": 80, "wet": 90, "drift": 60, "voice1": -3, "voice2": -3.3 } },
+      { "kind": "echo", "params": { "time": 95, "feedback": 18, "tone": 4500, "mix": 25 } },
+      { "kind": "gain", "params": { "gain": -2.3 } }
+    ]
+  },
+  {
+    "id": "late-caller",
+    "name": "Late Caller",
+    "category": "Dark",
+    "about": "Knows what you had for dinner.",
+    "color": "#70c8ff",
+    "look": { "body": "tall", "eyes": "cyclops", "mouth": "flat", "top": "cap" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -4.5, "formant": -2 } },
+      { "kind": "whisper", "params": { "amount": 28, "air": 40, "formant": 0, "smear": 8 } },
+      { "kind": "radio", "params": { "low": 320, "high": 3300, "honk": 6, "grit": 45, "mix": 100 } },
+      { "kind": "ambience", "params": { "place": 2, "level": -42, "gated": 0, "tone": 20000 } },
+      { "kind": "gain", "params": { "gain": -4.4 } }
+    ]
+  },
+  {
+    "id": "executioner",
+    "name": "Executioner",
+    "category": "Dark",
+    "about": "Quiet at parties, busy on Fridays.",
+    "color": "#febec1",
+    "look": { "body": "square", "eyes": "cross", "mouth": "grill", "top": "horns" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -9, "formant": -2 } },
+      { "kind": "resonator", "params": { "note": 145, "ring": 72, "damping": 2600, "shape": 1, "mix": 45 } },
+      { "kind": "distortion", "params": { "shape": 0, "drive": 14, "tone": 4200, "mix": 100 } },
+      { "kind": "reverb", "params": { "size": 45, "decay": 1.8, "damping": 2800, "predelay": 12, "mix": 18 } },
+      { "kind": "gain", "params": { "gain": 1.4 } }
+    ]
+  },
+  {
+    "id": "cursed-doll",
+    "name": "Cursed Doll",
+    "category": "Dark",
+    "about": "Was facing the other way last night.",
+    "color": "#75e299",
+    "look": { "body": "bean", "eyes": "cross", "mouth": "smile", "top": "leaf" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": 9, "formant": 2.5 } },
+      { "kind": "tape", "params": { "wow": 75, "flutter": 50, "wear": 65, "stalls": 0 } },
+      { "kind": "crusher", "params": { "bits": 8, "rate": 9000, "mix": 55 } },
+      { "kind": "reverb", "params": { "size": 50, "decay": 2.6, "damping": 4000, "predelay": 12, "mix": 28 } },
+      { "kind": "gain", "params": { "gain": -5.3 } }
+    ]
+  },
+  {
+    "id": "bog-witch",
+    "name": "Bog Witch",
+    "category": "Dark",
+    "about": "Three wishes, terrible conditions.",
+    "color": "#bdb2fd",
+    "look": { "body": "drop", "eyes": "spiral", "mouth": "teeth", "top": "tophat" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": 3.5, "formant": -2 } },
+      { "kind": "growl", "params": { "depth": 55, "rate": 72, "chaos": 80, "rasp": 50 } },
+      { "kind": "vibrato", "params": { "rate": 5, "depth": 0.8, "wander": 90 } },
+      { "kind": "reverb", "params": { "size": 40, "decay": 1.6, "damping": 3500, "predelay": 12, "mix": 20 } },
+      { "kind": "gain", "params": { "gain": -4.8 } }
+    ]
+  },
+  {
+    "id": "shadow-council",
+    "name": "Shadow Council",
+    "category": "Dark",
+    "about": "Four hooded people, one microphone.",
+    "color": "#fdc589",
+    "look": { "body": "ghost", "eyes": "visor", "mouth": "flat", "top": "none" },
+    "chain": [
+      { "kind": "harmonizer", "params": { "voices": 4, "formant": 0, "dry": 70, "wet": 100, "drift": 80, "voice1": -5, "voice2": -7, "voice3": -12, "voice4": -0.4 } },
+      { "kind": "eq", "params": { "treble": -3 } },
+      { "kind": "reverb", "params": { "size": 75, "decay": 3.2, "damping": 3200, "predelay": 12, "mix": 30 } },
+      { "kind": "gain", "params": { "gain": -2.5 } }
+    ]
+  },
+  {
+    "id": "nightmare",
+    "name": "Nightmare",
+    "category": "Dark",
+    "about": "You forgot your trousers and the exam is today.",
+    "color": "#14e1f3",
+    "look": { "body": "spiky", "eyes": "three", "mouth": "zigzag", "top": "antenna" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -4, "formant": -3 } },
+      { "kind": "backwards", "params": { "chunk": 240, "mix": 45 } },
+      { "kind": "phaser", "params": { "rate": 0.2, "depth": 90, "feedback": 60, "mix": 45 } },
+      { "kind": "reverb", "params": { "size": 85, "decay": 4, "damping": 3000, "predelay": 12, "mix": 38 } },
+      { "kind": "gain", "params": { "gain": 3.7 } }
+    ]
+  },
+  {
+    "id": "possessed",
+    "name": "Possessed",
+    "category": "Dark",
+    "about": "The head turns, the voice does not.",
+    "color": "#f1a0d1",
+    "look": { "body": "blob", "eyes": "cross", "mouth": "fangs", "top": "halo" },
+    "chain": [
+      { "kind": "harmonizer", "params": { "voices": 2, "formant": 0, "dry": 80, "wet": 85, "drift": 90, "voice1": -12, "voice2": 12 } },
+      { "kind": "growl", "params": { "depth": 35, "rate": 55, "chaos": 95, "rasp": 25 } },
+      { "kind": "reverb", "params": { "size": 30, "decay": 1.3, "damping": 3500, "predelay": 12, "mix": 14 } },
+      { "kind": "gain", "params": { "gain": -3.1 } }
+    ]
+  },
+  {
+    "id": "final-boss",
+    "name": "Final Boss",
+    "category": "Dark",
+    "about": "Has a second form. And a third.",
+    "color": "#c5de79",
+    "look": { "body": "hex", "eyes": "angry", "mouth": "grill", "top": "crown" },
+    "chain": [
+      { "kind": "harmonizer", "params": { "voices": 3, "formant": -4.6, "dry": 0, "wet": 100, "drift": 35, "voice1": -8, "voice2": -20, "voice3": -7.6 } },
+      { "kind": "distortion", "params": { "shape": 0, "drive": 18, "tone": 5200, "mix": 100 } },
+      { "kind": "echo", "params": { "time": 230, "feedback": 22, "tone": 2500, "mix": 14 } },
+      { "kind": "reverb", "params": { "size": 70, "decay": 2.8, "damping": 3500, "predelay": 12, "mix": 24 } },
+      { "kind": "gain", "params": { "gain": 1.1 } }
+    ]
+  },
+  {
+    "id": "monotone-bot",
+    "name": "Monotone Bot",
+    "category": "Robots",
+    "about": "Expresses joy as a number.",
+    "color": "#a5c9ff",
+    "look": { "body": "bot", "eyes": "dot", "mouth": "flat", "top": "antenna" },
+    "chain": [
+      { "kind": "robot", "params": { "note": 112, "formant": 0, "flatness": 100 } },
+      { "kind": "gain", "params": { "gain": -0.2 } }
+    ]
+  },
+  {
+    "id": "tin-butler",
+    "name": "Tin Butler",
+    "category": "Robots",
+    "about": "Dinner is served at 0x1900 hours.",
+    "color": "#fea28b",
+    "look": { "body": "tall", "eyes": "visor", "mouth": "grill", "top": "tophat" },
+    "chain": [
+      { "kind": "robot", "params": { "note": 150, "formant": 1.5, "flatness": 100 } },
+      { "kind": "resonator", "params": { "note": 420, "ring": 66, "damping": 6000, "shape": 0, "mix": 50 } },
+      { "kind": "radio", "params": { "low": 300, "high": 6000, "honk": 6, "grit": 10, "mix": 100 } },
+      { "kind": "gain", "params": { "gain": -0.8 } }
+    ]
+  },
+  {
+    "id": "vintage-computer",
+    "name": "Vintage Computer",
+    "category": "Robots",
+    "about": "Forty kilobytes of pure sarcasm.",
+    "color": "#65edc9",
+    "look": { "body": "square", "eyes": "dot", "mouth": "grill", "top": "none" },
+    "chain": [
+      { "kind": "vocoder", "params": { "carrier": 1, "note": 96, "formant": 0, "response": 10, "sibilance": 45, "mix": 100 } },
+      { "kind": "crusher", "params": { "bits": 6, "rate": 11000, "mix": 80 } },
+      { "kind": "gain", "params": { "gain": 1.2 } }
+    ]
+  },
+  {
+    "id": "almost-human",
+    "name": "Almost Human",
+    "category": "Robots",
+    "about": "Passes the test, fails the small talk.",
+    "color": "#deb3fd",
+    "look": { "body": "round", "eyes": "visor", "mouth": "smile", "top": "antenna" },
+    "chain": [
+      { "kind": "autotune", "params": { "key": 0, "scale": 0, "speed": 0, "amount": 100, "transpose": 0, "formant": 0.5 } },
+      { "kind": "flanger", "params": { "rate": 0.08, "depth": 1.2, "feedback": 55, "mix": 42 } },
+      { "kind": "exciter", "params": { "amount": 20, "freq": 3200 } },
+      { "kind": "gain", "params": { "gain": 1.9 } }
+    ]
+  },
+  {
+    "id": "broken-android",
+    "name": "Broken Android",
+    "category": "Robots",
+    "about": "Error. Error. Feelings detected.",
+    "color": "#ddb961",
+    "look": { "body": "bot", "eyes": "cross", "mouth": "zigzag", "top": "bolt" },
+    "chain": [
+      { "kind": "robot", "params": { "note": 128, "formant": -1, "flatness": 100 } },
+      { "kind": "stutter", "params": { "rate": 1.2, "slice": 75, "repeats": 3, "slide": 0 } },
+      { "kind": "dropout", "params": { "style": 1, "rate": 1.5, "length": 90, "depth": 100 } },
+      { "kind": "crusher", "params": { "bits": 7, "rate": 9000, "mix": 60 } },
+      { "kind": "gain", "params": { "gain": 0 } }
+    ]
+  },
+  {
+    "id": "war-machine",
+    "name": "War Machine",
+    "category": "Robots",
+    "about": "Diplomacy module not installed.",
+    "color": "#8edefe",
+    "look": { "body": "wide", "eyes": "cyclops", "mouth": "grill", "top": "horns" },
+    "chain": [
+      { "kind": "robot", "params": { "note": 62, "formant": -4, "flatness": 100 } },
+      { "kind": "distortion", "params": { "shape": 1, "drive": 20, "tone": 5200, "mix": 100 } },
+      { "kind": "reverb", "params": { "size": 40, "decay": 1.2, "damping": 3500, "predelay": 12, "mix": 14 } },
+      { "kind": "gain", "params": { "gain": 2.6 } }
+    ]
+  },
+  {
+    "id": "friendly-appliance",
+    "name": "Friendly Appliance",
+    "category": "Robots",
+    "about": "Your laundry is done and it is proud of you.",
+    "color": "#ffacc1",
+    "look": { "body": "square", "eyes": "wink", "mouth": "smile", "top": "bolt" },
+    "chain": [
+      { "kind": "robot", "params": { "note": 225, "formant": 3.5, "flatness": 100 } },
+      { "kind": "chorus", "params": { "rate": 0.9, "depth": 2, "spread": 8, "mix": 35 } },
+      { "kind": "exciter", "params": { "amount": 25, "freq": 3200 } },
+      { "kind": "gain", "params": { "gain": 1.1 } }
+    ]
+  },
+  {
+    "id": "modem-mouth",
+    "name": "Modem Mouth",
+    "category": "Robots",
+    "about": "Please hang up, I am using the internet.",
+    "color": "#95d089",
+    "look": { "body": "bot", "eyes": "spiral", "mouth": "zigzag", "top": "headset" },
+    "chain": [
+      { "kind": "ringmod", "params": { "freq": 740, "edge": 30, "mix": 55 } },
+      { "kind": "crusher", "params": { "bits": 6, "rate": 8000, "mix": 70 } },
+      { "kind": "radio", "params": { "low": 350, "high": 3800, "honk": 6, "grit": 30, "mix": 100 } },
+      { "kind": "gain", "params": { "gain": -2.8 } }
+    ]
+  },
+  {
+    "id": "assembly-line",
+    "name": "Assembly Line",
+    "category": "Robots",
+    "about": "Has built nine hundred of itself today.",
+    "color": "#c6cefc",
+    "look": { "body": "hex", "eyes": "three", "mouth": "grill", "top": "bolt" },
+    "chain": [
+      { "kind": "vocoder", "params": { "carrier": 6, "note": 78, "formant": -2, "response": 14, "sibilance": 50, "mix": 100 } },
+      { "kind": "ringmod", "params": { "freq": 38, "edge": 0, "mix": 35 } },
+      { "kind": "reverb", "params": { "size": 70, "decay": 2.2, "damping": 4500, "predelay": 12, "mix": 24 } },
+      { "kind": "gain", "params": { "gain": 6.3 } }
+    ]
+  },
+  {
+    "id": "robot-toddler",
+    "name": "Robot Toddler",
+    "category": "Robots",
+    "about": "Batteries included, patience sold separately.",
+    "color": "#ffb480",
+    "look": { "body": "round", "eyes": "big", "mouth": "small", "top": "antenna" },
+    "chain": [
+      { "kind": "robot", "params": { "note": 330, "formant": 6, "flatness": 100 } },
+      { "kind": "vibrato", "params": { "rate": 6, "depth": 0.25, "wander": 0 } },
+      { "kind": "gain", "params": { "gain": -0.2 } }
+    ]
+  },
+  {
+    "id": "space-probe",
+    "name": "Space Probe",
+    "category": "Robots",
+    "about": "Four billion kilometres away and still on hold.",
+    "color": "#4fd5d2",
+    "look": { "body": "drop", "eyes": "cyclops", "mouth": "grill", "top": "antenna" },
+    "chain": [
+      { "kind": "vocoder", "params": { "carrier": 5, "note": 147, "formant": 1, "response": 14, "sibilance": 55, "mix": 100 } },
+      { "kind": "echo", "params": { "time": 260, "feedback": 38, "tone": 3000, "mix": 24 } },
+      { "kind": "radio", "params": { "low": 260, "high": 5000, "honk": 3, "grit": 12, "mix": 100 } },
+      { "kind": "gain", "params": { "gain": 2.8 } }
+    ]
+  },
+  {
+    "id": "metal-lungs",
+    "name": "Metal Lungs",
+    "category": "Robots",
+    "about": "Breathes through a radiator.",
+    "color": "#feb4f6",
+    "look": { "body": "tall", "eyes": "three", "mouth": "grill", "top": "horns" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -3, "formant": -2 } },
+      { "kind": "resonator", "params": { "note": 98, "ring": 86, "damping": 4200, "shape": 0, "mix": 62 } },
+      { "kind": "resonator", "params": { "note": 163, "ring": 78, "damping": 5200, "shape": 1, "mix": 45 } },
+      { "kind": "eq", "params": { "low_cut": 90 } },
+      { "kind": "gain", "params": { "gain": -0.8 } }
+    ]
+  },
+  {
+    "id": "factory-reset",
+    "name": "Factory Reset",
+    "category": "Robots",
+    "about": "Starting voice. Please wait. Starting voice.",
+    "color": "#d1ce51",
+    "look": { "body": "bot", "eyes": "sleepy", "mouth": "flat", "top": "cap" },
+    "chain": [
+      { "kind": "robot", "params": { "note": 92, "formant": 2, "flatness": 100 } },
+      { "kind": "tape", "params": { "wow": 20, "flutter": 60, "wear": 30, "stalls": 14 } },
+      { "kind": "crusher", "params": { "bits": 9, "rate": 12000, "mix": 60 } },
+      { "kind": "gain", "params": { "gain": -2.9 } }
+    ]
+  },
+  {
+    "id": "bog-monster",
+    "name": "Bog Monster",
+    "category": "Creatures",
+    "about": "Mostly mud, partly moss.",
+    "color": "#83c5fd",
+    "look": { "body": "drop", "eyes": "sleepy", "mouth": "open", "top": "leaf" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -8, "formant": -3.5 } },
+      { "kind": "growl", "params": { "depth": 70, "rate": 33, "chaos": 85, "rasp": 30 } },
+      { "kind": "wah", "params": { "follow": 0, "freq": 520, "range": 1.4, "rate": 2.2, "resonance": 2.2, "mix": 45 } },
+      { "kind": "ambience", "params": { "place": 5, "level": -32, "gated": 85, "tone": 20000 } },
+      { "kind": "gain", "params": { "gain": 0.4 } }
+    ]
+  },
+  {
+    "id": "little-alien",
+    "name": "Little Alien",
+    "category": "Creatures",
+    "about": "Take me to your snacks.",
+    "color": "#ffbeba",
+    "look": { "body": "bean", "eyes": "cyclops", "mouth": "small", "top": "antenna" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": 8, "formant": 3 } },
+      { "kind": "ringmod", "params": { "freq": 92, "edge": 0, "mix": 42 } },
+      { "kind": "vibrato", "params": { "rate": 6.5, "depth": 0.6, "wander": 0 } },
+      { "kind": "gain", "params": { "gain": 3 } }
+    ]
+  },
+  {
+    "id": "alien-ambassador",
+    "name": "Alien Ambassador",
+    "category": "Creatures",
+    "about": "Comes in peace, leaves with your sofa.",
+    "color": "#62e4a7",
+    "look": { "body": "tall", "eyes": "three", "mouth": "flat", "top": "antenna" },
+    "chain": [
+      { "kind": "harmonizer", "params": { "voices": 2, "formant": 0, "dry": 80, "wet": 75, "drift": 50, "voice1": 7, "voice2": -5 } },
+      { "kind": "ringmod", "params": { "freq": 31, "edge": 0, "mix": 38 } },
+      { "kind": "phaser", "params": { "rate": 0.35, "depth": 80, "feedback": 50, "mix": 45 } },
+      { "kind": "reverb", "params": { "size": 50, "decay": 1.8, "damping": 5500, "predelay": 12, "mix": 18 } },
+      { "kind": "gain", "params": { "gain": 3 } }
+    ]
+  },
+  {
+    "id": "bridge-troll",
+    "name": "Bridge Troll",
+    "category": "Creatures",
+    "about": "The toll went up. Inflation.",
+    "color": "#c7aefe",
+    "look": { "body": "wide", "eyes": "angry", "mouth": "teeth", "top": "mohawk" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -5, "formant": -6 } },
+      { "kind": "growl", "params": { "depth": 48, "rate": 46, "chaos": 70, "rasp": 32 } },
+      { "kind": "eq", "params": { "bass": 3 } },
+      { "kind": "gain", "params": { "gain": -2.8 } }
+    ]
+  },
+  {
+    "id": "angry-duck",
+    "name": "Angry Duck",
+    "category": "Creatures",
+    "about": "It wants the bread and an apology.",
+    "color": "#ffc673",
+    "look": { "body": "bean", "eyes": "angry", "mouth": "beak", "top": "none" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": 5, "formant": 4 } },
+      { "kind": "growl", "params": { "depth": 88, "rate": 78, "chaos": 45, "rasp": 75 } },
+      { "kind": "eq", "params": { "low_cut": 350, "mid_freq": 1500, "mid": 9, "width": 1.2 } },
+      { "kind": "gain", "params": { "gain": -7 } }
+    ]
+  },
+  {
+    "id": "gossip-parrot",
+    "name": "Gossip Parrot",
+    "category": "Creatures",
+    "about": "Repeats things. Repeats things.",
+    "color": "#25defd",
+    "look": { "body": "drop", "eyes": "wink", "mouth": "beak", "top": "mohawk" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": 7, "formant": 5 } },
+      { "kind": "growl", "params": { "depth": 50, "rate": 96, "chaos": 40, "rasp": 45 } },
+      { "kind": "eq", "params": { "low_cut": 400, "mid_freq": 2600, "mid": 8 } },
+      { "kind": "stutter", "params": { "rate": 1.1, "slice": 320, "repeats": 1, "slide": 0 } },
+      { "kind": "echo", "params": { "time": 330, "feedback": 12, "tone": 4500, "mix": 20 } },
+      { "kind": "gain", "params": { "gain": -5.1 } }
+    ]
+  },
+  {
+    "id": "old-dragon",
+    "name": "Old Dragon",
+    "category": "Creatures",
+    "about": "Sits on gold, complains about its back.",
+    "color": "#f69fc7",
+    "look": { "body": "spiky", "eyes": "sleepy", "mouth": "fangs", "top": "horns" },
+    "chain": [
+      { "kind": "harmonizer", "params": { "voices": 2, "formant": -6, "dry": 0, "wet": 100, "drift": 25, "voice1": -10, "voice2": -22 } },
+      { "kind": "growl", "params": { "depth": 42, "rate": 28, "chaos": 80, "rasp": 30 } },
+      { "kind": "reverb", "params": { "size": 85, "decay": 3.4, "damping": 2600, "predelay": 12, "mix": 30 } },
+      { "kind": "gain", "params": { "gain": -2.3 } }
+    ]
+  },
+  {
+    "id": "pocket-fairy",
+    "name": "Pocket Fairy",
+    "category": "Creatures",
+    "about": "Grants very small wishes.",
+    "color": "#b8e182",
+    "look": { "body": "drop", "eyes": "star", "mouth": "smile", "top": "halo" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": 9, "formant": 3.5 } },
+      { "kind": "exciter", "params": { "amount": 45, "freq": 3200 } },
+      { "kind": "chorus", "params": { "rate": 1.4, "depth": 2.5, "spread": 9, "mix": 45 } },
+      { "kind": "echo", "params": { "time": 170, "feedback": 42, "tone": 9000, "mix": 26 } },
+      { "kind": "reverb", "params": { "size": 45, "decay": 2.2, "damping": 11000, "predelay": 12, "mix": 22 } },
+      { "kind": "gain", "params": { "gain": 0 } }
+    ]
+  },
+  {
+    "id": "bee-in-a-jar",
+    "name": "Bee in a Jar",
+    "category": "Creatures",
+    "about": "Buzzing with ideas, short on air.",
+    "color": "#aec7fc",
+    "look": { "body": "round", "eyes": "angry", "mouth": "small", "top": "antenna" },
+    "chain": [
+      { "kind": "vocoder", "params": { "carrier": 0, "note": 212, "formant": 3, "response": 14, "sibilance": 40, "mix": 100 } },
+      { "kind": "tremolo", "params": { "rate": 33, "depth": 45, "chop": 0 } },
+      { "kind": "resonator", "params": { "note": 640, "ring": 55, "damping": 6000, "shape": 0, "mix": 35 } },
+      { "kind": "gain", "params": { "gain": 5.3 } }
+    ]
+  },
+  {
+    "id": "werewolf-at-noon",
+    "name": "Werewolf at Noon",
+    "category": "Creatures",
+    "about": "Wrong schedule, right attitude.",
+    "color": "#fca581",
+    "look": { "body": "spiky", "eyes": "wink", "mouth": "fangs", "top": "ears" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -4, "formant": -3.5 } },
+      { "kind": "growl", "params": { "depth": 72, "rate": 58, "chaos": 65, "rasp": 48 } },
+      { "kind": "eq", "params": { "mid_freq": 420, "mid": 4 } },
+      { "kind": "gain", "params": { "gain": -5.6 } }
+    ]
+  },
+  {
+    "id": "goblin-accountant",
+    "name": "Goblin Accountant",
+    "category": "Creatures",
+    "about": "Your receipts are delicious.",
+    "color": "#59edd5",
+    "look": { "body": "hex", "eyes": "wink", "mouth": "teeth", "top": "ears" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": 4, "formant": 4.5 } },
+      { "kind": "growl", "params": { "depth": 58, "rate": 84, "chaos": 75, "rasp": 58 } },
+      { "kind": "vibrato", "params": { "rate": 4, "depth": 0.4, "wander": 100 } },
+      { "kind": "gain", "params": { "gain": -5.4 } }
+    ]
+  },
+  {
+    "id": "sea-monster",
+    "name": "Sea Monster",
+    "category": "Creatures",
+    "about": "Has never seen your boat, honest.",
+    "color": "#ebacfe",
+    "look": { "body": "cloud", "eyes": "cyclops", "mouth": "tongue", "top": "none" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -11, "formant": -4 } },
+      { "kind": "phaser", "params": { "rate": 0.25, "depth": 100, "feedback": 65, "mix": 60 } },
+      { "kind": "wah", "params": { "follow": 0, "freq": 700, "range": 1.6, "rate": 0.6, "resonance": 2, "mix": 50 } },
+      { "kind": "reverb", "params": { "size": 90, "decay": 4.5, "damping": 2400, "predelay": 12, "mix": 36 } },
+      { "kind": "ambience", "params": { "place": 5, "level": -34, "gated": 0, "tone": 20000 } },
+      { "kind": "gain", "params": { "gain": 2.2 } }
+    ]
+  },
+  {
+    "id": "hill-giant",
+    "name": "Hill Giant",
+    "category": "Creatures",
+    "about": "Polite, but the floor is not.",
+    "color": "#d4bd62",
+    "look": { "body": "tall", "eyes": "dot", "mouth": "open", "top": "leaf" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -6, "formant": -8 } },
+      { "kind": "eq", "params": { "bass": 5, "treble": 3 } },
+      { "kind": "echo", "params": { "time": 140, "feedback": 15, "tone": 2200, "mix": 12 } },
+      { "kind": "gain", "params": { "gain": -1.6 } }
+    ]
+  },
+  {
+    "id": "frog-prince",
+    "name": "Frog Prince",
+    "category": "Creatures",
+    "about": "One kiss and he sues.",
+    "color": "#9cdbfd",
+    "look": { "body": "wide", "eyes": "big", "mouth": "tongue", "top": "crown" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -3, "formant": 3 } },
+      { "kind": "growl", "params": { "depth": 100, "rate": 24, "chaos": 15, "rasp": 12 } },
+      { "kind": "eq", "params": { "mid_freq": 800, "mid": 6 } },
+      { "kind": "gain", "params": { "gain": -0.6 } }
+    ]
+  },
+  {
+    "id": "mosquito",
+    "name": "Mosquito",
+    "category": "Creatures",
+    "about": "It is right next to your ear.",
+    "color": "#feaeb9",
+    "look": { "body": "bean", "eyes": "three", "mouth": "small", "top": "none" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": 19, "formant": 8 } },
+      { "kind": "vibrato", "params": { "rate": 9, "depth": 0.6, "wander": 60 } },
+      { "kind": "tremolo", "params": { "rate": 27, "depth": 40, "chop": 0 } },
+      { "kind": "eq", "params": { "low_cut": 600 } },
+      { "kind": "gain", "params": { "gain": 3.2 } }
+    ]
+  },
+  {
+    "id": "reptile-lawyer",
+    "name": "Reptile Lawyer",
+    "category": "Creatures",
+    "about": "Cold blood, warm handshake.",
+    "color": "#89d293",
+    "look": { "body": "tall", "eyes": "cross", "mouth": "tongue", "top": "none" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -3, "formant": -2.5 } },
+      { "kind": "whisper", "params": { "amount": 55, "air": 100, "formant": 0, "smear": 8 } },
+      { "kind": "phaser", "params": { "rate": 0.3, "depth": 70, "feedback": 30, "mix": 35 } },
+      { "kind": "exciter", "params": { "amount": 30, "freq": 4500 } },
+      { "kind": "gain", "params": { "gain": 4 } }
+    ]
+  },
+  {
+    "id": "walkie-talkie",
+    "name": "Walkie-Talkie",
+    "category": "Devices",
+    "about": "Over. No, you say over. Over.",
+    "color": "#cccbfe",
+    "look": { "body": "square", "eyes": "dot", "mouth": "grill", "top": "antenna" },
+    "chain": [
+      { "kind": "compressor", "params": { "threshold": -32, "ratio": 6, "attack": 5, "release": 120, "makeup": 8 } },
+      { "kind": "radio", "params": { "low": 430, "high": 2900, "honk": 9, "grit": 58, "mix": 100 } },
+      { "kind": "ambience", "params": { "place": 2, "level": -31, "gated": 92, "tone": 20000 } },
+      { "kind": "gain", "params": { "gain": -4 } }
+    ]
+  },
+  {
+    "id": "phone-call",
+    "name": "Phone Call",
+    "category": "Devices",
+    "about": "Can you hear me? I can hear you.",
+    "color": "#ffb671",
+    "look": { "body": "tall", "eyes": "wink", "mouth": "smile", "top": "headset" },
+    "chain": [
+      { "kind": "compressor", "params": { "threshold": -28, "ratio": 4, "attack": 5, "release": 120, "makeup": 6 } },
+      { "kind": "radio", "params": { "low": 300, "high": 3400, "honk": 4, "grit": 18, "mix": 100 } },
+      { "kind": "crusher", "params": { "bits": 10, "rate": 8000, "mix": 60 } },
+      { "kind": "gain", "params": { "gain": 1 } }
+    ]
+  },
+  {
+    "id": "grandpas-telephone",
+    "name": "Grandpa's Telephone",
+    "category": "Devices",
+    "about": "Weighs four kilos, still works.",
+    "color": "#4dd4db",
+    "look": { "body": "round", "eyes": "tired", "mouth": "smile", "top": "none" },
+    "chain": [
+      { "kind": "radio", "params": { "low": 520, "high": 2300, "honk": 12, "grit": 42, "mix": 100 } },
+      { "kind": "ambience", "params": { "place": 4, "level": -44, "gated": 0, "tone": 20000 } },
+      { "kind": "ambience", "params": { "place": 3, "level": -38, "gated": 0, "tone": 20000 } },
+      { "kind": "gain", "params": { "gain": -6.4 } }
+    ]
+  },
+  {
+    "id": "megaphone",
+    "name": "Megaphone",
+    "category": "Devices",
+    "about": "Everybody back behind the line.",
+    "color": "#ffb6e9",
+    "look": { "body": "wide", "eyes": "angry", "mouth": "open", "top": "cap" },
+    "chain": [
+      { "kind": "compressor", "params": { "threshold": -32, "ratio": 8, "attack": 5, "release": 120, "makeup": 8 } },
+      { "kind": "radio", "params": { "low": 480, "high": 4300, "honk": 13, "grit": 62, "mix": 100 } },
+      { "kind": "echo", "params": { "time": 115, "feedback": 14, "tone": 3000, "mix": 16 } },
+      { "kind": "gain", "params": { "gain": -5.1 } }
+    ]
+  },
+  {
+    "id": "drive-through",
+    "name": "Drive-Through",
+    "category": "Devices",
+    "about": "Was that one fries or eleven?",
+    "color": "#c3d25b",
+    "look": { "body": "square", "eyes": "tired", "mouth": "grill", "top": "cap" },
+    "chain": [
+      { "kind": "compressor", "params": { "threshold": -30, "ratio": 6, "attack": 5, "release": 120, "makeup": 6 } },
+      { "kind": "radio", "params": { "low": 360, "high": 3000, "honk": 8, "grit": 50, "mix": 100 } },
+      { "kind": "resonator", "params": { "note": 310, "ring": 45, "damping": 3000, "shape": 0, "mix": 25 } },
+      { "kind": "ambience", "params": { "place": 6, "level": -37, "gated": 0, "tone": 20000 } },
+      { "kind": "echo", "params": { "time": 65, "feedback": 20, "tone": 2500, "mix": 18 } },
+      { "kind": "gain", "params": { "gain": -3.4 } }
+    ]
+  },
+  {
+    "id": "laptop-microphone",
+    "name": "Laptop Microphone",
+    "category": "Devices",
+    "about": "Is that a fan or a helicopter?",
+    "color": "#8fc2fd",
+    "look": { "body": "wide", "eyes": "dot", "mouth": "flat", "top": "none" },
+    "chain": [
+      { "kind": "radio", "params": { "low": 240, "high": 5200, "honk": 6, "grit": 14, "mix": 100 } },
+      { "kind": "reverb", "params": { "size": 12, "decay": 0.45, "damping": 6500, "predelay": 2, "mix": 34 } },
+      { "kind": "ambience", "params": { "place": 4, "level": -42, "gated": 0, "tone": 20000 } },
+      { "kind": "ambience", "params": { "place": 2, "level": -48, "gated": 0, "tone": 2500 } },
+      { "kind": "gain", "params": { "gain": -2.8 } }
+    ]
+  },
+  {
+    "id": "broken-headset",
+    "name": "Broken Headset",
+    "category": "Devices",
+    "about": "Works if you hold the cable like this.",
+    "color": "#febfb4",
+    "look": { "body": "blob", "eyes": "cross", "mouth": "zigzag", "top": "headset" },
+    "chain": [
+      { "kind": "crusher", "params": { "bits": 5, "rate": 7000, "mix": 85 } },
+      { "kind": "dropout", "params": { "style": 0, "rate": 3.2, "length": 55, "depth": 100 } },
+      { "kind": "ambience", "params": { "place": 4, "level": -33, "gated": 0, "tone": 20000 } },
+      { "kind": "gain", "params": { "gain": 0.9 } }
+    ]
+  },
+  {
+    "id": "gramophone",
+    "name": "Gramophone",
+    "category": "Devices",
+    "about": "Fresh from the year of the moustache.",
+    "color": "#4de5b5",
+    "look": { "body": "bean", "eyes": "sleepy", "mouth": "open", "top": "tophat" },
+    "chain": [
+      { "kind": "radio", "params": { "low": 340, "high": 3300, "honk": 9, "grit": 34, "mix": 100 } },
+      { "kind": "tape", "params": { "wow": 38, "flutter": 20, "wear": 40, "stalls": 0 } },
+      { "kind": "ambience", "params": { "place": 3, "level": -28, "gated": 0, "tone": 20000 } },
+      { "kind": "gain", "params": { "gain": -8.2 } }
+    ]
+  },
+  {
+    "id": "old-cassette",
+    "name": "Old Cassette",
+    "category": "Devices",
+    "about": "Recorded over something important.",
+    "color": "#d0aaf9",
+    "look": { "body": "square", "eyes": "sleepy", "mouth": "smile", "top": "none" },
+    "chain": [
+      { "kind": "tape", "params": { "wow": 58, "flutter": 48, "wear": 72, "stalls": 0 } },
+      { "kind": "eq", "params": { "bass": 3, "treble": -3 } },
+      { "kind": "ambience", "params": { "place": 2, "level": -46, "gated": 0, "tone": 7000 } },
+      { "kind": "gain", "params": { "gain": -5.3 } }
+    ]
+  },
+  {
+    "id": "baby-monitor",
+    "name": "Baby Monitor",
+    "category": "Devices",
+    "about": "The baby can hear you too.",
+    "color": "#fac965",
+    "look": { "body": "blob", "eyes": "big", "mouth": "small", "top": "antenna" },
+    "chain": [
+      { "kind": "compressor", "params": { "threshold": -35, "ratio": 8, "attack": 5, "release": 120, "makeup": 8 } },
+      { "kind": "radio", "params": { "low": 650, "high": 3800, "honk": 10, "grit": 30, "mix": 100 } },
+      { "kind": "ambience", "params": { "place": 2, "level": -35, "gated": 0, "tone": 20000 } },
+      { "kind": "gain", "params": { "gain": 4.5 } }
+    ]
+  },
+  {
+    "id": "voicemail",
+    "name": "Voicemail",
+    "category": "Devices",
+    "about": "You have one new message and no new friends.",
+    "color": "#5ed9fe",
+    "look": { "body": "hex", "eyes": "sleepy", "mouth": "small", "top": "headset" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -0.5, "formant": 0 } },
+      { "kind": "radio", "params": { "low": 280, "high": 3100, "honk": 3, "grit": 12, "mix": 100 } },
+      { "kind": "crusher", "params": { "bits": 7, "rate": 6500, "mix": 75 } },
+      { "kind": "gain", "params": { "gain": -0.4 } }
+    ]
+  },
+  {
+    "id": "toy-speaker",
+    "name": "Toy Speaker",
+    "category": "Devices",
+    "about": "Pull the string, regret the string.",
+    "color": "#fa9ebd",
+    "look": { "body": "bean", "eyes": "star", "mouth": "smile", "top": "bolt" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": 4, "formant": 2 } },
+      { "kind": "radio", "params": { "low": 700, "high": 5500, "honk": 10, "grit": 45, "mix": 100 } },
+      { "kind": "crusher", "params": { "bits": 5, "rate": 9000, "mix": 70 } },
+      { "kind": "tape", "params": { "wow": 30, "flutter": 55, "wear": 0, "stalls": 0 } },
+      { "kind": "gain", "params": { "gain": -5 } }
+    ]
+  },
+  {
+    "id": "captain-speaking",
+    "name": "Captain Speaking",
+    "category": "Devices",
+    "about": "We are cruising at some altitude.",
+    "color": "#aae48d",
+    "look": { "body": "wide", "eyes": "visor", "mouth": "smile", "top": "cap" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -1.5, "formant": -0.5 } },
+      { "kind": "compressor", "params": { "threshold": -32, "ratio": 6, "attack": 5, "release": 120, "makeup": 7 } },
+      { "kind": "radio", "params": { "low": 330, "high": 3200, "honk": 6, "grit": 36, "mix": 100 } },
+      { "kind": "ambience", "params": { "place": 6, "level": -33, "gated": 0, "tone": 1500 } },
+      { "kind": "reverb", "params": { "size": 20, "decay": 0.6, "damping": 5500, "predelay": 12, "mix": 14 } },
+      { "kind": "gain", "params": { "gain": 0.2 } }
+    ]
+  },
+  {
+    "id": "arcade-cabinet",
+    "name": "Arcade Cabinet",
+    "category": "Devices",
+    "about": "Insert coin to finish the sentence.",
+    "color": "#b6c4fc",
+    "look": { "body": "bot", "eyes": "star", "mouth": "open", "top": "none" },
+    "chain": [
+      { "kind": "robot", "params": { "note": 176, "formant": 1, "flatness": 100 } },
+      { "kind": "crusher", "params": { "bits": 3.6, "rate": 6500, "mix": 100 } },
+      { "kind": "eq", "params": { "high_cut": 7000 } },
+      { "kind": "gain", "params": { "gain": -0.5 } }
+    ]
+  },
+  {
+    "id": "bathroom-singer",
+    "name": "Bathroom Singer",
+    "category": "Places",
+    "about": "Best acoustics in the house.",
+    "color": "#f9a878",
+    "look": { "body": "drop", "eyes": "wink", "mouth": "open", "top": "none" },
+    "chain": [
+      { "kind": "reverb", "params": { "size": 18, "decay": 1.3, "damping": 12000, "predelay": 3, "mix": 42 } },
+      { "kind": "exciter", "params": { "amount": 12, "freq": 3200 } },
+      { "kind": "gain", "params": { "gain": -2.4 } }
+    ]
+  },
+  {
+    "id": "cathedral",
+    "name": "Cathedral",
+    "category": "Places",
+    "about": "Even your excuses sound holy.",
+    "color": "#4fece1",
+    "look": { "body": "ghost", "eyes": "dot", "mouth": "smile", "top": "halo" },
+    "chain": [
+      { "kind": "reverb", "params": { "size": 100, "decay": 8, "damping": 7500, "predelay": 35, "mix": 44 } },
+      { "kind": "gain", "params": { "gain": -1.3 } }
+    ]
+  },
+  {
+    "id": "deep-cave",
+    "name": "Deep Cave",
+    "category": "Places",
+    "about": "The echo has better lines than you.",
+    "color": "#f7a5fa",
+    "look": { "body": "round", "eyes": "big", "mouth": "open", "top": "horns" },
+    "chain": [
+      { "kind": "echo", "params": { "time": 410, "feedback": 55, "tone": 1900, "mix": 40 } },
+      { "kind": "reverb", "params": { "size": 80, "decay": 3.4, "damping": 2200, "predelay": 25, "mix": 34 } },
+      { "kind": "gain", "params": { "gain": -1.7 } }
+    ]
+  },
+  {
+    "id": "stadium-announcer",
+    "name": "Stadium Announcer",
+    "category": "Places",
+    "about": "Now entering, with a slight limp.",
+    "color": "#cbc165",
+    "look": { "body": "wide", "eyes": "star", "mouth": "open", "top": "crown" },
+    "chain": [
+      { "kind": "compressor", "params": { "threshold": -32, "ratio": 6, "attack": 5, "release": 120, "makeup": 8 } },
+      { "kind": "radio", "params": { "low": 220, "high": 6500, "honk": 5, "grit": 30, "mix": 100 } },
+      { "kind": "echo", "params": { "time": 290, "feedback": 30, "tone": 3500, "mix": 26 } },
+      { "kind": "reverb", "params": { "size": 95, "decay": 3, "damping": 4000, "predelay": 40, "mix": 28 } },
+      { "kind": "ambience", "params": { "place": 7, "level": -36, "gated": 0, "tone": 20000 } },
+      { "kind": "gain", "params": { "gain": -1.2 } }
+    ]
+  },
+  {
+    "id": "underwater",
+    "name": "Underwater",
+    "category": "Places",
+    "about": "Every word is a bubble.",
+    "color": "#a5d8fe",
+    "look": { "body": "drop", "eyes": "big", "mouth": "small", "top": "none" },
+    "chain": [
+      { "kind": "eq", "params": { "high_cut": 520, "bass": 2 } },
+      { "kind": "vibrato", "params": { "rate": 0.9, "depth": 0.7, "wander": 70 } },
+      { "kind": "wah", "params": { "follow": 0, "freq": 420, "range": 1, "rate": 0.45, "resonance": 1.6, "mix": 55 } },
+      { "kind": "ambience", "params": { "place": 5, "level": -28, "gated": 30, "tone": 20000 } },
+      { "kind": "gain", "params": { "gain": 2.3 } }
+    ]
+  },
+  {
+    "id": "next-room",
+    "name": "Next Room",
+    "category": "Places",
+    "about": "They are talking about you again.",
+    "color": "#fdb0b1",
+    "look": { "body": "square", "eyes": "sleepy", "mouth": "flat", "top": "none" },
+    "chain": [
+      { "kind": "eq", "params": { "high_cut": 430, "bass": 3 } },
+      { "kind": "reverb", "params": { "size": 28, "decay": 0.9, "damping": 1600, "predelay": 8, "mix": 30 } },
+      { "kind": "gain", "params": { "gain": 1.8 } }
+    ]
+  },
+  {
+    "id": "in-a-bucket",
+    "name": "In a Bucket",
+    "category": "Places",
+    "about": "Why is there a bucket? Do not ask.",
+    "color": "#7cd49e",
+    "look": { "body": "round", "eyes": "cross", "mouth": "smile", "top": "cap" },
+    "chain": [
+      { "kind": "resonator", "params": { "note": 172, "ring": 82, "damping": 3600, "shape": 1, "mix": 68 } },
+      { "kind": "eq", "params": { "low_cut": 100, "high_cut": 5500 } },
+      { "kind": "gain", "params": { "gain": -1.7 } }
+    ]
+  },
+  {
+    "id": "long-tunnel",
+    "name": "Long Tunnel",
+    "category": "Places",
+    "about": "There is a light, and it honks.",
+    "color": "#d2c8fe",
+    "look": { "body": "bean", "eyes": "cyclops", "mouth": "open", "top": "headset" },
+    "chain": [
+      { "kind": "resonator", "params": { "note": 74, "ring": 58, "damping": 2600, "shape": 0, "mix": 35 } },
+      { "kind": "echo", "params": { "time": 150, "feedback": 58, "tone": 2600, "mix": 34 } },
+      { "kind": "reverb", "params": { "size": 70, "decay": 2.6, "damping": 2800, "predelay": 12, "mix": 28 } },
+      { "kind": "gain", "params": { "gain": -1.5 } }
+    ]
+  },
+  {
+    "id": "windy-rooftop",
+    "name": "Windy Rooftop",
+    "category": "Places",
+    "about": "Great view, terrible hair.",
+    "color": "#feb75c",
+    "look": { "body": "cloud", "eyes": "tired", "mouth": "zigzag", "top": "mohawk" },
+    "chain": [
+      { "kind": "eq", "params": { "low_cut": 180, "treble": 2 } },
+      { "kind": "tremolo", "params": { "rate": 1.3, "depth": 25, "chop": 0 } },
+      { "kind": "ambience", "params": { "place": 1, "level": -23, "gated": 0, "tone": 20000 } },
+      { "kind": "gain", "params": { "gain": 2 } }
+    ]
+  },
+  {
+    "id": "rainy-window",
+    "name": "Rainy Window",
+    "category": "Places",
+    "about": "Staring outside professionally.",
+    "color": "#4fd2e5",
+    "look": { "body": "drop", "eyes": "sleepy", "mouth": "flat", "top": "leaf" },
+    "chain": [
+      { "kind": "eq", "params": { "bass": 2, "treble": -3 } },
+      { "kind": "reverb", "params": { "size": 20, "decay": 0.7, "damping": 4000, "predelay": 12, "mix": 16 } },
+      { "kind": "ambience", "params": { "place": 0, "level": -31, "gated": 0, "tone": 20000 } },
+      { "kind": "gain", "params": { "gain": -0.4 } }
+    ]
+  },
+  {
+    "id": "campfire-story",
+    "name": "Campfire Story",
+    "category": "Places",
+    "about": "And the hook was still on the door.",
+    "color": "#fdbade",
+    "look": { "body": "wide", "eyes": "dot", "mouth": "smile", "top": "leaf" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -1.5, "formant": -0.6 } },
+      { "kind": "compressor", "params": { "threshold": -28, "ratio": 3, "attack": 5, "release": 120, "makeup": 5 } },
+      { "kind": "eq", "params": { "bass": 3 } },
+      { "kind": "ambience", "params": { "place": 8, "level": -27, "gated": 0, "tone": 20000 } },
+      { "kind": "ambience", "params": { "place": 9, "level": -46, "gated": 0, "tone": 20000 } },
+      { "kind": "gain", "params": { "gain": 2.2 } }
+    ]
+  },
+  {
+    "id": "train-station",
+    "name": "Train Station",
+    "category": "Places",
+    "about": "The train now arriving is not yours.",
+    "color": "#b5d766",
+    "look": { "body": "hex", "eyes": "sleepy", "mouth": "open", "top": "headset" },
+    "chain": [
+      { "kind": "compressor", "params": { "threshold": -32, "ratio": 6, "attack": 5, "release": 120, "makeup": 7 } },
+      { "kind": "radio", "params": { "low": 380, "high": 4200, "honk": 9, "grit": 34, "mix": 100 } },
+      { "kind": "echo", "params": { "time": 210, "feedback": 32, "tone": 3000, "mix": 28 } },
+      { "kind": "reverb", "params": { "size": 92, "decay": 3.6, "damping": 3500, "predelay": 30, "mix": 38 } },
+      { "kind": "ambience", "params": { "place": 7, "level": -37, "gated": 0, "tone": 20000 } },
+      { "kind": "gain", "params": { "gain": -1.4 } }
+    ]
+  },
+  {
+    "id": "crowded-bar",
+    "name": "Crowded Bar",
+    "category": "Places",
+    "about": "WHAT? No, I said the OTHER one.",
+    "color": "#99bfff",
+    "look": { "body": "blob", "eyes": "wink", "mouth": "tongue", "top": "tophat" },
+    "chain": [
+      { "kind": "reverb", "params": { "size": 35, "decay": 0.8, "damping": 4500, "predelay": 12, "mix": 18 } },
+      { "kind": "compressor", "params": { "threshold": -28, "ratio": 4, "attack": 5, "release": 120, "makeup": 5 } },
+      { "kind": "ambience", "params": { "place": 7, "level": -27, "gated": 0, "tone": 20000 } },
+      { "kind": "gain", "params": { "gain": 3.5 } }
+    ]
+  },
+  {
+    "id": "empty-warehouse",
+    "name": "Empty Warehouse",
+    "category": "Places",
+    "about": "Meet here at midnight, bring the money.",
+    "color": "#fdc1ae",
+    "look": { "body": "square", "eyes": "visor", "mouth": "flat", "top": "none" },
+    "chain": [
+      { "kind": "reverb", "params": { "size": 62, "decay": 2.2, "damping": 9000, "predelay": 60, "mix": 36 } },
+      { "kind": "echo", "params": { "time": 270, "feedback": 30, "tone": 6500, "mix": 24 } },
+      { "kind": "gain", "params": { "gain": -1.1 } }
+    ]
+  },
+  {
+    "id": "space-helmet",
+    "name": "Space Helmet",
+    "category": "Places",
+    "about": "In space nobody can hear you chew.",
+    "color": "#36e5c3",
+    "look": { "body": "round", "eyes": "visor", "mouth": "small", "top": "antenna" },
+    "chain": [
+      { "kind": "resonator", "params": { "note": 265, "ring": 62, "damping": 3800, "shape": 1, "mix": 38 } },
+      { "kind": "radio", "params": { "low": 260, "high": 4600, "honk": 5, "grit": 22, "mix": 100 } },
+      { "kind": "ambience", "params": { "place": 2, "level": -44, "gated": 60, "tone": 20000 } },
+      { "kind": "reverb", "params": { "size": 6, "decay": 0.25, "damping": 5000, "predelay": 0, "mix": 18 } },
+      { "kind": "gain", "params": { "gain": -3.4 } }
+    ]
+  },
+  {
+    "id": "country-night",
+    "name": "Country Night",
+    "category": "Places",
+    "about": "Two crickets and your thoughts.",
+    "color": "#d8a8f2",
+    "look": { "body": "bean", "eyes": "sleepy", "mouth": "smile", "top": "leaf" },
+    "chain": [
+      { "kind": "eq", "params": { "treble": -2 } },
+      { "kind": "echo", "params": { "time": 240, "feedback": 14, "tone": 2200, "mix": 10 } },
+      { "kind": "ambience", "params": { "place": 9, "level": -34, "gated": 0, "tone": 20000 } },
+      { "kind": "gain", "params": { "gain": 0 } }
+    ]
+  },
+  {
+    "id": "chart-topper",
+    "name": "Chart Topper",
+    "category": "Musical",
+    "about": "Every breath lands on a note.",
+    "color": "#f1ce64",
+    "look": { "body": "round", "eyes": "star", "mouth": "smile", "top": "headset" },
+    "chain": [
+      { "kind": "autotune", "params": { "key": 9, "scale": 2, "speed": 0, "amount": 100, "transpose": 0, "formant": 0 } },
+      { "kind": "compressor", "params": { "threshold": -26, "ratio": 4, "attack": 5, "release": 120, "makeup": 5 } },
+      { "kind": "exciter", "params": { "amount": 25, "freq": 3200 } },
+      { "kind": "reverb", "params": { "size": 40, "decay": 1.6, "damping": 8000, "predelay": 12, "mix": 20 } },
+      { "kind": "gain", "params": { "gain": 2 } }
+    ]
+  },
+  {
+    "id": "gentle-tuning",
+    "name": "Gentle Tuning",
+    "category": "Musical",
+    "about": "Nobody has to know.",
+    "color": "#78d5fd",
+    "look": { "body": "blob", "eyes": "star", "mouth": "smile", "top": "none" },
+    "chain": [
+      { "kind": "autotune", "params": { "key": 0, "scale": 1, "speed": 90, "amount": 75, "transpose": 0, "formant": 0 } },
+      { "kind": "compressor", "params": { "threshold": -26, "ratio": 3, "attack": 5, "release": 120, "makeup": 4 } },
+      { "kind": "reverb", "params": { "size": 35, "decay": 1.4, "damping": 7000, "predelay": 12, "mix": 16 } },
+      { "kind": "gain", "params": { "gain": 2.2 } }
+    ]
+  },
+  {
+    "id": "choir-of-me",
+    "name": "Choir of Me",
+    "category": "Musical",
+    "about": "Four of you, and nobody brought the sheet music.",
+    "color": "#fd9eb3",
+    "look": { "body": "cloud", "eyes": "star", "mouth": "open", "top": "halo" },
+    "chain": [
+      { "kind": "harmonizer", "params": { "voices": 4, "formant": 0, "dry": 80, "wet": 100, "drift": 75, "voice1": -12, "voice2": 12, "voice3": 7, "voice4": -5 } },
+      { "kind": "chorus", "params": { "rate": 0.6, "depth": 4, "spread": 17, "mix": 35 } },
+      { "kind": "reverb", "params": { "size": 80, "decay": 3.4, "damping": 6500, "predelay": 12, "mix": 34 } },
+      { "kind": "gain", "params": { "gain": -2.3 } }
+    ]
+  },
+  {
+    "id": "barbershop",
+    "name": "Barbershop",
+    "category": "Musical",
+    "about": "Striped jackets not included.",
+    "color": "#9ce799",
+    "look": { "body": "wide", "eyes": "wink", "mouth": "smile", "top": "tophat" },
+    "chain": [
+      { "kind": "harmonizer", "params": { "voices": 3, "formant": 0, "dry": 100, "wet": 90, "drift": 45, "voice1": 4, "voice2": 7, "voice3": -5 } },
+      { "kind": "reverb", "params": { "size": 25, "decay": 0.9, "damping": 5500, "predelay": 12, "mix": 14 } },
+      { "kind": "gain", "params": { "gain": -3.1 } }
+    ]
+  },
+  {
+    "id": "synth-singer",
+    "name": "Synth Singer",
+    "category": "Musical",
+    "about": "Plugged in, sings along.",
+    "color": "#bdc2fe",
+    "look": { "body": "hex", "eyes": "star", "mouth": "flat", "top": "headset" },
+    "chain": [
+      { "kind": "vocoder", "params": { "carrier": 4, "note": 110, "formant": 0, "response": 8, "sibilance": 60, "mix": 100 } },
+      { "kind": "chorus", "params": { "rate": 0.5, "depth": 3, "spread": 14, "mix": 40 } },
+      { "kind": "reverb", "params": { "size": 45, "decay": 1.8, "damping": 8000, "predelay": 12, "mix": 18 } },
+      { "kind": "gain", "params": { "gain": 4.5 } }
+    ]
+  },
+  {
+    "id": "disco-robot",
+    "name": "Disco Robot",
+    "category": "Musical",
+    "about": "Night fever, thirty-nine degrees.",
+    "color": "#f5ab70",
+    "look": { "body": "bot", "eyes": "star", "mouth": "smile", "top": "mohawk" },
+    "chain": [
+      { "kind": "vocoder", "params": { "carrier": 3, "note": 131, "formant": 1, "response": 7, "sibilance": 65, "mix": 100 } },
+      { "kind": "phaser", "params": { "rate": 0.4, "depth": 85, "feedback": 55, "mix": 50 } },
+      { "kind": "exciter", "params": { "amount": 20, "freq": 3200 } },
+      { "kind": "gain", "params": { "gain": 4.2 } }
+    ]
+  },
+  {
+    "id": "opera-ghost",
+    "name": "Opera Ghost",
+    "category": "Musical",
+    "about": "Box five is always taken.",
+    "color": "#4aebec",
+    "look": { "body": "ghost", "eyes": "wink", "mouth": "open", "top": "tophat" },
+    "chain": [
+      { "kind": "harmonizer", "params": { "voices": 2, "formant": -2.2, "dry": 0, "wet": 100, "drift": 20, "voice1": -2, "voice2": 10 } },
+      { "kind": "vibrato", "params": { "rate": 5.6, "depth": 0.75, "wander": 15 } },
+      { "kind": "reverb", "params": { "size": 88, "decay": 3.8, "damping": 6000, "predelay": 25, "mix": 34 } },
+      { "kind": "gain", "params": { "gain": -0.8 } }
+    ]
+  },
+  {
+    "id": "trap-ghost",
+    "name": "Trap Ghost",
+    "category": "Musical",
+    "about": "Haunts houses, also hi-hats.",
+    "color": "#fea4ee",
+    "look": { "body": "spiky", "eyes": "visor", "mouth": "smile", "top": "cap" },
+    "chain": [
+      { "kind": "autotune", "params": { "key": 6, "scale": 2, "speed": 0, "amount": 100, "transpose": -3, "formant": -2 } },
+      { "kind": "eq", "params": { "high_cut": 9000, "bass": 3 } },
+      { "kind": "echo", "params": { "time": 330, "feedback": 34, "tone": 2800, "mix": 20 } },
+      { "kind": "reverb", "params": { "size": 62, "decay": 2.6, "damping": 4500, "predelay": 12, "mix": 24 } },
+      { "kind": "gain", "params": { "gain": -0.7 } }
+    ]
+  },
+  {
+    "id": "kazoo-solo",
+    "name": "Kazoo Solo",
+    "category": "Musical",
+    "about": "Three years of conservatory for this.",
+    "color": "#c1c56a",
+    "look": { "body": "bean", "eyes": "wink", "mouth": "beak", "top": "none" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": 5, "formant": 0 } },
+      { "kind": "distortion", "params": { "shape": 2, "drive": 26, "tone": 5200, "mix": 100 } },
+      { "kind": "eq", "params": { "low_cut": 320, "mid_freq": 1250, "mid": 9, "treble": -4 } },
+      { "kind": "gain", "params": { "gain": -3.1 } }
+    ]
+  },
+  {
+    "id": "mountain-monk",
+    "name": "Mountain Monk",
+    "category": "Musical",
+    "about": "One note, forty years of practice.",
+    "color": "#aed6fd",
+    "look": { "body": "tall", "eyes": "sleepy", "mouth": "open", "top": "none" },
+    "chain": [
+      { "kind": "robot", "params": { "note": 73, "formant": -1.5, "flatness": 100 } },
+      { "kind": "resonator", "params": { "note": 219, "ring": 52, "damping": 3800, "shape": 0, "mix": 32 } },
+      { "kind": "chorus", "params": { "rate": 0.3, "depth": 3, "spread": 16, "mix": 25 } },
+      { "kind": "reverb", "params": { "size": 96, "decay": 6, "damping": 3500, "predelay": 12, "mix": 38 } },
+      { "kind": "gain", "params": { "gain": -1.8 } }
+    ]
+  },
+  {
+    "id": "bedroom-tape",
+    "name": "Bedroom Tape",
+    "category": "Musical",
+    "about": "Recorded at 3 a.m. on purpose.",
+    "color": "#fdb1a9",
+    "look": { "body": "cloud", "eyes": "tired", "mouth": "smile", "top": "headset" },
+    "chain": [
+      { "kind": "autotune", "params": { "key": 2, "scale": 3, "speed": 45, "amount": 80, "transpose": 0, "formant": 0 } },
+      { "kind": "tape", "params": { "wow": 48, "flutter": 25, "wear": 55, "stalls": 0 } },
+      { "kind": "radio", "params": { "low": 140, "high": 6800, "honk": 2, "grit": 10, "mix": 85 } },
+      { "kind": "reverb", "params": { "size": 35, "decay": 1.5, "damping": 4000, "predelay": 12, "mix": 18 } },
+      { "kind": "ambience", "params": { "place": 3, "level": -37, "gated": 0, "tone": 20000 } },
+      { "kind": "gain", "params": { "gain": -4.9 } }
+    ]
+  },
+  {
+    "id": "hyper-singer",
+    "name": "Hyper Singer",
+    "category": "Musical",
+    "about": "Sugar, glitter and a warning label.",
+    "color": "#70d5a9",
+    "look": { "body": "spiky", "eyes": "star", "mouth": "tongue", "top": "bolt" },
+    "chain": [
+      { "kind": "autotune", "params": { "key": 4, "scale": 1, "speed": 0, "amount": 100, "transpose": 7, "formant": 4.5 } },
+      { "kind": "distortion", "params": { "shape": 0, "drive": 14, "tone": 14000, "mix": 70 } },
+      { "kind": "exciter", "params": { "amount": 55, "freq": 3200 } },
+      { "kind": "chorus", "params": { "rate": 1.8, "depth": 1.6, "spread": 7, "mix": 40 } },
+      { "kind": "stutter", "params": { "rate": 0.4, "slice": 55, "repeats": 4, "slide": 0 } },
+      { "kind": "gain", "params": { "gain": 1.4 } }
+    ]
+  },
+  {
+    "id": "octave-club",
+    "name": "Octave Club",
+    "category": "Musical",
+    "about": "Upstairs and downstairs sing together.",
+    "color": "#d9c5fe",
+    "look": { "body": "square", "eyes": "star", "mouth": "open", "top": "antenna" },
+    "chain": [
+      { "kind": "octaver", "params": { "up": 60, "dry": 100, "down": 70, "sub": 0 } },
+      { "kind": "chorus", "params": { "rate": 0.8, "depth": 2.5, "spread": 12, "mix": 25 } },
+      { "kind": "reverb", "params": { "size": 30, "decay": 1.2, "damping": 5500, "predelay": 12, "mix": 14 } },
+      { "kind": "gain", "params": { "gain": -2.2 } }
+    ]
+  },
+  {
+    "id": "late-night-dj",
+    "name": "Late-Night DJ",
+    "category": "Studio",
+    "about": "Smooth songs for bad decisions.",
+    "color": "#fabb4a",
+    "look": { "body": "round", "eyes": "sleepy", "mouth": "smile", "top": "headset" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -2.5, "formant": -1.4 } },
+      { "kind": "compressor", "params": { "threshold": -32, "ratio": 5, "attack": 5, "release": 120, "makeup": 8 } },
+      { "kind": "eq", "params": { "bass": 6, "mid_freq": 450, "mid": -3, "treble": 4 } },
+      { "kind": "exciter", "params": { "amount": 18, "freq": 3200 } },
+      { "kind": "reverb", "params": { "size": 15, "decay": 0.6, "damping": 5500, "predelay": 12, "mix": 8 } },
+      { "kind": "gain", "params": { "gain": 3.7 } }
+    ]
+  },
+  {
+    "id": "podcast-host",
+    "name": "Podcast Host",
+    "category": "Studio",
+    "about": "Thanks to today's sponsor, silence.",
+    "color": "#55d0ed",
+    "look": { "body": "blob", "eyes": "dot", "mouth": "smile", "top": "headset" },
+    "chain": [
+      { "kind": "denoise", "params": { "strength": 85 } },
+      { "kind": "eq", "params": { "low_cut": 75, "bass": 2, "mid_freq": 380, "mid": -3, "treble": 3 } },
+      { "kind": "compressor", "params": { "threshold": -30, "ratio": 4, "attack": 5, "release": 120, "makeup": 7 } },
+      { "kind": "exciter", "params": { "amount": 10, "freq": 3200 } },
+      { "kind": "gain", "params": { "gain": 3 } }
+    ]
+  },
+  {
+    "id": "movie-trailer",
+    "name": "Movie Trailer",
+    "category": "Studio",
+    "about": "In a world where you talk like this.",
+    "color": "#febad5",
+    "look": { "body": "wide", "eyes": "star", "mouth": "flat", "top": "none" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -6, "formant": -3.6 } },
+      { "kind": "compressor", "params": { "threshold": -34, "ratio": 8, "attack": 5, "release": 120, "makeup": 10 } },
+      { "kind": "eq", "params": { "bass": 6, "treble": 5 } },
+      { "kind": "exciter", "params": { "amount": 25, "freq": 3200 } },
+      { "kind": "reverb", "params": { "size": 80, "decay": 2.4, "damping": 3500, "predelay": 30, "mix": 18 } },
+      { "kind": "gain", "params": { "gain": 3.1 } }
+    ]
+  },
+  {
+    "id": "sports-commentator",
+    "name": "Sports Commentator",
+    "category": "Studio",
+    "about": "He shoots! He talks about it for an hour!",
+    "color": "#a6da72",
+    "look": { "body": "square", "eyes": "star", "mouth": "open", "top": "headset" },
+    "chain": [
+      { "kind": "compressor", "params": { "threshold": -36, "ratio": 10, "attack": 5, "release": 120, "makeup": 10 } },
+      { "kind": "radio", "params": { "low": 150, "high": 7800, "honk": 4, "grit": 26, "mix": 85 } },
+      { "kind": "ambience", "params": { "place": 7, "level": -32, "gated": 0, "tone": 20000 } },
+      { "kind": "gain", "params": { "gain": 3.2 } }
+    ]
+  },
+  {
+    "id": "news-anchor",
+    "name": "News Anchor",
+    "category": "Studio",
+    "about": "Good evening. It is all your fault.",
+    "color": "#a3bcff",
+    "look": { "body": "tall", "eyes": "dot", "mouth": "flat", "top": "tophat" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -2, "formant": -1.2 } },
+      { "kind": "eq", "params": { "low_cut": 85, "bass": 5, "mid_freq": 2800, "mid": 5 } },
+      { "kind": "compressor", "params": { "threshold": -32, "ratio": 5, "attack": 5, "release": 120, "makeup": 8 } },
+      { "kind": "gain", "params": { "gain": 3.7 } }
+    ]
+  },
+  {
+    "id": "crystal-clear",
+    "name": "Crystal Clear",
+    "category": "Studio",
+    "about": "Your voice, after a glass of water.",
+    "color": "#fec1a5",
+    "look": { "body": "drop", "eyes": "star", "mouth": "smile", "top": "crown" },
+    "chain": [
+      { "kind": "denoise", "params": { "strength": 100 } },
+      { "kind": "eq", "params": { "low_cut": 95, "mid_freq": 320, "mid": -4, "treble": 5 } },
+      { "kind": "exciter", "params": { "amount": 40, "freq": 3200 } },
+      { "kind": "compressor", "params": { "threshold": -26, "ratio": 3, "attack": 5, "release": 120, "makeup": 4 } },
+      { "kind": "gain", "params": { "gain": 2.4 } }
+    ]
+  },
+  {
+    "id": "warm-valves",
+    "name": "Warm Valves",
+    "category": "Studio",
+    "about": "Like honey in an old amplifier.",
+    "color": "#18e5d1",
+    "look": { "body": "bean", "eyes": "sleepy", "mouth": "smile", "top": "bolt" },
+    "chain": [
+      { "kind": "distortion", "params": { "shape": 0, "drive": 19, "tone": 8500, "mix": 80 } },
+      { "kind": "eq", "params": { "bass": 4, "treble": -2 } },
+      { "kind": "compressor", "params": { "threshold": -28, "ratio": 3, "attack": 5, "release": 120, "makeup": 4 } },
+      { "kind": "gain", "params": { "gain": 3.2 } }
+    ]
+  },
+  {
+    "id": "close-to-the-mic",
+    "name": "Close to the Mic",
+    "category": "Studio",
+    "about": "Practically inside your headphones.",
+    "color": "#e0a5eb",
+    "look": { "body": "round", "eyes": "wink", "mouth": "small", "top": "headset" },
+    "chain": [
+      { "kind": "compressor", "params": { "threshold": -44, "ratio": 8, "attack": 1, "release": 80, "makeup": 16 } },
+      { "kind": "eq", "params": { "bass": 6, "treble": 6 } },
+      { "kind": "exciter", "params": { "amount": 45, "freq": 5000 } },
+      { "kind": "gate", "params": { "threshold": -52, "reduction": -30 } },
+      { "kind": "gain", "params": { "gain": 7.1 } }
+    ]
+  },
+  {
+    "id": "loudmouth",
+    "name": "Loudmouth",
+    "category": "Studio",
+    "about": "No volume knob, no regrets.",
+    "color": "#e7d266",
+    "look": { "body": "wide", "eyes": "angry", "mouth": "open", "top": "bolt" },
+    "chain": [
+      { "kind": "compressor", "params": { "threshold": -46, "ratio": 20, "attack": 0.5, "release": 60, "makeup": 20 } },
+      { "kind": "distortion", "params": { "shape": 1, "drive": 17, "tone": 9000, "mix": 75 } },
+      { "kind": "eq", "params": { "low_cut": 130, "mid_freq": 2400, "mid": 7 } },
+      { "kind": "gain", "params": { "gain": 9.3 } }
+    ]
+  },
+  {
+    "id": "audiobook",
+    "name": "Audiobook",
+    "category": "Studio",
+    "about": "Chapter one. You oversleep.",
+    "color": "#89d1fd",
+    "look": { "body": "tall", "eyes": "sleepy", "mouth": "smile", "top": "leaf" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -0.8, "formant": -0.8 } },
+      { "kind": "compressor", "params": { "threshold": -30, "ratio": 3.5, "attack": 8, "release": 200, "makeup": 6 } },
+      { "kind": "eq", "params": { "bass": 3, "mid_freq": 3000, "mid": 1.5 } },
+      { "kind": "reverb", "params": { "size": 22, "decay": 0.5, "damping": 5500, "predelay": 12, "mix": 8 } },
+      { "kind": "gain", "params": { "gain": 2.8 } }
+    ]
+  },
+  {
+    "id": "double-tracked",
+    "name": "Double Tracked",
+    "category": "Studio",
+    "about": "Said it twice so it must be true.",
+    "color": "#fe9ea8",
+    "look": { "body": "bean", "eyes": "dot", "mouth": "smile", "top": "headset" },
+    "chain": [
+      { "kind": "harmonizer", "params": { "voices": 2, "formant": 0, "dry": 70, "wet": 100, "drift": 85, "voice1": 0.15, "voice2": -0.2 } },
+      { "kind": "echo", "params": { "time": 38, "feedback": 0, "tone": 9000, "mix": 34 } },
+      { "kind": "compressor", "params": { "threshold": -26, "ratio": 3, "attack": 5, "release": 120, "makeup": 4 } },
+      { "kind": "gain", "params": { "gain": 1.2 } }
+    ]
+  },
+  {
+    "id": "buffering",
+    "name": "Buffering",
+    "category": "Weird",
+    "about": "Please wait while the sentence loa",
+    "color": "#8ee9a5",
+    "look": { "body": "round", "eyes": "spiral", "mouth": "flat", "top": "none" },
+    "chain": [
+      { "kind": "dropout", "params": { "style": 1, "rate": 1.3, "length": 420, "depth": 100 } },
+      { "kind": "stutter", "params": { "rate": 0.8, "slice": 140, "repeats": 3, "slide": 0 } },
+      { "kind": "gain", "params": { "gain": 0.2 } }
+    ]
+  },
+  {
+    "id": "bad-connection",
+    "name": "Bad Connection",
+    "category": "Weird",
+    "about": "You are breaking up. It is not me, it is you.",
+    "color": "#c4beff",
+    "look": { "body": "cloud", "eyes": "cross", "mouth": "zigzag", "top": "antenna" },
+    "chain": [
+      { "kind": "dropout", "params": { "style": 0, "rate": 3.6, "length": 95, "depth": 100 } },
+      { "kind": "crusher", "params": { "bits": 8, "rate": 9000, "mix": 55 } },
+      { "kind": "radio", "params": { "low": 250, "high": 4200, "honk": 3, "grit": 12, "mix": 100 } },
+      { "kind": "gain", "params": { "gain": 0.7 } }
+    ]
+  },
+  {
+    "id": "backwards-day",
+    "name": "Backwards Day",
+    "category": "Weird",
+    "about": "Say it forwards, hear it sdrawkcab.",
+    "color": "#f0ae6a",
+    "look": { "body": "hex", "eyes": "spiral", "mouth": "tongue", "top": "cap" },
+    "chain": [
+      { "kind": "backwards", "params": { "chunk": 420, "mix": 100 } },
+      { "kind": "gain", "params": { "gain": 0.5 } }
+    ]
+  },
+  {
+    "id": "broken-record",
+    "name": "Broken Record",
+    "category": "Weird",
+    "about": "Broken rec broken rec broken record.",
+    "color": "#49eaf7",
+    "look": { "body": "round", "eyes": "three", "mouth": "open", "top": "none" },
+    "chain": [
+      { "kind": "stutter", "params": { "rate": 1.5, "slice": 190, "repeats": 4, "slide": 0 } },
+      { "kind": "radio", "params": { "low": 180, "high": 6500, "honk": 4, "grit": 15, "mix": 80 } },
+      { "kind": "ambience", "params": { "place": 3, "level": -31, "gated": 0, "tone": 20000 } },
+      { "kind": "gain", "params": { "gain": -0.7 } }
+    ]
+  },
+  {
+    "id": "melting",
+    "name": "Melting",
+    "category": "Weird",
+    "about": "Left on the dashboard in August.",
+    "color": "#fea6df",
+    "look": { "body": "drop", "eyes": "spiral", "mouth": "tongue", "top": "none" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -3, "formant": -2 } },
+      { "kind": "tape", "params": { "wow": 90, "flutter": 30, "wear": 35, "stalls": 38 } },
+      { "kind": "phaser", "params": { "rate": 0.15, "depth": 80, "feedback": 40, "mix": 40 } },
+      { "kind": "gain", "params": { "gain": -2.3 } }
+    ]
+  },
+  {
+    "id": "time-traveller",
+    "name": "Time Traveller",
+    "category": "Weird",
+    "about": "Back from tomorrow, still late.",
+    "color": "#b6c870",
+    "look": { "body": "ghost", "eyes": "spiral", "mouth": "zigzag", "top": "tophat" },
+    "chain": [
+      { "kind": "flanger", "params": { "rate": 0.18, "depth": 6, "feedback": 78, "mix": 62 } },
+      { "kind": "echo", "params": { "time": 125, "feedback": 62, "tone": 6000, "mix": 32 } },
+      { "kind": "ringmod", "params": { "freq": 9, "edge": 0, "mix": 25 } },
+      { "kind": "gain", "params": { "gain": 1.2 } }
+    ]
+  },
+  {
+    "id": "parallel-me",
+    "name": "Parallel Me",
+    "category": "Weird",
+    "about": "You, from a universe with better knees.",
+    "color": "#b6d3fc",
+    "look": { "body": "cloud", "eyes": "wink", "mouth": "smile", "top": "antenna" },
+    "chain": [
+      { "kind": "echo", "params": { "time": 185, "feedback": 10, "tone": 8000, "mix": 46 } },
+      { "kind": "harmonizer", "params": { "voices": 2, "formant": 0, "dry": 100, "wet": 55, "drift": 80, "voice1": 5, "voice2": -7 } },
+      { "kind": "flanger", "params": { "rate": 0.3, "depth": 2, "feedback": 30, "mix": 30 } },
+      { "kind": "gain", "params": { "gain": -1.8 } }
+    ]
+  },
+  {
+    "id": "wah-mouth",
+    "name": "Wah Mouth",
+    "category": "Weird",
+    "about": "Wows. Literally.",
+    "color": "#ffb19f",
+    "look": { "body": "blob", "eyes": "big", "mouth": "open", "top": "mohawk" },
+    "chain": [
+      { "kind": "wah", "params": { "follow": 1, "freq": 780, "range": 2.6, "rate": 1.6, "resonance": 5, "mix": 95 } },
+      { "kind": "distortion", "params": { "shape": 0, "drive": 12, "tone": 8000, "mix": 50 } },
+      { "kind": "gain", "params": { "gain": 5.3 } }
+    ]
+  },
+  {
+    "id": "ceiling-fan",
+    "name": "Ceiling Fan",
+    "category": "Weird",
+    "about": "The best toy of every childhood summer.",
+    "color": "#65d6b4",
+    "look": { "body": "spiky", "eyes": "dot", "mouth": "open", "top": "none" },
+    "chain": [
+      { "kind": "tremolo", "params": { "rate": 9.5, "depth": 96, "chop": 70 } },
+      { "kind": "flanger", "params": { "rate": 4.7, "depth": 1.6, "feedback": 55, "mix": 65 } },
+      { "kind": "gain", "params": { "gain": 5.4 } }
+    ]
+  },
+  {
+    "id": "hiccups",
+    "name": "Hiccups",
+    "category": "Weird",
+    "about": "Drink water upside *hic* down.",
+    "color": "#e2c1ff",
+    "look": { "body": "round", "eyes": "big", "mouth": "open", "top": "leaf" },
+    "chain": [
+      { "kind": "stutter", "params": { "rate": 2.4, "slice": 75, "repeats": 2, "slide": 12 } },
+      { "kind": "pitch", "params": { "pitch": 1.5, "formant": 1 } },
+      { "kind": "gain", "params": { "gain": -0.2 } }
+    ]
+  },
+  {
+    "id": "liquid-voice",
+    "name": "Liquid Voice",
+    "category": "Weird",
+    "about": "Pour slowly, serve cold.",
+    "color": "#f1c047",
+    "look": { "body": "drop", "eyes": "sleepy", "mouth": "smile", "top": "none" },
+    "chain": [
+      { "kind": "phaser", "params": { "rate": 0.6, "depth": 100, "feedback": 75, "mix": 70 } },
+      { "kind": "vibrato", "params": { "rate": 2.1, "depth": 0.9, "wander": 50 } },
+      { "kind": "wah", "params": { "follow": 0, "freq": 1100, "range": 2, "rate": 0.8, "resonance": 2.5, "mix": 45 } },
+      { "kind": "gain", "params": { "gain": 2.5 } }
+    ]
+  },
+  {
+    "id": "dream-sequence",
+    "name": "Dream Sequence",
+    "category": "Weird",
+    "about": "You are at school, but it is also a boat.",
+    "color": "#5dcef4",
+    "look": { "body": "cloud", "eyes": "star", "mouth": "small", "top": "halo" },
+    "chain": [
+      { "kind": "chorus", "params": { "rate": 0.7, "depth": 7, "spread": 26, "mix": 65 } },
+      { "kind": "vibrato", "params": { "rate": 0.5, "depth": 0.5, "wander": 30 } },
+      { "kind": "reverb", "params": { "size": 92, "decay": 5.5, "damping": 7000, "predelay": 20, "mix": 50 } },
+      { "kind": "gain", "params": { "gain": -1.4 } }
+    ]
+  },
+  {
+    "id": "low-battery",
+    "name": "Low Battery",
+    "category": "Weird",
+    "about": "Three percent and falling asleep.",
+    "color": "#febcce",
+    "look": { "body": "bot", "eyes": "tired", "mouth": "flat", "top": "bolt" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -2, "formant": -0.5 } },
+      { "kind": "tape", "params": { "wow": 35, "flutter": 30, "wear": 45, "stalls": 26 } },
+      { "kind": "crusher", "params": { "bits": 7, "rate": 10000, "mix": 65 } },
+      { "kind": "eq", "params": { "high_cut": 5000 } },
+      { "kind": "gain", "params": { "gain": -3.7 } }
+    ]
+  },
+  {
+    "id": "glitch-goblin",
+    "name": "Glitch Goblin",
+    "category": "Weird",
+    "about": "Lives in the third screw of your PC.",
+    "color": "#96de80",
+    "look": { "body": "hex", "eyes": "cross", "mouth": "teeth", "top": "antenna" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": 3, "formant": 1 } },
+      { "kind": "stutter", "params": { "rate": 2.2, "slice": 45, "repeats": 4, "slide": -7 } },
+      { "kind": "crusher", "params": { "bits": 5, "rate": 9000, "mix": 65 } },
+      { "kind": "dropout", "params": { "style": 1, "rate": 1.6, "length": 70, "depth": 100 } },
+      { "kind": "ringmod", "params": { "freq": 55, "edge": 0, "mix": 25 } },
+      { "kind": "gain", "params": { "gain": 2.2 } }
+    ]
+  },
+  {
+    "id": "inner-voice",
+    "name": "Inner Voice",
+    "category": "Weird",
+    "about": "The one that remembers what you said in 2009.",
+    "color": "#acb8fe",
+    "look": { "body": "cloud", "eyes": "sleepy", "mouth": "small", "top": "none" },
+    "chain": [
+      { "kind": "whisper", "params": { "amount": 45, "air": 45, "formant": 0, "smear": 8 } },
+      { "kind": "eq", "params": { "low_cut": 160, "high_cut": 6500 } },
+      { "kind": "chorus", "params": { "rate": 0.3, "depth": 4, "spread": 24, "mix": 50 } },
+      { "kind": "reverb", "params": { "size": 60, "decay": 3, "damping": 4500, "predelay": 40, "mix": 36 } },
+      { "kind": "gain", "params": { "gain": 4.4 } }
+    ]
+  },
+  {
+    "id": "kaleidoscope",
+    "name": "Kaleidoscope",
+    "category": "Weird",
+    "about": "Every word comes in six colours.",
+    "color": "#fec29d",
+    "look": { "body": "hex", "eyes": "star", "mouth": "tongue", "top": "mohawk" },
+    "chain": [
+      { "kind": "harmonizer", "params": { "voices": 4, "formant": 0, "dry": 70, "wet": 90, "drift": 60, "voice1": 12, "voice2": 7, "voice3": -12, "voice4": 3 } },
+      { "kind": "phaser", "params": { "rate": 0.5, "depth": 90, "feedback": 60, "mix": 50 } },
+      { "kind": "echo", "params": { "time": 210, "feedback": 40, "tone": 7000, "mix": 26 } },
+      { "kind": "gain", "params": { "gain": -0.6 } }
+    ]
+  },
+  {
+    "id": "stop-motion",
+    "name": "Stop Motion",
+    "category": "Weird",
+    "about": "Twelve frames per second of you.",
+    "color": "#1be4dd",
+    "look": { "body": "square", "eyes": "three", "mouth": "smile", "top": "none" },
+    "chain": [
+      { "kind": "tremolo", "params": { "rate": 11.5, "depth": 90, "chop": 85 } },
+      { "kind": "crusher", "params": { "bits": 9, "rate": 14000, "mix": 40 } },
+      { "kind": "pitch", "params": { "pitch": 1.5, "formant": 2 } },
+      { "kind": "gain", "params": { "gain": 3.2 } }
+    ]
+  },
+  {
+    "id": "wrong-planet",
+    "name": "Wrong Planet",
+    "category": "Weird",
+    "about": "The gravity here talks back.",
+    "color": "#e7a3e3",
+    "look": { "body": "cloud", "eyes": "three", "mouth": "open", "top": "antenna" },
+    "chain": [
+      { "kind": "pitch", "params": { "pitch": -2, "formant": 4 } },
+      { "kind": "ringmod", "params": { "freq": 47, "edge": 0, "mix": 45 } },
+      { "kind": "vibrato", "params": { "rate": 0.35, "depth": 2.2, "wander": 60 } },
+      { "kind": "echo", "params": { "time": 300, "feedback": 35, "tone": 3500, "mix": 22 } },
+      { "kind": "reverb", "params": { "size": 70, "decay": 3, "damping": 5500, "predelay": 12, "mix": 24 } },
+      { "kind": "gain", "params": { "gain": 2.7 } }
+    ]
   }
 ]

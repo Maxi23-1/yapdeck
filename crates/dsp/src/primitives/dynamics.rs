@@ -33,41 +33,39 @@ impl Envelope {
     }
 }
 
-/// Zero-latency limiter. Peaks between the knee and infinity land between the knee and the
-/// ceiling, and the gain recovers slowly so that sustained loud passages are turned down rather
-/// than clipped.
+/// Zero-latency limiter. Loud passages are turned down smoothly; whatever is too sudden for that
+/// is rounded off by a soft curve that never passes the ceiling.
 pub(crate) struct Limiter {
     ceiling: f32,
-    release: f32,
-    gain: f32,
+    level: Envelope,
 }
 
 impl Limiter {
     const KNEE: f32 = 0.8;
+    /// Sustained peaks are brought down to here, into the gentle part of the curve.
+    const TARGET: f32 = 0.9;
 
     pub fn new(sample_rate: f32, ceiling: f32) -> Self {
-        Self { ceiling, release: time_coefficient(0.08, sample_rate), gain: 1.0 }
+        Self { ceiling, level: Envelope::new(sample_rate, 0.0012, 0.09) }
     }
 
     pub fn reset(&mut self) {
-        self.gain = 1.0;
+        self.level.reset();
     }
 
     #[inline]
     pub fn next(&mut self, x: f32) -> f32 {
+        let target = self.ceiling * Self::TARGET;
+        let level = self.level.next(x);
+        let y = if level > target { x * target / level } else { x };
+
         let knee = self.ceiling * Self::KNEE;
-        self.gain += (1.0 - self.gain) * self.release;
-        let loud = x.abs() * self.gain;
-        if loud > knee {
-            let room = self.ceiling - knee;
-            let over = loud - knee;
-            let allowed = knee + room * over / (room + over);
-            // Half of the correction is remembered; the rest is instantaneous.
-            let y = allowed.copysign(x);
-            self.gain *= 0.5 + 0.5 * allowed / loud;
+        let over = y.abs() - knee;
+        if over <= 0.0 {
             return y;
         }
-        x * self.gain
+        let room = self.ceiling - knee;
+        (knee + room * over / (room + over)).copysign(y)
     }
 
     pub fn process(&mut self, block: &mut [f32]) {

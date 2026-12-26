@@ -1,1 +1,441 @@
-[]
+[
+  {
+    "id": "chipmunk",
+    "name": "Chipmunk",
+    "about": "Small, fast and very sure of itself.",
+    "edit": {
+      "speed": 1.4,
+      "pitch": 5.825
+    }
+  },
+  {
+    "id": "demon",
+    "name": "Demon",
+    "about": "The same clip, rising from the floor.",
+    "edit": {
+      "speed": 0.82,
+      "pitch": -7,
+      "effects": [
+        { "kind": "distortion", "params": { "shape": 0, "drive": 9, "tone": 6000, "mix": 60 } },
+        { "kind": "reverb", "params": { "size": 55, "decay": 2, "damping": 3000, "predelay": 12, "mix": 18 } }
+      ]
+    }
+  },
+  {
+    "id": "nightcore",
+    "name": "Nightcore",
+    "about": "Faster, higher, sleep deprived.",
+    "edit": {
+      "speed": 1.25,
+      "pitch": 3.863,
+      "effects": [
+        { "kind": "eq", "params": { "bass": 3, "treble": 2 } }
+      ]
+    }
+  },
+  {
+    "id": "slowed-reverb",
+    "name": "Slowed + Reverb",
+    "about": "For looking out of a bus window.",
+    "edit": {
+      "speed": 0.83,
+      "pitch": -3.226,
+      "effects": [
+        { "kind": "eq", "params": { "bass": 3, "treble": -3 } },
+        { "kind": "reverb", "params": { "size": 70, "decay": 3.2, "damping": 5500, "predelay": 12, "mix": 34 } }
+      ]
+    }
+  },
+  {
+    "id": "daycore",
+    "name": "Half Asleep",
+    "about": "Slow, low and warm.",
+    "edit": {
+      "speed": 0.75,
+      "pitch": -4.98,
+      "effects": [
+        { "kind": "eq", "params": { "bass": 4, "treble": -5 } }
+      ]
+    }
+  },
+  {
+    "id": "deep-fried",
+    "name": "Deep Fried",
+    "about": "Extra crispy, no nutritional value.",
+    "edit": {
+      "effects": [
+        { "kind": "eq", "params": { "bass": 9, "mid_freq": 2500, "mid": 7 } },
+        { "kind": "distortion", "params": { "shape": 1, "drive": 24, "tone": 9000, "mix": 100 } },
+        { "kind": "crusher", "params": { "bits": 7, "rate": 14000, "mix": 60 } },
+        { "kind": "gain", "params": { "gain": 6, "ceiling": -3 } }
+      ]
+    }
+  },
+  {
+    "id": "bass-boosted",
+    "name": "Bass Boosted",
+    "about": "Your neighbours will want a word.",
+    "edit": {
+      "effects": [
+        { "kind": "eq", "params": { "low_cut": 25, "bass": 13, "treble": 1 } },
+        { "kind": "compressor", "params": { "threshold": -20, "ratio": 4, "attack": 5, "release": 120, "makeup": 3 } },
+        { "kind": "gain", "params": { "gain": 2, "ceiling": -1 } }
+      ]
+    }
+  },
+  {
+    "id": "earrape-lite",
+    "name": "Way Too Loud",
+    "about": "Sounds broken, stays at a safe volume.",
+    "edit": {
+      "effects": [
+        { "kind": "eq", "params": { "bass": 6, "mid_freq": 1800, "mid": 8 } },
+        { "kind": "distortion", "params": { "shape": 1, "drive": 36, "tone": 8000, "mix": 100 } },
+        { "kind": "gain", "params": { "gain": 11, "ceiling": -5 } }
+      ]
+    }
+  },
+  {
+    "id": "phone-call",
+    "name": "Phone Call",
+    "about": "Calling from a bad seat on the train.",
+    "edit": {
+      "effects": [
+        { "kind": "compressor", "params": { "threshold": -28, "ratio": 4, "attack": 5, "release": 120, "makeup": 6 } },
+        { "kind": "radio", "params": { "low": 300, "high": 3400, "honk": 5, "grit": 20, "mix": 100 } },
+        { "kind": "crusher", "params": { "bits": 10, "rate": 8000, "mix": 50 } }
+      ]
+    }
+  },
+  {
+    "id": "telephone",
+    "name": "Old Telephone",
+    "about": "Copper wire and patience.",
+    "edit": {
+      "effects": [
+        { "kind": "radio", "params": { "low": 500, "high": 2300, "honk": 11, "grit": 45, "mix": 100 } },
+        { "kind": "ambience", "params": { "place": 4, "level": -46, "gated": 0, "tone": 20000 } }
+      ]
+    }
+  },
+  {
+    "id": "next-room",
+    "name": "Next Room",
+    "about": "The party you were not invited to.",
+    "edit": {
+      "effects": [
+        { "kind": "eq", "params": { "high_cut": 360, "bass": 4 } },
+        { "kind": "reverb", "params": { "size": 30, "decay": 1, "damping": 1500, "predelay": 8, "mix": 28 } },
+        { "kind": "gain", "params": { "gain": 3, "ceiling": -1 } }
+      ]
+    }
+  },
+  {
+    "id": "underwater",
+    "name": "Underwater",
+    "about": "Hold your breath.",
+    "edit": {
+      "effects": [
+        { "kind": "eq", "params": { "high_cut": 480, "bass": 2 } },
+        { "kind": "vibrato", "params": { "rate": 0.8, "depth": 0.5, "wander": 60 } },
+        { "kind": "ambience", "params": { "place": 5, "level": -32, "gated": 0, "tone": 20000 } },
+        { "kind": "gain", "params": { "gain": 3, "ceiling": -1 } }
+      ]
+    }
+  },
+  {
+    "id": "reverse",
+    "name": "Reverse",
+    "about": "Backwards, as nature did not intend.",
+    "edit": {
+      "reverse": true
+    }
+  },
+  {
+    "id": "reverse-reverb",
+    "name": "Backwards Ghost",
+    "about": "Backwards with a long shadow.",
+    "edit": {
+      "reverse": true,
+      "effects": [
+        { "kind": "reverb", "params": { "size": 80, "decay": 3.5, "damping": 5000, "predelay": 12, "mix": 45 } }
+      ]
+    }
+  },
+  {
+    "id": "stadium",
+    "name": "Stadium",
+    "about": "Fifty thousand people heard that.",
+    "edit": {
+      "effects": [
+        { "kind": "echo", "params": { "time": 290, "feedback": 28, "tone": 3500, "mix": 24 } },
+        { "kind": "reverb", "params": { "size": 95, "decay": 3.4, "damping": 4500, "predelay": 40, "mix": 36 } }
+      ]
+    }
+  },
+  {
+    "id": "cathedral",
+    "name": "Cathedral",
+    "about": "Makes any nonsense sound sacred.",
+    "edit": {
+      "effects": [
+        { "kind": "reverb", "params": { "size": 100, "decay": 7, "damping": 6000, "predelay": 30, "mix": 48 } }
+      ]
+    }
+  },
+  {
+    "id": "bathroom",
+    "name": "Bathroom",
+    "about": "Tiles do all the work.",
+    "edit": {
+      "effects": [
+        { "kind": "reverb", "params": { "size": 18, "decay": 1.3, "damping": 12000, "predelay": 3, "mix": 40 } }
+      ]
+    }
+  },
+  {
+    "id": "vinyl",
+    "name": "Vinyl",
+    "about": "Dusty, warm and slightly crooked.",
+    "edit": {
+      "effects": [
+        { "kind": "eq", "params": { "low_cut": 60, "treble": -4 } },
+        { "kind": "tape", "params": { "wow": 30, "flutter": 12, "wear": 30, "stalls": 0 } },
+        { "kind": "ambience", "params": { "place": 3, "level": -30, "gated": 0, "tone": 20000 } }
+      ]
+    }
+  },
+  {
+    "id": "eight-bit",
+    "name": "8-Bit",
+    "about": "Blow on the cartridge first.",
+    "edit": {
+      "effects": [
+        { "kind": "crusher", "params": { "bits": 4, "rate": 7000, "mix": 100 } },
+        { "kind": "eq", "params": { "high_cut": 9000 } }
+      ]
+    }
+  },
+  {
+    "id": "radio",
+    "name": "Radio",
+    "about": "Somewhere between two stations.",
+    "edit": {
+      "effects": [
+        { "kind": "radio", "params": { "low": 260, "high": 4800, "honk": 6, "grit": 32, "mix": 100 } },
+        { "kind": "ambience", "params": { "place": 2, "level": -36, "gated": 0, "tone": 20000 } }
+      ]
+    }
+  },
+  {
+    "id": "megaphone",
+    "name": "Megaphone",
+    "about": "Step away from the snacks.",
+    "edit": {
+      "effects": [
+        { "kind": "compressor", "params": { "threshold": -28, "ratio": 6, "attack": 5, "release": 120, "makeup": 6 } },
+        { "kind": "radio", "params": { "low": 480, "high": 4200, "honk": 13, "grit": 62, "mix": 100 } },
+        { "kind": "echo", "params": { "time": 115, "feedback": 12, "tone": 3000, "mix": 14 } }
+      ]
+    }
+  },
+  {
+    "id": "walkie-talkie",
+    "name": "Walkie-Talkie",
+    "about": "Over and out.",
+    "edit": {
+      "effects": [
+        { "kind": "compressor", "params": { "threshold": -30, "ratio": 6, "attack": 5, "release": 120, "makeup": 6 } },
+        { "kind": "radio", "params": { "low": 430, "high": 2900, "honk": 9, "grit": 58, "mix": 100 } },
+        { "kind": "ambience", "params": { "place": 2, "level": -34, "gated": 0, "tone": 20000 } }
+      ]
+    }
+  },
+  {
+    "id": "dying-tape",
+    "name": "Dying Tape",
+    "about": "The batteries had a good life.",
+    "edit": {
+      "speed": 0.94,
+      "pitch": -1,
+      "effects": [
+        { "kind": "tape", "params": { "wow": 65, "flutter": 40, "wear": 55, "stalls": 40 } }
+      ]
+    }
+  },
+  {
+    "id": "drunk",
+    "name": "Drunk",
+    "about": "Walks into its own echo.",
+    "edit": {
+      "speed": 0.92,
+      "pitch": -1,
+      "effects": [
+        { "kind": "vibrato", "params": { "rate": 0.6, "depth": 1.6, "wander": 100 } },
+        { "kind": "chorus", "params": { "rate": 0.4, "depth": 5, "spread": 22, "mix": 30 } }
+      ]
+    }
+  },
+  {
+    "id": "robot",
+    "name": "Robot",
+    "about": "Beep. Feelings. Beep.",
+    "edit": {
+      "effects": [
+        { "kind": "vocoder", "params": { "carrier": 6, "note": 110, "formant": 0, "response": 8, "sibilance": 60, "mix": 100 } },
+        { "kind": "gain", "params": { "gain": 5, "ceiling": -1 } }
+      ]
+    }
+  },
+  {
+    "id": "metal-alien",
+    "name": "Metal Alien",
+    "about": "Greetings from a tin planet.",
+    "edit": {
+      "effects": [
+        { "kind": "ringmod", "params": { "freq": 95, "edge": 0, "mix": 70 } },
+        { "kind": "flanger", "params": { "rate": 0.3, "depth": 2.5, "feedback": 55, "mix": 40 } },
+        { "kind": "gain", "params": { "gain": 4, "ceiling": -1 } }
+      ]
+    }
+  },
+  {
+    "id": "ghost",
+    "name": "Ghost",
+    "about": "Rattles chains, needs a hug.",
+    "edit": {
+      "pitch": 3,
+      "effects": [
+        { "kind": "eq", "params": { "low_cut": 300 } },
+        { "kind": "chorus", "params": { "rate": 0.5, "depth": 5, "spread": 20, "mix": 60 } },
+        { "kind": "reverb", "params": { "size": 90, "decay": 5, "damping": 6500, "predelay": 12, "mix": 55 } },
+        { "kind": "gain", "params": { "gain": 4, "ceiling": -1 } }
+      ]
+    }
+  },
+  {
+    "id": "giant",
+    "name": "Giant",
+    "about": "Fee, fi, and so on.",
+    "edit": {
+      "speed": 0.9,
+      "pitch": -5,
+      "effects": [
+        { "kind": "eq", "params": { "bass": 5 } },
+        { "kind": "reverb", "params": { "size": 45, "decay": 1.4, "damping": 3000, "predelay": 12, "mix": 14 } }
+      ]
+    }
+  },
+  {
+    "id": "tiny",
+    "name": "Tiny",
+    "about": "Fits in a matchbox.",
+    "edit": {
+      "pitch": 9,
+      "effects": [
+        { "kind": "eq", "params": { "low_cut": 500 } }
+      ]
+    }
+  },
+  {
+    "id": "lo-fi",
+    "name": "Lo-Fi",
+    "about": "Recorded in a warm bedroom.",
+    "edit": {
+      "speed": 0.95,
+      "pitch": -0.89,
+      "effects": [
+        { "kind": "tape", "params": { "wow": 38, "flutter": 18, "wear": 50, "stalls": 0 } },
+        { "kind": "radio", "params": { "low": 90, "high": 7500, "honk": 2, "grit": 8, "mix": 100 } },
+        { "kind": "ambience", "params": { "place": 3, "level": -36, "gated": 0, "tone": 20000 } }
+      ]
+    }
+  },
+  {
+    "id": "cave",
+    "name": "Cave",
+    "about": "Hello, hello, hello.",
+    "edit": {
+      "effects": [
+        { "kind": "echo", "params": { "time": 380, "feedback": 48, "tone": 2600, "mix": 34 } },
+        { "kind": "reverb", "params": { "size": 80, "decay": 4, "damping": 3000, "predelay": 25, "mix": 34 } }
+      ]
+    }
+  },
+  {
+    "id": "stutter",
+    "name": "Stutter",
+    "about": "S-s-s-something is wrong.",
+    "edit": {
+      "effects": [
+        { "kind": "stutter", "params": { "rate": 2.2, "slice": 95, "repeats": 3, "slide": 0 } }
+      ]
+    }
+  },
+  {
+    "id": "double-speed",
+    "name": "Double Speed",
+    "about": "Same pitch, half the patience.",
+    "edit": {
+      "speed": 2
+    }
+  },
+  {
+    "id": "half-speed",
+    "name": "Half Speed",
+    "about": "For very dramatic retellings.",
+    "edit": {
+      "speed": 0.5
+    }
+  },
+  {
+    "id": "dream",
+    "name": "Dream",
+    "about": "You were there, and also a horse.",
+    "edit": {
+      "effects": [
+        { "kind": "phaser", "params": { "rate": 0.2, "depth": 80, "feedback": 45, "mix": 40 } },
+        { "kind": "chorus", "params": { "rate": 0.6, "depth": 6, "spread": 24, "mix": 50 } },
+        { "kind": "reverb", "params": { "size": 90, "decay": 5, "damping": 7000, "predelay": 12, "mix": 45 } },
+        { "kind": "gain", "params": { "gain": 3, "ceiling": -1 } }
+      ]
+    }
+  },
+  {
+    "id": "jet",
+    "name": "Jet Engine",
+    "about": "Whooshes on its way out.",
+    "edit": {
+      "effects": [
+        { "kind": "flanger", "params": { "rate": 0.12, "depth": 7, "feedback": 82, "mix": 60 } }
+      ]
+    }
+  },
+  {
+    "id": "distant",
+    "name": "Far Away",
+    "about": "Over the hills and slightly to the left.",
+    "edit": {
+      "effects": [
+        { "kind": "eq", "params": { "low_cut": 250, "high_cut": 2600 } },
+        { "kind": "reverb", "params": { "size": 85, "decay": 3, "damping": 3200, "predelay": 45, "mix": 62 } },
+        { "kind": "gain", "params": { "gain": 2, "ceiling": -1 } }
+      ]
+    }
+  },
+  {
+    "id": "cinematic",
+    "name": "Cinematic",
+    "about": "One word: explosions.",
+    "edit": {
+      "speed": 0.94,
+      "pitch": -2,
+      "effects": [
+        { "kind": "eq", "params": { "bass": 8, "treble": 3 } },
+        { "kind": "compressor", "params": { "threshold": -26, "ratio": 4, "attack": 5, "release": 120, "makeup": 5 } },
+        { "kind": "reverb", "params": { "size": 88, "decay": 3.2, "damping": 4000, "predelay": 30, "mix": 24 } },
+        { "kind": "gain", "params": { "gain": 4, "ceiling": -1 } }
+      ]
+    }
+  }
+]

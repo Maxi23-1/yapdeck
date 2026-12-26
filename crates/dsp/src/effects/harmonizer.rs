@@ -16,6 +16,7 @@ pub(super) const SPEC: EffectSpec = EffectSpec {
         ParamSpec::new("voice2", "Voice 2", (-24.0, 24.0), 7.0, 0.1, "st"),
         ParamSpec::new("voice3", "Voice 3", (-24.0, 24.0), 12.0, 0.1, "st"),
         ParamSpec::new("voice4", "Voice 4", (-24.0, 24.0), -12.0, 0.1, "st"),
+        ParamSpec::new("formant", "Formant", (-12.0, 12.0), 0.0, 0.1, "st"),
         ParamSpec::percent("drift", "Looseness", 30.0),
         ParamSpec::percent("dry", "Your voice", 100.0),
         ParamSpec::percent("wet", "Added voices", 70.0),
@@ -38,6 +39,8 @@ struct Harmonizer {
 struct Singer {
     synthesis: Synthesis,
     lfo: Lfo,
+    /// Current pitch drift at full looseness, in semitones.
+    wander: f32,
     interval: f32,
     formant: f32,
     level: Ramp,
@@ -53,6 +56,7 @@ pub(super) fn build(context: &Context) -> Box<dyn Effect> {
             Singer {
                 synthesis: Synthesis::new(rate),
                 lfo,
+                wander: 0.0,
                 interval: 0.0,
                 formant: 1.0,
                 level: Ramp::new(0.0),
@@ -65,15 +69,15 @@ pub(super) fn build(context: &Context) -> Box<dyn Effect> {
 
 impl Effect for Harmonizer {
     fn configure(&mut self, params: &[f32]) {
-        let &[voices, i1, i2, i3, i4, drift, dry, wet] = params else { return };
+        let &[voices, i1, i2, i3, i4, formant, drift, dry, wet] = params else { return };
         self.drift = drift / 100.0;
         self.dry.set(dry / 100.0);
         let intervals = [i1, i2, i3, i4];
         for (i, singer) in self.singers.iter_mut().enumerate() {
             singer.interval = intervals[i];
             // Singers far from the original also grow or shrink a little.
-            let formant = FORMANT_OFFSET[i] * self.drift + intervals[i] * 0.12;
-            singer.formant = semitones_to_ratio(formant);
+            let own = FORMANT_OFFSET[i] * self.drift + intervals[i] * 0.12;
+            singer.formant = semitones_to_ratio((formant + own).clamp(-12.0, 12.0));
             let present = (voices - i as f32).clamp(0.0, 1.0);
             singer.level.set(present * wet / 100.0 / voices.sqrt());
         }
@@ -86,11 +90,13 @@ impl Effect for Harmonizer {
             *x = self.analysis.dry(start + i as i64) * self.dry.next();
         }
         for singer in &mut self.singers {
-            let wander = singer.lfo.sine_over(block.len()) * DRIFT_SEMITONES * self.drift;
+            if self.analysis.block_starts_at_tick(block.len()) {
+                singer.wander = singer.lfo.sine_over(super::CONTROL_BLOCK) * DRIFT_SEMITONES;
+            }
             if singer.level.is_silent() {
                 continue;
             }
-            let ratio = semitones_to_ratio(singer.interval + wander);
+            let ratio = semitones_to_ratio(singer.interval + singer.wander * self.drift);
             let formant = singer.formant;
             let mut voice = [0.0; super::CONTROL_BLOCK];
             let voice = &mut voice[..block.len()];

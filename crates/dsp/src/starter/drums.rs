@@ -29,20 +29,21 @@ fn snare(track: &mut Track, at: f32, level: f32, seed: u32) {
 
 fn cymbal(track: &mut Track, at: f32, seconds: f32, level: f32) {
     let rate = track.rate;
-    // Metal plates ring at many unrelated frequencies at once.
-    let mut plates: Vec<Oscillator> = [402.0, 541.0, 663.0, 787.0, 1_042.0, 1_376.0, 1_811.0]
-        .iter()
-        .map(|&hz| {
-            let mut plate = Oscillator::default();
-            plate.set(rate, hz * 2.7);
-            plate
-        })
-        .collect();
+    // Multiplying unrelated square waves gives the dense, tuneless ring of a metal plate.
+    let mut plates =
+        [(1_083.0, 3_517.0), (1_461.0, 4_273.0), (1_790.0, 2_891.0), (2_237.0, 5_119.0)].map(
+            |(low, high)| {
+                let (mut a, mut b) = (Oscillator::default(), Oscillator::default());
+                a.set(rate, low);
+                b.set(rate, high);
+                (a, b)
+            },
+        );
     let mut noise = Noise::new(77);
     let mut bright = Filter::new(Shape::HighPass, rate, 5_200.0, 0.8, 0.0);
     let mut body = Filter::new(Shape::HighPass, rate, 2_600.0, 0.7, 0.0);
     track.add(at, seconds, |t| {
-        let metal = plates.iter_mut().map(Oscillator::square).sum::<f32>() * 0.10;
+        let metal = plates.iter_mut().map(|(a, b)| a.square() * b.square()).sum::<f32>() * 0.06;
         let hiss = noise.white();
         let wash = body.next(metal + hiss * 0.35) * hit(t, 0.002, seconds * 0.26);
         let splash = bright.next(hiss) * hit(t, 0.0008, 0.09) * 0.9;

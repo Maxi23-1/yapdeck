@@ -13,13 +13,16 @@ impl Track {
         Self { rate, samples: vec![0.0; (rate * seconds) as usize] }
     }
 
-    /// Adds `sound(t)` starting at `at`, with `t` in seconds since then.
+    /// Adds `sound(t)` starting at `at`, with `t` in seconds since then. The last few
+    /// milliseconds are faded, so a decay that has not quite finished does not click.
     pub fn add(&mut self, at: f32, seconds: f32, mut sound: impl FnMut(f32) -> f32) {
         let start = (at * self.rate) as usize;
         let end = (start + (seconds * self.rate) as usize).min(self.samples.len());
         if let Some(target) = self.samples.get_mut(start..end) {
+            let (length, fade) = (target.len(), 0.005 * self.rate);
             for (i, x) in target.iter_mut().enumerate() {
-                *x += sound(i as f32 / self.rate);
+                let end = ((length - i) as f32 / fade).min(1.0);
+                *x += sound(i as f32 / self.rate) * end;
             }
         }
     }

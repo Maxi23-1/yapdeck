@@ -31,6 +31,12 @@ pub(crate) fn time_coefficient(seconds: f32, sample_rate: f32) -> f32 {
     1.0 - (-1.0 / (seconds.max(1e-5) * sample_rate)).exp()
 }
 
+/// Dry and wet gains for effects that add space around a voice. The voice stays at full level up
+/// to the middle, and the wet side starts gently, because a little space goes a long way.
+pub(crate) fn space_mix(mix: f32) -> (f32, f32) {
+    ((2.0 - 2.0 * mix).min(1.0), (2.0 * mix).min(1.0).powf(1.6))
+}
+
 /// Smooth saturation: linear near zero, never beyond ±1.
 pub(crate) fn soft_clip(x: f32) -> f32 {
     let x = x.clamp(-3.0, 3.0);

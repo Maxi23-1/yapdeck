@@ -1,6 +1,6 @@
 use super::{Context, Effect};
 use crate::catalog::{EffectSpec, ParamSpec};
-use crate::primitives::{Filter, DelayLine, Lfo, OnePole, Ramp, Shape};
+use crate::primitives::{space_mix, Filter, DelayLine, Lfo, OnePole, Ramp, Shape};
 
 pub(super) const SPEC: EffectSpec = EffectSpec {
     kind: "reverb",
@@ -39,7 +39,8 @@ struct Reverb {
     lfos: [Lfo; MODULATED],
     low_cut: Filter,
     level: Ramp,
-    mix: Ramp,
+    dry: Ramp,
+    wet: Ramp,
     /// Decorrelates the right channel of stereo clips.
     flip: f32,
 }
@@ -80,7 +81,8 @@ pub(super) fn build(context: &Context) -> Box<dyn Effect> {
         lfos,
         low_cut: Filter::new(Shape::HighPass, rate, 140.0, 0.7, 0.0),
         level: Ramp::new(1.0),
-        mix: Ramp::new(0.0),
+        dry: Ramp::new(1.0),
+        wet: Ramp::new(0.0),
         flip: if context.channel == 0 { 1.0 } else { -1.0 },
     })
 }
@@ -97,9 +99,11 @@ impl Effect for Reverb {
             energy += 1.0 / (1.0 - line.decay * line.decay);
         }
         // Long decays pile up energy; scaling by it keeps `mix` meaning the same everywhere.
-        self.level.set(1.6 / (energy / LINES as f32).sqrt());
+        self.level.set(0.8 / (energy / LINES as f32).sqrt());
         self.predelay.set((predelay / 1000.0 * self.sample_rate).max(1.0));
-        self.mix.set(mix / 100.0);
+        let (dry, wet) = space_mix(mix / 100.0);
+        self.dry.set(dry);
+        self.wet.set(wet);
     }
 
     fn process(&mut self, block: &mut [f32]) {
@@ -135,10 +139,8 @@ impl Effect for Reverb {
                 late += taps[i] * if i % 4 < 2 { 1.0 } else { self.flip * sign };
             }
 
-            let wet = early * 0.5 + late * self.level.next();
-            let mix = self.mix.next();
-            // Dry stays at full level up to the middle, so small amounts never thin the voice.
-            *x = *x * (2.0 - 2.0 * mix).min(1.0) + wet * (2.0 * mix).min(1.0);
+            let wet = early * 0.35 + late * self.level.next();
+            *x = *x * self.dry.next() + wet * self.wet.next();
         }
     }
 
@@ -150,7 +152,7 @@ impl Effect for Reverb {
             line.delay.clear();
             line.damping.reset();
         }
-        for ramp in [&mut self.predelay, &mut self.scale, &mut self.level, &mut self.mix] {
+        for ramp in [&mut self.predelay, &mut self.scale, &mut self.level, &mut self.dry, &mut self.wet] {
             ramp.finish();
         }
     }
