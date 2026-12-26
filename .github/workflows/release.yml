@@ -1,0 +1,59 @@
+name: Release
+
+# A version tag makes a draft release, which someone then reviews and publishes by hand.
+# Running it from the Actions page only builds the installers, to try them.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            system: windows
+          - os: macos-latest
+            system: macos
+            args: --target universal-apple-darwin
+          - os: ubuntu-22.04
+            system: linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.system == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Install system libraries
+        if: matrix.system == 'linux'
+        run: >
+          sudo apt-get update && sudo apt-get install -y
+          libasound2-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+          patchelf rpm xdg-utils
+      - run: bun install --frozen-lockfile
+        working-directory: ui
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: app
+          tauriScript: bunx @tauri-apps/cli@2
+          args: --config ../packaging/${{ matrix.system }}.json ${{ matrix.args }}
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          releaseName: ${{ github.ref_type == 'tag' && format('Yapdeck {0}', github.ref_name) || '' }}
+          releaseDraft: true
+          generateReleaseNotes: true
+          updaterJsonPreferNsis: true
+          uploadWorkflowArtifacts: ${{ github.ref_type != 'tag' }}

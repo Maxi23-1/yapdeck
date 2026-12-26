@@ -1,0 +1,9 @@
+{
+  "build": { "beforeBuildCommand": { "script": "bun packaging/before-build.ts", "cwd": ".." } },
+  "bundle": {
+    "createUpdaterArtifacts": true,
+    "targets": ["app", "dmg"],
+    "resources": { "../target/bundle/YapdeckMic.driver": "YapdeckMic.driver" },
+    "macOS": { "signingIdentity": "-", "entitlements": "../packaging/macos/entitlements.plist" }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "build": { "beforeBuildCommand": { "script": "bun packaging/before-build.ts", "cwd": ".." } },
+  "bundle": {
+    "createUpdaterArtifacts": true,
+    "targets": ["nsis"],
+    "resources": { "../target/bundle/yapdeck_apo.dll": "yapdeck_apo.dll" }
+  }
+}

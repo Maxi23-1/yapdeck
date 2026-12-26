@@ -1,0 +1,7 @@
+{
+  "build": { "beforeBuildCommand": { "script": "bun packaging/before-build.ts", "cwd": ".." } },
+  "bundle": {
+    "createUpdaterArtifacts": true,
+    "targets": ["appimage", "deb", "rpm"]
+  }
+}
