@@ -85,6 +85,7 @@ impl Key {
 
     /// The modifier this key acts as while it is held.
     #[cfg(any(windows, test))]
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn modifier(self) -> Mods {
         match self.name() {
             "ControlLeft" | "ControlRight" => Mods::CTRL,
@@ -117,6 +118,7 @@ impl Mods {
     }
 
     #[cfg(any(windows, test))]
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn both(self, other: Self) -> Self {
         Self(self.0 & other.0)
     }

@@ -182,6 +182,9 @@ pub enum Command {
     VoiceOn {
         on: Option<bool>,
     },
+    HearSelf {
+        on: Option<bool>,
+    },
     Volume {
         monitor: Option<f32>,
         mic: Option<f32>,
@@ -189,8 +192,15 @@ pub enum Command {
 }
 
 impl Command {
-    pub const NAMES: [&str; 7] = [
-        "play", "release", "stop", "random", "voice", "voice-on", "volume",
+    pub const NAMES: [&str; 8] = [
+        "play",
+        "release",
+        "stop",
+        "random",
+        "voice",
+        "voice-on",
+        "hear-self",
+        "volume",
     ];
 
     /// `POST /api/<name>` with a body is the same as a message of that type.

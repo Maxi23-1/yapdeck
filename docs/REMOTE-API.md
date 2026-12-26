@@ -4,7 +4,8 @@ The phone page and the Stream Deck plugin talk to Yapdeck through a small HTTP a
 inside the app. It is off until the user switches on **Phone remote** in the settings.
 
 - Address: `http://<computer>:<port>`, port `5252` unless the user changed it. All network
-  interfaces are served, so `127.0.0.1` works for programs on the same computer.
+  interfaces are served, so `127.0.0.1` works for programs on the same computer. Starting Yapdeck
+  with the environment variable `YAPDECK_REMOTE_ADDRESS=127.0.0.1` serves only those.
 - Everything is JSON in UTF-8. Request bodies are limited to 16 KB.
 - Unknown fields and unknown message types must be ignored: new ones may appear in any version.
 
@@ -136,6 +137,7 @@ The calls below are `POST` with a JSON body (`Content-Type: application/json`). 
 | `/api/random` | `{"collection": id}` or `{"collection": null}` | Plays a random sound from a collection, or from the whole library. |
 | `/api/voice` | `{"voice": id}` or `{"voice": null}` | Picks a voice and switches effects on. `null` switches them off. |
 | `/api/voice-on` | `{"on": boolean}` or `{}` | Switches effects on or off with the current voice. `{}` flips them. |
+| `/api/hear-self` | `{"on": boolean}` or `{}` | Lets you hear your own voice, or stops it. `{}` flips it. |
 | `/api/volume` | `{"monitor": number, "mic": number}` | Either field may be left out. Values are limited to 0 to 1.5. |
 
 Example:

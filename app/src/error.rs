@@ -26,6 +26,7 @@ impl AppError {
         }
     }
 
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
     pub fn declined() -> Self {
         Self {
             kind: "declined",

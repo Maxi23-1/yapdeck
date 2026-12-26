@@ -19,7 +19,8 @@ use std::{
 
 pub struct Recording {
     path: PathBuf,
-    writer: JoinHandle<std::io::Result<()>>,
+    /// Ends with the number of samples written.
+    writer: JoinHandle<std::io::Result<u32>>,
 }
 
 impl App {
@@ -49,7 +50,10 @@ impl App {
         let recording = recording.ok_or_else(AppError::not_found)?;
         self.engine.stop_recording();
         let written = recording.writer.join();
-        written.map_err(|_| AppError::other("the recording was interrupted"))??;
+        let count = written.map_err(|_| AppError::other("the recording was interrupted"))??;
+        if count == 0 {
+            return Err(AppError::new("io", "the microphone sent nothing"));
+        }
         Ok(Arrival {
             analysis: audio::examine(&recording.path)?,
             path: recording.path,
@@ -75,7 +79,7 @@ fn write_mono<W: Write + Seek>(
     mut file: W,
     rate: u32,
     voice: Receiver<Vec<f32>>,
-) -> std::io::Result<()> {
+) -> std::io::Result<u32> {
     let most = (audio::LONGEST * rate as f32) as u32;
     let mut count = 0u32;
     file.write_all(&header(rate, 0))?;
@@ -91,7 +95,8 @@ fn write_mono<W: Write + Seek>(
     }
     file.seek(SeekFrom::Start(0))?;
     file.write_all(&header(rate, count * 2))?;
-    file.flush()
+    file.flush()?;
+    Ok(count)
 }
 
 fn header(rate: u32, bytes: u32) -> Vec<u8> {
@@ -125,7 +130,7 @@ mod tests {
         tx.send(vec![-1.0]).unwrap();
         drop(tx);
         let mut file = Cursor::new(Vec::new());
-        write_mono(&mut file, 16_000, rx).unwrap();
+        assert_eq!(write_mono(&mut file, 16_000, rx).unwrap(), 3);
         let bytes = file.into_inner();
         assert_eq!(bytes.len(), 44 + 6);
         assert_eq!(&bytes[..44], header(16_000, 6));

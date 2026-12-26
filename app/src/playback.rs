@@ -71,35 +71,34 @@ impl Playback {
         self.active.iter().any(|a| a.sound == sound && !a.stopping)
     }
 
-    fn mark_stopping(&mut self, which: impl Fn(&Active) -> bool) {
-        for active in self.active.iter_mut().filter(|a| which(a)) {
+    /// False if there was nothing to stop.
+    fn mark_stopping(&mut self, which: impl Fn(&Active) -> bool) -> bool {
+        let mut any = false;
+        for active in self.active.iter_mut().filter(|a| !a.stopping && which(a)) {
             active.stopping = true;
+            any = true;
         }
+        any
     }
 
-    /// Applies a report from the engine. False if it was about something already forgotten.
+    /// Applies a report from the engine. True if [`Self::describe`] changes because of it.
     fn follow(&mut self, event: &Event) -> bool {
         match event {
-            Event::Started { id, .. } => match self.active.iter_mut().find(|a| a.id == *id) {
-                Some(active) => {
+            Event::Started { id, .. } => {
+                if let Some(active) = self.active.iter_mut().find(|a| a.id == *id) {
                     active.started = true;
-                    true
                 }
+                false
+            }
+            Event::Ended { id, .. } => match self.active.iter().position(|a| a.id == *id) {
+                Some(at) => !self.active.remove(at).stopping,
                 None => false,
             },
-            Event::Ended { id, .. } => {
-                let before = self.active.len();
-                self.active.retain(|a| a.id != *id);
-                self.active.len() != before
-            }
             // Requests are answered in order, so the oldest one still waiting is meant.
             Event::Failed { sound, .. } => {
                 let waiting = |a: &Active| !a.started && a.sound == *sound;
                 match self.active.iter().position(waiting) {
-                    Some(at) => {
-                        self.active.remove(at);
-                        true
-                    }
+                    Some(at) => !self.active.remove(at).stopping,
                     None => false,
                 }
             }
@@ -276,21 +275,24 @@ impl App {
     }
 
     pub fn stop(&self, id: u64) {
-        lock(&self.playback).mark_stopping(|active| active.id == id);
-        self.engine.stop(id, self.settings().fade());
-        self.playing_changed();
+        if lock(&self.playback).mark_stopping(|active| active.id == id) {
+            self.engine.stop(id, self.settings().fade());
+            self.playing_changed();
+        }
     }
 
     pub fn stop_sound(&self, sound: &str) {
-        lock(&self.playback).mark_stopping(|active| active.sound == sound);
-        self.engine.stop_sound(sound, self.settings().fade());
-        self.playing_changed();
+        if lock(&self.playback).mark_stopping(|active| active.sound == sound) {
+            self.engine.stop_sound(sound, self.settings().fade());
+            self.playing_changed();
+        }
     }
 
     pub fn stop_all(&self) {
-        lock(&self.playback).mark_stopping(|_| true);
-        self.engine.stop_all(self.settings().fade());
-        self.playing_changed();
+        if lock(&self.playback).mark_stopping(|_| true) {
+            self.engine.stop_all(self.settings().fade());
+            self.playing_changed();
+        }
     }
 
     pub fn pause(&self, id: u64, paused: bool) {
@@ -323,14 +325,15 @@ impl App {
 
     /// Runs on the engine's thread.
     pub fn follow_engine(&self, event: Event) {
-        let known = lock(&self.playback).follow(&event);
+        let visible = lock(&self.playback).follow(&event);
         if let Event::Failed { sound, reason } = &event {
             let title = lock(&self.library).sound(sound).map(|s| s.title.clone());
             let title = title.unwrap_or_default();
             self.problem("playback", format!("{title}: {reason}"));
         }
-        if known {
-            self.playing_changed();
+        self.refresh_talk();
+        if visible {
+            self.announce_playing();
         }
     }
 
@@ -433,7 +436,7 @@ mod tests {
             ..Playback::default()
         };
         let sound = || "a".to_owned();
-        assert!(playback.follow(&Event::Started {
+        assert!(!playback.follow(&Event::Started {
             id: 1,
             sound: sound()
         }));
@@ -448,7 +451,7 @@ mod tests {
 
         playback.mark_stopping(|_| true);
         assert!(!playback.is_playing("a"));
-        assert!(playback.follow(&Event::Ended {
+        assert!(!playback.follow(&Event::Ended {
             id: 1,
             sound: sound()
         }));

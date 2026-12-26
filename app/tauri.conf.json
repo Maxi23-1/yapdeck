@@ -6,8 +6,14 @@
   "build": {
     "devUrl": "http://localhost:5173",
     "frontendDist": "../ui/dist",
-    "beforeDevCommand": { "script": "bun run dev", "cwd": "../ui" },
-    "beforeBuildCommand": { "script": "bun run build", "cwd": "../ui" }
+    "beforeDevCommand": {
+      "script": "bun run dev",
+      "cwd": "../ui"
+    },
+    "beforeBuildCommand": {
+      "script": "bun run build",
+      "cwd": "../ui"
+    }
   },
   "app": {
     "windows": [],
@@ -25,8 +31,12 @@
         "form-action": "'none'",
         "frame-src": "'none'"
       },
-      "dangerousDisableAssetCspModification": ["style-src"],
-      "capabilities": ["main"]
+      "dangerousDisableAssetCspModification": [
+        "style-src"
+      ],
+      "capabilities": [
+        "main"
+      ]
     }
   },
   "plugins": {
@@ -35,12 +45,21 @@
       "endpoints": [
         "https://github.com/Maxi23-1/yapdeck/releases/latest/download/latest.json"
       ],
-      "windows": { "installMode": "passive" }
+      "windows": {
+        "installMode": "passive"
+      }
     }
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "app", "dmg", "appimage", "deb", "rpm"],
+    "targets": [
+      "nsis",
+      "app",
+      "dmg",
+      "appimage",
+      "deb",
+      "rpm"
+    ],
     "publisher": "Yapdeck contributors",
     "copyright": "Yapdeck contributors, GPL-3.0-or-later",
     "license": "GPL-3.0-or-later",
@@ -62,6 +81,22 @@
         "installerHooks": "windows/uninstall.nsh"
       }
     },
-    "macOS": { "minimumSystemVersion": "10.15" }
+    "macOS": {
+      "minimumSystemVersion": "12.0"
+    },
+    "linux": {
+      "deb": {
+        "desktopTemplate": "linux/yapdeck.desktop",
+        "recommends": [
+          "pulseaudio-utils"
+        ]
+      },
+      "rpm": {
+        "desktopTemplate": "linux/yapdeck.desktop",
+        "recommends": [
+          "pulseaudio-utils"
+        ]
+      }
+    }
   }
 }

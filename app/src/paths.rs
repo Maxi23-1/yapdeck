@@ -1,12 +1,26 @@
 use crate::error::Result;
 use std::{
-    fs, io,
+    fs,
+    hash::{DefaultHasher, Hash, Hasher},
+    io,
     path::{Path, PathBuf},
 };
 use tauri::{AppHandle, Manager};
 
 /// Points the app at another data folder, for tests and portable use.
 const OVERRIDE: &str = "YAPDECK_DATA_DIR";
+
+/// Another data folder is another Yapdeck, which may run next to the usual one.
+pub fn instance_name(identifier: &str) -> String {
+    match std::env::var_os(OVERRIDE) {
+        Some(root) => {
+            let mut hasher = DefaultHasher::new();
+            root.hash(&mut hasher);
+            format!("{identifier}.{:x}", hasher.finish())
+        }
+        None => identifier.to_owned(),
+    }
+}
 
 pub struct Paths {
     pub root: PathBuf,

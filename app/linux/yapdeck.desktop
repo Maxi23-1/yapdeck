@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name={{name}}
+GenericName=Soundboard
+Comment={{comment}}
+Exec={{exec}}
+Icon={{icon}}
+Terminal=false
+Categories=AudioVideo;Audio;Mixer;
+Keywords=soundboard;voice changer;microphone;
+StartupWMClass={{exec}}
+Actions=stop;
+
+[Desktop Action stop]
+Name=Stop all sounds
+Exec={{exec}} --stop

@@ -49,6 +49,7 @@ impl App {
     }
 
     /// `program` is an executable name such as `game.exe`.
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn program_in_front(&self, program: &str) {
         let profiles = self.settings().profiles;
         let found = profiles
@@ -66,6 +67,7 @@ impl App {
         }
     }
 
+    #[cfg_attr(not(windows), allow(dead_code))]
     fn enter_profile(&self, profile: Profile) {
         let before = self.voice_state();
         let voice = profile.voice.clone();

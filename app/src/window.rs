@@ -27,6 +27,9 @@ const BACKGROUND: Color = Color(0x0e, 0x0f, 0x11, 0xff);
 const NAP_AFTER: Duration = Duration::from_secs(20);
 /// A page that never finishes loading must not leave the user without a window.
 const SHOW_ANYWAY: Duration = Duration::from_secs(4);
+/// By then the browser engine has finished closing.
+#[cfg(windows)]
+const SETTLED_AFTER: Duration = Duration::from_secs(3);
 const LOOK_EVERY: Duration = Duration::from_secs(1);
 
 #[derive(Default)]
@@ -288,5 +291,10 @@ impl App {
         }
         let drafts: Vec<_> = lock(&self.drafts).keys().cloned().collect();
         drafts.iter().for_each(|id| self.drop_draft(id));
+        #[cfg(windows)]
+        tauri::async_runtime::spawn(async {
+            tokio::time::sleep(SETTLED_AFTER).await;
+            webview::trim_memory();
+        });
     }
 }

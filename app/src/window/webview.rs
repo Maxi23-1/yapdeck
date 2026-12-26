@@ -50,3 +50,10 @@ pub fn save_memory(window: &WebviewWindow, on: bool) {
             .and_then(|core| core.SetMemoryUsageTargetLevel(level));
     });
 }
+
+/// Gives back the pages of the libraries that only the window needed. The next window loads them
+/// again.
+pub fn trim_memory() {
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
+    unsafe { SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX) };
+}

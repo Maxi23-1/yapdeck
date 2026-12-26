@@ -284,7 +284,7 @@ mod tests {
         assert_eq!(library.collection_named("Memes", 5), memes);
         library.assign(&ids(&["a", "b"]), &memes, true);
         library.assign(&ids(&["a"]), &memes, true);
-        assert_eq!(library.sounds[0].collections, [memes.clone()]);
+        assert_eq!(library.sounds[0].collections, std::slice::from_ref(&memes));
         library.delete_collection(&memes);
         assert!(library.sounds.iter().all(|s| s.collections.is_empty()));
     }

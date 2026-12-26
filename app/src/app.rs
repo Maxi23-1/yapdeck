@@ -6,7 +6,7 @@ use crate::{
     imports::Running,
     mic::{self, Mic},
     model::{Library, SettingsFile, Sound, VoiceBook},
-    paths::Paths,
+    paths::{instance_name, Paths},
     playback::Playback,
     profiles::Profiles,
     recording::Recording,
@@ -182,6 +182,10 @@ pub fn run(request: Request) {
         .expect("the system can start threads");
     tauri::async_runtime::set(runtime.handle().clone());
 
+    let mut context = tauri::generate_context!();
+    let config = context.config_mut();
+    config.identifier = instance_name(&config.identifier);
+
     let mut builder = tauri::Builder::default()
         // Must be the first plugin, so that a second launch ends before anything else happens.
         .plugin(tauri_plugin_single_instance::init(
@@ -223,7 +227,7 @@ pub fn run(request: Request) {
             });
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("the app can start");
 
     app.run(|handle, event| match event {

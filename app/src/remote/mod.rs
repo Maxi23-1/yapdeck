@@ -22,6 +22,9 @@ use std::{
 };
 use tauri::AppHandle;
 
+/// Limits the server to one network, for example `127.0.0.1` to serve only this computer.
+const NETWORK: &str = "YAPDECK_REMOTE_ADDRESS";
+
 /// 32 characters that need no escaping in an address, from 192 random bits.
 pub fn new_key() -> String {
     const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -80,7 +83,12 @@ impl App {
             return;
         }
         self.remote.hub.set_key(&lock(&self.settings).remote_key);
-        let address = (Ipv4Addr::UNSPECIFIED, settings.remote_port);
+        let network = std::env::var(NETWORK).ok();
+        let network = network.and_then(|address| address.parse().ok());
+        let address = (
+            network.unwrap_or(Ipv4Addr::UNSPECIFIED),
+            settings.remote_port,
+        );
         let deck = Arc::new(AppDeck(self.handle.clone()));
         match Server::start(address.into(), self.remote.hub.clone(), deck) {
             Ok(running) => *server = Some(running),
@@ -176,6 +184,10 @@ impl App {
             Command::Voice { voice: Some(voice) } => self.pick_voice(&voice),
             Command::Voice { voice: None } => self.switch_voice(Some(false)),
             Command::VoiceOn { on } => self.switch_voice(on),
+            Command::HearSelf { on } => {
+                self.hear_self(on);
+                Ok(())
+            }
             Command::Volume { monitor, mic } => {
                 if [monitor, mic].iter().flatten().any(|v| !v.is_finite()) {
                     return Err(AppError::new("badRequest", "volume"));

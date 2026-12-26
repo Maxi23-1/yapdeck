@@ -15,8 +15,9 @@ use windows_sys::{
         UI::WindowsAndMessaging::{
             CreateWindowExW, DefWindowProcW, DestroyWindow, GetWindowLongPtrW, LoadIconW,
             PostMessageW, RegisterClassW, SetWindowLongPtrW, ShowWindow, CW_USEDEFAULT,
-            GWLP_USERDATA, SW_SHOWMINNOACTIVE, WM_APP, WM_CLOSE, WM_NCDESTROY, WM_QUERYOPEN,
-            WNDCLASSW, WS_EX_APPWINDOW, WS_OVERLAPPEDWINDOW,
+            GWLP_USERDATA, SC_MAXIMIZE, SC_RESTORE, SW_SHOWMINNOACTIVE, WM_APP, WM_CLOSE,
+            WM_NCDESTROY, WM_QUERYOPEN, WM_SYSCOMMAND, WNDCLASSW, WS_EX_APPWINDOW,
+            WS_OVERLAPPEDWINDOW,
         },
     },
 };
@@ -76,6 +77,11 @@ impl Placeholder {
     }
 }
 
+fn asks_to_open(command: WPARAM) -> bool {
+    // The lowest four bits are the system's own.
+    matches!(command as u32 & 0xFFF0, SC_RESTORE | SC_MAXIMIZE)
+}
+
 unsafe extern "system" fn respond(
     window: HWND,
     message: u32,
@@ -84,7 +90,12 @@ unsafe extern "system" fn respond(
 ) -> LRESULT {
     let handle = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut AppHandle;
     match message {
-        // Asked before restoring. The answer is no: the real window opens instead.
+        // Never restored itself: the real window opens instead. Which of these messages comes
+        // depends on how the user asked.
+        WM_SYSCOMMAND if !handle.is_null() && asks_to_open(wparam) => {
+            super::show(&*handle);
+            0
+        }
         WM_QUERYOPEN if !handle.is_null() => {
             super::show(&*handle);
             0
