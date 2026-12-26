@@ -1,0 +1,48 @@
+# Troubleshooting
+
+## Others do not hear my sounds
+
+1. Look at the bottom of the window. It says whether your microphone is connected and in use.
+2. Check that the program you talk in uses the **same microphone** you chose in Yapdeck.
+3. In Discord, turn off *Noise Suppression* and *Echo Cancellation*, or use the *Studio* input
+   profile. Also check that input sensitivity is not cutting short sounds.
+4. If you use push to talk, sounds only go through while the key is down. See
+   [Push to talk](GUIDE.md#push-to-talk).
+5. On Windows, open the microphone's properties and make sure audio enhancements are not disabled.
+6. Press **Disconnect** and then **Connect** in **Settings, Audio and mic**. A driver update can remove
+   the connection.
+
+## Others hear my sounds twice
+
+Your headphones are leaking into your microphone, or a program is sharing your computer's audio as
+well. Use *Only others* on that sound to find out which.
+
+## My voice sounds delayed when I hear myself
+
+Hearing yourself always lags a little, because the sound goes in and back out of the computer. What
+others hear has less delay. Bluetooth headphones add a lot of their own.
+
+## My voice crackles with effects on
+
+Close programs that use a lot of CPU, and try a voice with fewer effects. If it keeps happening,
+report it with the name of your microphone.
+
+## YouTube says it is blocked
+
+YouTube sometimes refuses downloads from an address for a while. Wait a few minutes, or use another
+source. Settings keep yt-dlp up to date by themselves, which fixes most other failures.
+
+## A hotkey does nothing in one game
+
+The game probably runs as administrator. Run Yapdeck as administrator too.
+
+## Linux: the window is blank
+
+This is a known problem between WebKitGTK and NVIDIA drivers. Start Yapdeck with
+`WEBKIT_DISABLE_DMABUF_RENDERER=1 yapdeck`.
+
+## Remove everything
+
+Uninstall Yapdeck the usual way. On Windows that also disconnects the microphone and restores its
+settings. Your sounds stay in the data folder, which **Settings, General, Open folder** shows, until
+you delete it.
