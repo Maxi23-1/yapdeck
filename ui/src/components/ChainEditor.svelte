@@ -1,0 +1,239 @@
+<script lang="ts">
+  // The effect chain, for live voices and for sound files alike.
+  import type { EffectConfig, ParamSpec } from "../lib/api";
+  import { maybe, number, t } from "../lib/i18n.svelte";
+  import { openMenu, type MenuItem } from "../lib/menu.svelte";
+  import { app } from "../lib/state.svelte";
+  import Icon, { type IconName } from "./Icon.svelte";
+  import Select from "./Select.svelte";
+  import Slider from "./Slider.svelte";
+  import Toggle from "./Toggle.svelte";
+
+  let {
+    chain,
+    onchange,
+    onparam,
+    ontoggle,
+  }: {
+    chain: EffectConfig[];
+    /** Effects were added, removed or moved. */
+    onchange: (chain: EffectConfig[]) => void;
+    /** `done` is false while a slider is still being dragged. */
+    onparam: (effect: number, param: string, value: number, done: boolean) => void;
+    ontoggle: (effect: number, on: boolean) => void;
+  } = $props();
+
+  const GROUPS: Record<string, IconName> = {
+    Pitch: "wave",
+    Tone: "sliders",
+    Space: "ear",
+    Movement: "loop",
+    Dirt: "bolt",
+    Voice: "mic",
+    Dynamics: "sort",
+    Atmosphere: "headphones",
+  };
+
+  const spec = (kind: string) => app.effectByKind.get(kind);
+  const effectName = (kind: string) => maybe(`effect.${kind}`, spec(kind)?.name ?? kind);
+  const paramName = (param: ParamSpec) => maybe(`param.${param.name}`, param.name);
+  const read = (effect: EffectConfig, param: ParamSpec) => effect.params[param.id] ?? param.default;
+
+  function show(param: ParamSpec, value: number): string {
+    const digits = param.step >= 1 ? 0 : param.step >= 0.1 ? 1 : 2;
+    if (param.unit === "Hz" && value >= 1000) return `${number(value / 1000, 1)} kHz`;
+    const sign = param.min < 0 && value > 0 ? "+" : "";
+    return `${sign}${number(value, digits)}${param.unit === "%" ? "%" : param.unit ? ` ${param.unit}` : ""}`;
+  }
+
+  function add(kind: string) {
+    const params = Object.fromEntries(spec(kind)!.params.map((param) => [param.id, param.default]));
+    onchange([...chain, { kind, enabled: true, params }]);
+  }
+
+  function addMenu(): MenuItem[] {
+    return Object.entries(GROUPS)
+      .map(([group, icon]) => ({
+        label: maybe(`group.${group}`, group),
+        icon,
+        items: app.effects
+          .filter((effect) => effect.group === group)
+          .map((effect) => ({ label: effectName(effect.kind), run: () => add(effect.kind) })),
+      }))
+      .filter((group) => group.items.length);
+  }
+
+  function move(from: number, to: number) {
+    if (to < 0 || to >= chain.length || from === to) return;
+    const next = [...chain];
+    next.splice(to, 0, ...next.splice(from, 1));
+    onchange(next);
+  }
+
+  let dragged = $state<number | null>(null);
+
+  function grab(index: number, start: PointerEvent) {
+    const handle = start.currentTarget as HTMLElement;
+    handle.setPointerCapture(start.pointerId);
+    dragged = index;
+    const onmove = (event: PointerEvent) => {
+      const card = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-effect]");
+      const over = card ? Number(card.dataset.effect) : dragged!;
+      if (over !== dragged) {
+        move(dragged!, over);
+        dragged = over;
+      }
+    };
+    const end = () => {
+      handle.removeEventListener("pointermove", onmove);
+      dragged = null;
+    };
+    handle.addEventListener("pointermove", onmove);
+    handle.addEventListener("pointerup", end, { once: true });
+    handle.addEventListener("pointercancel", end, { once: true });
+  }
+</script>
+
+<div class="chain">
+  {#each chain as effect, index (index)}
+    {@const info = spec(effect.kind)}
+    <article class:off={!effect.enabled} class:dragged={dragged === index} data-effect={index}>
+      <header>
+        <button
+          class="grip"
+          aria-label={t("chain.move", { name: effectName(effect.kind) })}
+          onpointerdown={(event) => grab(index, event)}
+          onkeydown={(event) => {
+            if (event.key === "ArrowLeft" || event.key === "ArrowUp") move(index, index - 1);
+            if (event.key === "ArrowRight" || event.key === "ArrowDown") move(index, index + 1);
+          }}><Icon name="grip" size={17} /></button
+        >
+        <h3 class="grow clip" title={info?.about}>{effectName(effect.kind)}</h3>
+        <button class="remove" aria-label={t("chain.remove", { name: effectName(effect.kind) })} onclick={() => onchange(chain.filter((_, at) => at !== index))}>
+          <Icon name="close" size={15} />
+        </button>
+        <Toggle on={effect.enabled} label={effectName(effect.kind)} onchange={(on) => ontoggle(index, on)} />
+      </header>
+      {#each info?.params ?? [] as param (param.id)}
+        {@const value = read(effect, param)}
+        <div class="param">
+          {#if param.choices.length}
+            <span class="name">{paramName(param)}</span>
+            <Select
+              label={paramName(param)}
+              value={Math.round(value)}
+              options={param.choices.map((choice, at) => ({ value: at, label: maybe(`choice.${choice}`, choice) }))}
+              onchange={(next) => onparam(index, param.id, next, true)}
+            />
+          {:else}
+            <span class="name">{paramName(param)}<b class="num">{show(param, value)}</b></span>
+            <Slider
+              label={paramName(param)}
+              text={show(param, value)}
+              {value}
+              min={param.min}
+              max={param.max}
+              step={param.step}
+              log={param.scale === "log"}
+              reset={param.default}
+              oninput={(next) => onparam(index, param.id, next, false)}
+              onchange={(next) => onparam(index, param.id, next, true)}
+            />
+          {/if}
+        </div>
+      {/each}
+    </article>
+  {/each}
+  <button class="add" onclick={(event) => openMenu(event, addMenu)}><Icon name="plus" size={22} />{t("chain.add")}</button>
+</div>
+
+<style>
+  .chain {
+    columns: 250px;
+    column-gap: 12px;
+  }
+  article,
+  .add {
+    break-inside: avoid;
+    margin-bottom: 12px;
+    border-radius: 18px;
+  }
+  article {
+    padding: 12px 16px 14px;
+    background: var(--card, var(--raised));
+    transition: opacity 0.15s;
+  }
+  .off .param {
+    opacity: 0.4;
+  }
+  .dragged {
+    outline: 2px solid var(--accent);
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  h3 {
+    font-size: 15px;
+    font-weight: 680;
+  }
+  .grip,
+  .remove {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 28px;
+    margin-inline-start: -6px;
+    color: var(--faint);
+    border-radius: 7px;
+  }
+  .grip {
+    cursor: grab;
+    touch-action: none;
+  }
+  .remove {
+    opacity: 0;
+  }
+  article:hover .remove,
+  .remove:focus-visible {
+    opacity: 1;
+  }
+  .grip:hover,
+  .remove:hover {
+    color: var(--text);
+  }
+  .param {
+    margin-top: 8px;
+  }
+  .name {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    color: var(--dim);
+  }
+  .param :global(button) {
+    margin-top: 5px;
+    background: var(--hover);
+  }
+  b {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .add {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    width: 100%;
+    height: 84px;
+    border: 2px dashed var(--hover);
+    color: var(--dim);
+    font-weight: 620;
+  }
+  .add:hover {
+    color: var(--text);
+    border-color: var(--faint);
+  }
+</style>

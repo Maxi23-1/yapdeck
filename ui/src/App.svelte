@@ -1,0 +1,92 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import AddSheet from "./components/AddSheet.svelte";
+  import CollectionSheet from "./components/CollectionSheet.svelte";
+  import Dock from "./components/Dock.svelte";
+  import Editor from "./components/Editor.svelte";
+  import Icon from "./components/Icon.svelte";
+  import ImportSheet from "./components/ImportSheet.svelte";
+  import MenuHost from "./components/MenuHost.svelte";
+  import Titlebar from "./components/Titlebar.svelte";
+  import Toasts from "./components/Toasts.svelte";
+  import { onFileDrop } from "./lib/bridge";
+  import { t } from "./lib/i18n.svelte";
+  import { openPaths } from "./lib/paths";
+  import { app } from "./lib/state.svelte";
+  import Discover from "./views/Discover.svelte";
+  import Settings from "./views/Settings.svelte";
+  import Sounds from "./views/Sounds.svelte";
+  import Voices from "./views/Voices.svelte";
+  import Welcome from "./views/Welcome.svelte";
+
+  let dropping = $state(false);
+  const close = () => (app.sheet = null);
+
+  onMount(() => {
+    onFileDrop((event) => {
+      dropping = event.type === "over";
+      if (event.type === "drop") openPaths(event.paths);
+    });
+  });
+</script>
+
+<svelte:window oncontextmenu={(event) => !(event.target instanceof HTMLInputElement) && event.preventDefault()} />
+
+{#if !app.settings.onboarded}
+  <Welcome />
+{:else}
+  <div class="app">
+    <Titlebar />
+    <main>
+      {#if app.page === "sounds"}<Sounds />
+      {:else if app.page === "voices"}<Voices />
+      {:else if app.page === "discover"}<Discover />
+      {:else}<Settings />{/if}
+    </main>
+    <Dock />
+  </div>
+{/if}
+
+{#if app.sheet}
+  {#key app.sheet}
+    {#if app.sheet.type === "edit" && app.byId.has(app.sheet.sound)}<Editor sound={app.byId.get(app.sheet.sound)} onclose={close} />
+    {:else if app.sheet.type === "draft"}<Editor draft={app.sheet.draft} onclose={close} />
+    {:else if app.sheet.type === "import"}<ImportSheet link={app.sheet.source} title={app.sheet.source.title} onclose={close} />
+    {:else if app.sheet.type === "files"}<ImportSheet files={app.sheet.files} title={app.sheet.title} onclose={close} />
+    {:else if app.sheet.type === "collection"}<CollectionSheet collection={app.sheet.collection} adding={app.sheet.adding} onclose={close} />
+    {:else if app.sheet.type === "add"}<AddSheet onclose={close} />{/if}
+  {/key}
+{/if}
+
+{#if dropping}
+  <div class="drop"><Icon name="download" size={46} /><h1>{t("add.dropHere")}</h1></div>
+{/if}
+<MenuHost />
+<Toasts />
+
+<style>
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  main {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+  }
+  .drop {
+    position: fixed;
+    inset: 12px;
+    z-index: 95;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 14px;
+    border-radius: 28px;
+    background: var(--accent);
+    color: var(--ink);
+    animation: fade 0.12s;
+    pointer-events: none;
+  }
+</style>

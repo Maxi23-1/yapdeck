@@ -1,0 +1,477 @@
+// The whole contract between the window and the Rust side. Every command and event is listed here.
+
+export type Id = string;
+
+export type PlayMode = "restart" | "toggle" | "overlap" | "hold" | "loop";
+export type SourceId =
+  | "youtube"
+  | "soundcloud"
+  | "myinstants"
+  | "voicemod"
+  | "archive"
+  | "wikimedia"
+  | "bbc"
+  | "link";
+
+export interface EffectConfig {
+  kind: string;
+  enabled: boolean;
+  params: Record<string, number>;
+}
+
+export interface ClipEdit {
+  start: number;
+  end: number | null;
+  fade_in: number;
+  fade_out: number;
+  speed: number;
+  pitch: number;
+  reverse: boolean;
+  effects: EffectConfig[];
+}
+
+export interface Sound {
+  id: Id;
+  title: string;
+  /** Seconds, after edits. */
+  duration: number;
+  /** 0 to 255, at most 96 bars. */
+  bars: number[];
+  /** Palette index 0 to 11, or null to follow the first collection. */
+  color: number | null;
+  emoji: string | null;
+  collections: Id[];
+  favorite: boolean;
+  /** 0 to 2, on top of loudness matching. */
+  volume: number;
+  mode: PlayMode | null;
+  /** Stop everything else when this plays. */
+  solo: boolean;
+  /** null: both. */
+  target: "me" | "others" | null;
+  hotkey: string | null;
+  edit: ClipEdit | null;
+  source: { id: SourceId; url: string; author: string | null; license: string | null } | null;
+  /** Milliseconds since 1970. */
+  added: number;
+  plays: number;
+  lastPlayed: number | null;
+}
+
+export interface Collection {
+  id: Id;
+  name: string;
+  color: number;
+  emoji: string | null;
+  /** Plays a random sound from the collection, never the same twice in a row. */
+  hotkey: string | null;
+}
+
+export interface Look {
+  body: string;
+  eyes: string;
+  mouth: string;
+  top: string;
+}
+
+export interface Voice {
+  id: Id;
+  name: string;
+  category: string;
+  about: string;
+  color: string;
+  look: Look;
+  chain: EffectConfig[];
+  /** Made or changed by the user. A changed preset keeps its id and can be reset. */
+  custom: boolean;
+  changed: boolean;
+  favorite: boolean;
+  hotkey: string | null;
+}
+
+export interface ParamSpec {
+  id: string;
+  name: string;
+  min: number;
+  max: number;
+  default: number;
+  step: number;
+  unit: string;
+  scale: "linear" | "log";
+  choices: string[];
+}
+
+export interface EffectSpec {
+  kind: string;
+  name: string;
+  about: string;
+  group: string;
+  params: ParamSpec[];
+}
+
+export interface ClipPreset {
+  id: string;
+  name: string;
+  about: string;
+  edit: ClipEdit;
+}
+
+export interface Device {
+  id: string;
+  name: string;
+  isDefault: boolean;
+  isVirtual: boolean;
+}
+
+export type Theme = "dark" | "light" | "system";
+
+export interface Settings {
+  onboarded: boolean;
+  language: string | null;
+  // Audio
+  input: string | null;
+  output: string | null;
+  /** direct: into the real microphone (Windows). virtual: through a cable. off: only your headphones. */
+  route: "direct" | "virtual" | "off";
+  virtualOutput: string | null;
+  /** 0 to 1.5 */
+  monitorVolume: number;
+  micVolume: number;
+  voiceVolume: number;
+  matchLoudness: boolean;
+  /** LUFS */
+  targetLoudness: number;
+  muteVoiceWhilePlaying: boolean;
+  /** dB, 0 is off, up to 30 */
+  duckSounds: number;
+  /** ms */
+  stopFade: number;
+  // Playing
+  defaultMode: PlayMode;
+  soloByDefault: boolean;
+  // Push to talk
+  autoTalk: boolean;
+  talkKey: string | null;
+  // Global hotkeys
+  hotkeysEnabled: boolean;
+  stopKey: string | null;
+  voiceKey: string | null;
+  hearSelfKey: string | null;
+  randomKey: string | null;
+  nextVoiceKey: string | null;
+  previousVoiceKey: string | null;
+  muteSoundsKey: string | null;
+  showKey: string | null;
+  // Look
+  theme: Theme;
+  accent: number;
+  padSize: "small" | "medium" | "large";
+  padStyle: "tile" | "wave" | "list";
+  showHotkeys: boolean;
+  reduceMotion: boolean;
+  // App
+  autostart: boolean;
+  startHidden: boolean;
+  closeToTray: boolean;
+  /** Free the window's memory while minimised, not only when closed to the tray. */
+  sleepWhenMinimized: boolean;
+  checkUpdates: boolean;
+  // Phone remote
+  remote: boolean;
+  remotePort: number;
+  // Per-game profiles
+  profiles: Profile[];
+}
+
+export interface Profile {
+  id: Id;
+  name: string;
+  /** Executable name, e.g. "game.exe". */
+  program: string;
+  /** null leaves the current voice, "" switches effects off. */
+  voice: Id | null;
+  hotkeys: boolean;
+  talkKey: string | null;
+}
+
+export interface MicStatus {
+  /** This system can use the real microphone. */
+  supported: boolean;
+  /** The component is installed on the chosen microphone. */
+  attached: boolean;
+  /** Installed, but from another version. */
+  outdated: boolean;
+  /** A program is recording right now, so sounds and effects are reaching it. */
+  live: boolean;
+}
+
+export interface VoiceState {
+  on: boolean;
+  current: Id | null;
+  hearSelf: boolean;
+}
+
+export interface Playing {
+  id: number;
+  sound: string;
+  position: number;
+  duration: number;
+  paused: boolean;
+  looping: boolean;
+}
+
+export interface Levels {
+  mic: number;
+  voice: number;
+  sounds: number;
+  monitor: number;
+  effectDelay: number;
+  capturing: boolean;
+}
+
+export interface Boot {
+  version: string;
+  platform: "windows" | "macos" | "linux";
+  sounds: Sound[];
+  collections: Collection[];
+  voices: Voice[];
+  effects: EffectSpec[];
+  clipPresets: ClipPreset[];
+  settings: Settings;
+  devices: { inputs: Device[]; outputs: Device[] };
+  mic: MicStatus;
+  voice: VoiceState;
+}
+
+export interface SourceInfo {
+  id: SourceId;
+  name: string;
+  needsTools: boolean;
+  hasTrending: boolean;
+}
+
+export interface SoundHit {
+  source: SourceId;
+  id: string;
+  title: string;
+  author: string | null;
+  duration: number | null;
+  pageUrl: string;
+  audioUrl: string | null;
+  thumbnail: string | null;
+  license: string | null;
+}
+
+export interface SearchPage {
+  hits: SoundHit[];
+  next: number | null;
+}
+
+export interface ImportTrack {
+  title: string;
+  artist: string | null;
+  duration: number | null;
+  thumbnail: string | null;
+  hit: SoundHit | null;
+}
+
+export interface LinkImport {
+  service: string;
+  kind: "single" | "playlist";
+  title: string;
+  thumbnail: string | null;
+  tracks: ImportTrack[];
+  truncated: boolean;
+}
+
+/** A sound that is not in the library yet: downloaded or picked, waiting to be tried or edited. */
+export interface Draft {
+  id: Id;
+  title: string;
+  duration: number;
+  bars: number[];
+  source: Sound["source"];
+}
+
+export interface AddOptions {
+  title?: string;
+  collections?: Id[];
+  emoji?: string | null;
+  color?: number | null;
+  hotkey?: string | null;
+  volume?: number;
+  mode?: PlayMode | null;
+  edit?: ClipEdit | null;
+}
+
+export interface LocalFile {
+  path: string;
+  title: string;
+  category: string | null;
+  hotkey: string | null;
+  volume: number | null;
+}
+
+export interface DetectedApp {
+  app: string;
+  path: string;
+  count: number;
+}
+
+export interface ToolsStatus {
+  ytdlp: string | null;
+  jsRuntime: string | null;
+  ready: boolean;
+}
+
+export interface RemoteInfo {
+  running: boolean;
+  /** Address with its access key, one per network interface. */
+  urls: string[];
+  /** SVG of a QR code for the first address. */
+  qr: string | null;
+  clients: number;
+}
+
+export interface AppError {
+  /** offline, timeout, blocked, notFound, needsTools, unsupported, changed, io, declined, other */
+  kind: string;
+  detail?: string;
+}
+
+/** One job in a bulk import. */
+export type ImportItem =
+  | { type: "hit"; hit: SoundHit; options: AddOptions }
+  | { type: "match"; track: ImportTrack; options: AddOptions }
+  | { type: "file"; path: string; options: AddOptions };
+
+export interface ImportProgress {
+  job: Id;
+  done: number;
+  total: number;
+  failed: { title: string; error: AppError }[];
+  /** Title being worked on. */
+  current: string | null;
+  finished: boolean;
+}
+
+/** Command name: [arguments, result]. Argument names are exactly the ones Tauri receives. */
+export interface Commands {
+  boot: [{}, Boot];
+  /** Polled a few times a second while something is audible. */
+  tick: [{}, { levels: Levels; playing: Playing[]; live: boolean }];
+
+  // Playing
+  play: [{ sound: Id }, void];
+  release: [{ sound: Id }, void];
+  play_random: [{ collection: Id | null }, void];
+  stop: [{ id: number }, void];
+  stop_all: [{}, void];
+  pause: [{ id: number; paused: boolean }, void];
+  seek: [{ id: number; seconds: number }, void];
+  set_loop: [{ id: number; looping: boolean }, void];
+
+  // Library
+  update_sound: [{ id: Id; patch: Partial<Sound> }, Sound];
+  update_sounds: [{ ids: Id[]; patch: Partial<Sound> }, void];
+  /** Adds or removes sounds from one collection. */
+  assign: [{ ids: Id[]; collection: Id; on: boolean }, void];
+  /** Moves to a bin that is emptied on exit, so it can be undone. */
+  delete_sounds: [{ ids: Id[] }, void];
+  restore_sounds: [{ ids: Id[] }, void];
+  reorder_sounds: [{ ids: Id[]; before: Id | null }, void];
+  create_collection: [{ name: string; color: number; emoji: string | null }, Collection];
+  update_collection: [{ id: Id; patch: Partial<Collection> }, void];
+  delete_collection: [{ id: Id }, void];
+  reorder_collections: [{ ids: Id[] }, void];
+  /** Peaks for the editor, 0 to 1. Works for sounds and drafts, always of the unedited audio. */
+  waveform: [{ id: Id; count: number }, { duration: number; bars: number[] }];
+  /** Renders the edit to a temporary file and plays it in the headphones, or to others too. */
+  preview_edit: [{ id: Id; edit: ClipEdit; toOthers: boolean }, void];
+  apply_edit: [{ id: Id; edit: ClipEdit | null }, Sound];
+  export_sounds: [{ ids: Id[]; path: string }, void];
+  reveal_sound: [{ id: Id }, void];
+
+  // Finding and adding
+  sources: [{}, SourceInfo[]];
+  search: [{ source: SourceId; query: string; page: number }, SearchPage];
+  trending: [{ source: SourceId; page: number }, SearchPage];
+  /** Downloads to a temporary place. Used by "try once" and before editing. */
+  draft_from_hit: [{ hit: SoundHit }, Draft];
+  draft_from_file: [{ path: string }, Draft];
+  play_draft: [{ id: Id; toOthers: boolean }, void];
+  drop_draft: [{ id: Id }, void];
+  add_draft: [{ id: Id; options: AddOptions }, Sound];
+  add_hit: [{ hit: SoundHit; options: AddOptions }, Sound];
+  resolve_link: [{ url: string }, LinkImport];
+  scan_paths: [{ paths: string[] }, LocalFile[]];
+  detect_apps: [{}, DetectedApp[]];
+  read_list: [{ path: string }, LocalFile[]];
+  /** Returns at once; progress arrives as "import" events. */
+  start_import: [{ items: ImportItem[] }, Id];
+  cancel_import: [{ job: Id }, void];
+  add_starter_sounds: [{}, void];
+  tools_status: [{}, ToolsStatus];
+  /** Progress arrives as "tools" events, 0 to 1. */
+  install_tools: [{}, ToolsStatus];
+  start_recording: [{}, void];
+  stop_recording: [{}, Draft];
+
+  // Voice
+  set_voice: [{ id: Id | null }, void];
+  set_voice_on: [{ on: boolean }, void];
+  set_hear_self: [{ on: boolean }, void];
+  /** Changes what is heard right away, without saving. */
+  set_param: [{ effect: number; param: string; value: number }, void];
+  set_effect_enabled: [{ effect: number; on: boolean }, void];
+  set_chain: [{ chain: EffectConfig[] }, void];
+  /** Creates (empty id) or overwrites a voice. */
+  save_voice: [{ voice: Voice }, Voice];
+  reset_voice: [{ id: Id }, Voice];
+  delete_voice: [{ id: Id }, void];
+  update_voice: [{ id: Id; patch: { favorite?: boolean; hotkey?: string | null } }, void];
+  export_voice: [{ id: Id; path: string }, void];
+  import_voice: [{ path: string }, Voice];
+
+  // Settings and devices
+  update_settings: [{ patch: Partial<Settings> }, Settings];
+  devices: [{}, Boot["devices"]];
+  watch_mic: [{ on: boolean }, void];
+  mic_status: [{}, MicStatus];
+  /** Shows the Windows permission prompt. Fails with kind "declined" if refused. */
+  attach_mic: [{}, MicStatus];
+  detach_mic: [{}, MicStatus];
+  /** Turns global hotkeys off while a new one is being recorded in the window. */
+  suspend_hotkeys: [{ on: boolean }, void];
+  running_programs: [{}, { program: string; title: string }[]];
+  remote_info: [{}, RemoteInfo];
+  /** Invalidates every phone and Stream Deck that was paired. */
+  reset_remote_key: [{}, RemoteInfo];
+  storage: [{}, { sounds: number; cache: number; path: string }];
+  clear_cache: [{}, void];
+  open_folder: [{}, void];
+  export_backup: [{ path: string }, void];
+  import_backup: [{ path: string }, void];
+  check_update: [{}, { version: string; notes: string } | null];
+  install_update: [{}, void];
+  open_url: [{ url: string }, void];
+}
+
+/** Event name: payload. */
+export interface Events {
+  /** Something changed outside this window: a hotkey, the phone, an import. */
+  library: { sounds: Sound[]; collections: Collection[] };
+  /** One sound changed. Cheaper than a whole library. */
+  sound: Sound;
+  voices: Voice[];
+  voice: VoiceState;
+  settings: Settings;
+  playing: Playing[];
+  devices: Boot["devices"];
+  mic: MicStatus;
+  import: ImportProgress;
+  tools: number;
+  /** A sound could not be played, a hotkey could not be registered, and so on. */
+  problem: { kind: string; detail: string };
+  update: { version: string; notes: string };
+}

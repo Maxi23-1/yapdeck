@@ -1,0 +1,316 @@
+import type {
+  AppError,
+  Boot,
+  Collection,
+  EffectSpec,
+  Id,
+  ImportProgress,
+  Levels,
+  Playing,
+  Settings,
+  Sound,
+  Voice,
+} from "./api";
+import { call, listen } from "./bridge";
+import { setLanguage, t, type Key } from "./i18n.svelte";
+import { PALETTE, hashColor, paint } from "./palette";
+
+export type Page = "sounds" | "voices" | "discover" | "settings";
+
+const SILENT: Levels = {
+  mic: 0,
+  voice: 0,
+  sounds: 0,
+  monitor: 0,
+  effectDelay: 0,
+  capturing: false,
+};
+
+/** Lists come and go whole, so they are kept out of deep reactivity. */
+class App {
+  version = $state("");
+  platform = $state<Boot["platform"]>("windows");
+  sounds = $state.raw<Sound[]>([]);
+  collections = $state.raw<Collection[]>([]);
+  voices = $state.raw<Voice[]>([]);
+  effects = $state.raw<EffectSpec[]>([]);
+  clipPresets = $state.raw<Boot["clipPresets"]>([]);
+  settings = $state.raw<Settings>({} as Settings);
+  devices = $state.raw<Boot["devices"]>({ inputs: [], outputs: [] });
+  mic = $state.raw<Boot["mic"]>({ supported: false, attached: false, outdated: false, live: false });
+  voice = $state.raw<Boot["voice"]>({ on: false, current: null, hearSelf: false });
+
+  playing = $state.raw<Playing[]>([]);
+  levels = $state.raw<Levels>(SILENT);
+
+  page = $state<Page>("sounds");
+  settingsSection = $state<string>("audio");
+  /** The dialog on top, if any. */
+  sheet = $state<Sheet | null>(null);
+  imports = $state.raw<ImportProgress | null>(null);
+  update = $state.raw<{ version: string; notes: string } | null>(null);
+
+  currentVoice = $derived(this.voices.find((voice) => voice.id === this.voice.current) ?? null);
+  byId = $derived(new Map(this.sounds.map((sound) => [sound.id, sound])));
+  collectionById = $derived(new Map(this.collections.map((c) => [c.id, c])));
+  effectByKind = $derived(new Map(this.effects.map((effect) => [effect.kind, effect])));
+  /** Playback by sound id. The newest wins when a sound overlaps itself. */
+  playingBySound = $derived(new Map(this.playing.map((item) => [item.sound, item])));
+}
+
+export type Sheet =
+  | { type: "edit"; sound: Id }
+  | { type: "draft"; draft: import("./api").Draft }
+  | { type: "import"; source: import("./api").LinkImport }
+  | { type: "files"; files: import("./api").LocalFile[]; title: string }
+  | { type: "collection"; collection: Collection | null; adding?: Id[] }
+  | { type: "add" }
+  | { type: "lab" };
+
+export const app = new App();
+
+export interface Toast {
+  id: number;
+  text: string;
+  tone: "plain" | "bad";
+  action?: { label: string; run: () => void };
+}
+
+let nextToast = 1;
+export const toasts = $state<Toast[]>([]);
+
+export function toast(text: string, options: Partial<Pick<Toast, "tone" | "action">> = {}) {
+  const id = nextToast++;
+  toasts.push({ id, text, tone: "plain", ...options });
+  if (toasts.length > 3) toasts.shift();
+  setTimeout(() => dismiss(id), options.action ? 7000 : 4500);
+}
+
+export function dismiss(id: number) {
+  const at = toasts.findIndex((item) => item.id === id);
+  if (at >= 0) toasts.splice(at, 1);
+}
+
+const ERRORS: Record<string, Key> = {
+  offline: "error.offline",
+  timeout: "error.timeout",
+  blocked: "error.blocked",
+  notFound: "error.notFound",
+  needsTools: "error.needsTools",
+  unsupported: "error.unsupported",
+  changed: "error.changed",
+  io: "error.io",
+};
+
+export function describe(error: unknown): string {
+  const { kind } = (error ?? {}) as AppError;
+  return t(ERRORS[kind] ?? "error.other");
+}
+
+/** Runs a command and turns a failure into a message. Resolves to undefined if it failed. */
+export async function attempt<T>(work: Promise<T>): Promise<T | undefined> {
+  try {
+    return await work;
+  } catch (error) {
+    if ((error as AppError)?.kind !== "declined") toast(describe(error), { tone: "bad" });
+    return undefined;
+  }
+}
+
+export async function start() {
+  const boot = await call("boot");
+  Object.assign(app, {
+    version: boot.version,
+    platform: boot.platform,
+    sounds: boot.sounds,
+    collections: boot.collections,
+    voices: boot.voices,
+    effects: boot.effects,
+    clipPresets: boot.clipPresets,
+    devices: boot.devices,
+    mic: boot.mic,
+    voice: boot.voice,
+  });
+  applySettings(boot.settings);
+  await setLanguage(boot.settings.language);
+
+  listen("library", ({ sounds, collections }) => {
+    app.sounds = sounds;
+    app.collections = collections;
+  });
+  listen("sound", (sound) => replaceSound(sound));
+  listen("voices", (voices) => (app.voices = voices));
+  listen("voice", (voice) => {
+    app.voice = voice;
+    wake();
+  });
+  listen("settings", applySettings);
+  listen("devices", (devices) => (app.devices = devices));
+  listen("mic", (mic) => {
+    app.mic = mic;
+    wake();
+  });
+  listen("playing", (playing) => {
+    app.playing = playing;
+    wake();
+  });
+  listen("import", (progress) => (app.imports = progress));
+  listen("problem", ({ kind, detail }) => {
+    const key = `problem.${kind}` as Key;
+    const text = t(key, { detail });
+    toast(text === key ? t("error.other") : text, { tone: "bad" });
+  });
+  listen("update", (update) => (app.update = update));
+  document.addEventListener("visibilitychange", wake);
+  matchMedia("(prefers-color-scheme: light)").addEventListener("change", applyLook);
+  wake();
+}
+
+export function replaceSound(sound: Sound) {
+  app.sounds = app.sounds.map((old) => (old.id === sound.id ? sound : old));
+}
+
+// Meters and progress. Polled only while the window is visible and something moves.
+
+let polling = false;
+let watchers = 0;
+
+/** Asks for live microphone levels for as long as a view needs them. Returns the undo. */
+export function watchLevels(): () => void {
+  if (watchers++ === 0) call("watch_mic", { on: true }).catch(() => {});
+  wake();
+  return () => {
+    if (--watchers === 0) call("watch_mic", { on: false }).catch(() => {});
+  };
+}
+
+function isMoving(): boolean {
+  return app.playing.length > 0 || watchers > 0 || app.voice.hearSelf || (app.voice.on && app.mic.live);
+}
+
+function wake() {
+  if (polling || document.hidden || !isMoving()) return;
+  polling = true;
+  poll();
+}
+
+async function poll() {
+  try {
+    const { levels, playing, live } = await call("tick");
+    const fall = (now: number, before: number) => Math.max(now, before * 0.72);
+    app.levels = {
+      ...levels,
+      mic: fall(levels.mic, app.levels.mic),
+      voice: fall(levels.voice, app.levels.voice),
+      sounds: fall(levels.sounds, app.levels.sounds),
+      monitor: fall(levels.monitor, app.levels.monitor),
+    };
+    app.playing = playing;
+    if (live !== app.mic.live) app.mic = { ...app.mic, live };
+  } catch {
+    // The next tick tries again.
+  }
+  if (document.hidden || !isMoving()) {
+    polling = false;
+    app.levels = SILENT;
+    return;
+  }
+  setTimeout(poll, 45);
+}
+
+// Settings
+
+export function applySettings(settings: Settings) {
+  const languageChanged = settings.language !== app.settings.language;
+  app.settings = settings;
+  applyLook();
+  if (languageChanged && app.version) setLanguage(settings.language);
+}
+
+function applyLook() {
+  const { theme, accent, reduceMotion } = app.settings;
+  const light =
+    theme === "light" ||
+    (theme === "system" && matchMedia("(prefers-color-scheme: light)").matches);
+  const root = document.documentElement;
+  root.dataset.theme = light ? "light" : "dark";
+  root.dataset.motion = reduceMotion ? "off" : "on";
+  root.style.setProperty("--accent", paint(accent));
+}
+
+export async function saveSettings(patch: Partial<Settings>) {
+  // Shown at once; the reply corrects it if the shell had other ideas.
+  applySettings({ ...app.settings, ...patch });
+  const saved = await attempt(call("update_settings", { patch }));
+  if (saved) applySettings(saved);
+}
+
+// Library helpers
+
+export function soundColor(sound: Pick<Sound, "id" | "color" | "collections">): string {
+  if (sound.color !== null) return PALETTE[sound.color % PALETTE.length];
+  const collection = app.collectionById.get(sound.collections[0]);
+  return paint(collection ? collection.color : hashColor(sound.id));
+}
+
+export async function patchSound(id: Id, patch: Partial<Sound>) {
+  const before = app.byId.get(id);
+  if (before) replaceSound({ ...before, ...patch });
+  const saved = await attempt(call("update_sound", { id, patch }));
+  if (saved) replaceSound(saved);
+  else if (before) replaceSound(before);
+}
+
+export async function deleteSounds(ids: Id[], message: string) {
+  const gone = new Set(ids);
+  const before = app.sounds;
+  app.sounds = app.sounds.filter((sound) => !gone.has(sound.id));
+  try {
+    await call("delete_sounds", { ids });
+  } catch (error) {
+    app.sounds = before;
+    toast(describe(error), { tone: "bad" });
+    return;
+  }
+  toast(message, {
+    action: {
+      label: t("action.undo"),
+      run: () => attempt(call("restore_sounds", { ids })),
+    },
+  });
+}
+
+export function effectiveMode(sound: Sound) {
+  return sound.mode ?? app.settings.defaultMode;
+}
+
+/** Press and release are both sent, so "hold" works from the mouse as it does from a hotkey. */
+export function press(sound: Sound) {
+  attempt(call("play", { sound: sound.id })).then(wake);
+}
+
+export function release(sound: Sound) {
+  if (effectiveMode(sound) === "hold") call("release", { sound: sound.id }).catch(() => {});
+}
+
+// Voice helpers
+
+export async function chooseVoice(id: Id) {
+  app.voice = { ...app.voice, current: id, on: id !== "clean" };
+  await attempt(call("set_voice", { id }));
+}
+
+export async function toggleVoice(on = !app.voice.on) {
+  if (on && !app.voice.current) {
+    app.page = "voices";
+    return;
+  }
+  app.voice = { ...app.voice, on };
+  await attempt(call("set_voice_on", { on }));
+}
+
+export async function toggleHearSelf(on = !app.voice.hearSelf) {
+  app.voice = { ...app.voice, hearSelf: on };
+  await attempt(call("set_hear_self", { on }));
+  wake();
+}
