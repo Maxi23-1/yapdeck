@@ -10,7 +10,9 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
-use yapdeck_sources::{ImportTrack, LinkImport, LinkKind, SourceError, SourceId, Sources};
+use yapdeck_sources::{
+    ImportTrack, LinkImport, LinkKind, SoundHit, SourceError, SourceId, Sources,
+};
 
 fn folder() -> PathBuf {
     std::env::temp_dir().join("yapdeck-live")
@@ -154,16 +156,17 @@ async fn refuses_redirects_to_private_addresses() {
 #[tokio::test]
 #[ignore = "needs the network"]
 async fn cancelling_leaves_nothing_behind() {
-    let app = app();
-    let page = app.search(SourceId::Bbc, "rain", 1).await.unwrap();
-    let longest = page
-        .hits
-        .iter()
-        .max_by(|a, b| a.duration.partial_cmp(&b.duration).unwrap());
-    let dir = folder().join("cancelled");
-    let fetch = app.fetch(longest.unwrap(), &dir, |_| ());
-    let _ = tokio::time::timeout(Duration::from_millis(400), fetch).await;
-    std::thread::sleep(Duration::from_millis(300));
-    let left = std::fs::read_dir(&dir).map_or(0, |entries| entries.count());
-    assert_eq!(left, 0);
+    let app = app_with_tools().await;
+    // Late enough for the download to have started, early enough for it not to be over.
+    for (source, patience) in [(SourceId::Bbc, 400), (SourceId::SoundCloud, 2500)] {
+        let page = app.search(source, "rain", 1).await.unwrap();
+        let length = |hit: &&SoundHit| hit.duration.unwrap_or(0.0) as u32;
+        let longest = page.hits.iter().max_by_key(length).unwrap();
+        let dir = folder().join("cancelled");
+        let fetch = app.fetch(longest, &dir, |_| ());
+        let result = tokio::time::timeout(Duration::from_millis(patience), fetch).await;
+        assert!(result.is_err(), "{source:?} finished: {result:?}");
+        std::thread::sleep(Duration::from_millis(1500));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "{source:?}");
+    }
 }

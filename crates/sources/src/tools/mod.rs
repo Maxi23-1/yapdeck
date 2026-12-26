@@ -71,7 +71,7 @@ impl Tools {
         let known = self.lock().clone();
         let still_there = |tool: &Tool| tool.path.is_file();
         if let Some(found) = known {
-            let ytdlp = found.ytdlp.as_ref().is_some_and(still_there);
+            let ytdlp = found.ytdlp.as_ref().is_none_or(still_there);
             if ytdlp && found.js.as_ref().is_none_or(|js| still_there(&js.tool)) {
                 return found;
             }

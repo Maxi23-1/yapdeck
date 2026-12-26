@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use reqwest::Url;
 
@@ -187,7 +188,15 @@ impl Update {
         }
         let target = self.folder.join(&self.version);
         let _ = fs::remove_dir_all(&target);
-        fs::rename(&self.staging, &target)?;
+        // An antivirus may still be looking at the program that just ran.
+        let mut attempts = 10;
+        while let Err(error) = fs::rename(&self.staging, &target) {
+            attempts -= 1;
+            if attempts == 0 {
+                return Err(error.into());
+            }
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
         // The previous version stays as a fallback. Files in use survive until the next update.
         for (_, old) in versions(&self.folder).into_iter().skip(2) {
             let _ = fs::remove_dir_all(old);

@@ -19,6 +19,7 @@ const LIST_SILENCE: Duration = Duration::from_secs(45);
 /// Solving a YouTube challenge takes QuickJS up to a minute on a slow computer.
 const DOWNLOAD_SILENCE: Duration = Duration::from_secs(120);
 const PROGRESS_MARK: &str = "progress:";
+const NO_AUDIO: &str = "no playable audio under 60 MB";
 
 const COMMON: &[&str] = &[
     "--ignore-config",
@@ -104,7 +105,7 @@ impl YtDlp {
             let extra = ["--extractor-args", client];
             match self.download_with(url, folder, &extra, progress).await {
                 // Once refused, the other clients fail in odd ways that would hide the reason.
-                Err(error @ (SourceError::Blocked | SourceError::Other(_))) => {
+                Err(error) if may_depend_on_client(&error) => {
                     if failure != Some(SourceError::Blocked) {
                         failure = Some(error);
                     }
@@ -210,6 +211,15 @@ impl YtDlp {
     }
 }
 
+/// YouTube refuses some clients and not others, and not all of them get every format.
+fn may_depend_on_client(error: &SourceError) -> bool {
+    match error {
+        SourceError::Blocked | SourceError::Other(_) => true,
+        SourceError::Unsupported(what) => what == NO_AUDIO,
+        _ => false,
+    }
+}
+
 /// AAC in MP4 first, then Opus in WebM, then MP3. Files known to be too large are skipped in
 /// favour of a lower quality. The last entry covers sites that only have video files.
 fn formats() -> String {
@@ -277,7 +287,7 @@ fn classify(stderr: &str) -> SourceError {
         return SourceError::Unsupported("this site".into());
     }
     if has(&["requested format is not available"]) {
-        return SourceError::Other("no playable audio".into());
+        return SourceError::Unsupported(NO_AUDIO.into());
     }
     if has(&[
         "not a bot",
