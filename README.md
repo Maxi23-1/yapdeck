@@ -59,8 +59,8 @@ window is really gone and so is its memory.
 | System | File | Real microphone |
 |---|---|---|
 | Windows 10 and 11 | `.exe` installer | Yes |
-| Linux | `.AppImage`, `.deb`, `.rpm` | Yapdeck creates a microphone and makes it the default |
-| macOS 12 or later | `.dmg` | Through a virtual microphone |
+| Linux | `.AppImage`, `.deb`, `.rpm` | Yapdeck creates a virtual microphone that you pick in each app |
+| macOS 12 or later | `.dmg` | Yapdeck installs a virtual microphone that you pick in each app |
 
 The installers are not signed yet, because certificates cost money this project does not have.
 
@@ -89,7 +89,9 @@ If Yapdeck closes or crashes, your microphone carries on as normal.
 Disconnecting from the settings, or uninstalling, puts the device back exactly as it was. The
 [architecture notes](docs/ARCHITECTURE.md) have the details.
 
-macOS offers no way to do this, so there you need a virtual microphone.
+macOS offers no way to do this, so there Yapdeck installs *Yapdeck Mic*, a virtual microphone built from
+[BlackHole](https://github.com/ExistentialAudio/BlackHole). On Linux it asks PulseAudio or PipeWire for
+one, which goes away when Yapdeck closes.
 
 ## Build it yourself
 
