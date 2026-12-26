@@ -1,0 +1,4 @@
+# Link the C runtime statically: neither the app nor the microphone component may depend on a
+# Visual C++ redistributable being installed.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]
