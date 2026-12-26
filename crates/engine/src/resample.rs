@@ -68,7 +68,7 @@ impl<const C: usize> Resampler<C> {
 
 /// Converts a whole interleaved block, appending to `out`.
 pub fn convert<const C: usize>(resampler: &mut Resampler<C>, input: &[f32], out: &mut Vec<f32>) {
-    for frame in input.chunks_exact(C) {
+    for frame in input.as_chunks::<C>().0 {
         resampler.push(std::array::from_fn(|channel| frame[channel]));
         while !resampler.hungry() {
             out.extend_from_slice(&resampler.pop());

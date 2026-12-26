@@ -417,7 +417,7 @@ impl Mixer {
         match &mut self.resampler {
             None => self.outlet.mix(sounds, drop),
             Some(resampler) => {
-                for frame in sounds.chunks_exact_mut(2) {
+                for frame in sounds.as_chunks_mut::<2>().0 {
                     while resampler.hungry() {
                         if self.position == self.chunk.len() {
                             self.chunk.fill(0.0);

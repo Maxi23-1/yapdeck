@@ -144,7 +144,7 @@ fn mixer(
         match &mut resampler {
             None => mix(out),
             Some(resampler) => {
-                for frame in out.chunks_exact_mut(2) {
+                for frame in out.as_chunks_mut::<2>().0 {
                     while resampler.hungry() {
                         if position == chunk.len() {
                             chunk.fill(0.0);
