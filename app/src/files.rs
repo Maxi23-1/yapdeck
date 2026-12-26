@@ -308,7 +308,7 @@ impl App {
     /// Adds the sounds that come with the app, skipping those already there.
     pub fn add_starter_sounds(&self) -> Result<()> {
         // The newest sound comes first in the library, so the best one is added last.
-        for (color, starter) in starter_sounds().iter().enumerate().rev() {
+        for starter in starter_sounds().iter().rev() {
             let known = lock(&self.library)
                 .sounds
                 .iter()
@@ -325,8 +325,11 @@ impl App {
                 .cache()
                 .join(format!("starter-{}.wav", starter.id));
             write_wav(&path, &samples)?;
-            let collection =
-                lock(&self.library).collection_named(starter.category, (color % 12) as u8);
+            let color = starter_sounds()
+                .iter()
+                .position(|sound| sound.category == starter.category);
+            let color = color.unwrap_or_default() as u8 % 12;
+            let collection = lock(&self.library).collection_named(starter.category, color);
             self.add_sound(
                 Arrival {
                     path,
