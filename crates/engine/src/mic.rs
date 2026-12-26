@@ -518,16 +518,24 @@ impl Port {
 
 /// Plain recording, with the result going to a virtual cable or nowhere.
 struct Capture {
-    stream: OpenStream,
-    ring: Consumer<f32>,
+    source: Source,
     /// Kept in `Output::Add`, where the voice itself still has to be sent along.
     dry: Vec<f32>,
     cable: Option<(OpenStream, Producer<f32>)>,
     fresh: bool,
 }
 
-impl Capture {
-    fn open(settings: &MicSettings, cable: Option<&str>) -> Option<Self> {
+enum Source {
+    Microphone(OpenStream, Consumer<f32>),
+    /// Without a microphone, silence in real time, so that sounds still reach the cable.
+    Nothing {
+        since: Instant,
+        given: usize,
+    },
+}
+
+impl Source {
+    fn microphone(settings: &MicSettings) -> Option<Self> {
         let device = devices::find(settings.input.as_deref(), Direction::Input)?;
         let mut ring = None;
         let stream = devices::open_input(&device, |rate| {
@@ -536,12 +544,56 @@ impl Capture {
             tx
         })
         .ok()?;
+        Some(Self::Microphone(stream, ring?))
+    }
+
+    fn rate(&self) -> u32 {
+        match self {
+            Self::Microphone(stream, _) => stream.rate,
+            Self::Nothing { .. } => RATE,
+        }
+    }
+
+    fn available(&self) -> usize {
+        match self {
+            Self::Microphone(_, ring) => ring.slots(),
+            Self::Nothing { since, given } => {
+                let due = (since.elapsed().as_secs_f64() * RATE as f64) as usize;
+                // After a pause of the whole computer there is nothing to catch up with.
+                due.saturating_sub(*given).min(RATE as usize / 10)
+            }
+        }
+    }
+
+    fn read(&mut self, out: &mut [f32]) {
+        match self {
+            Self::Microphone(_, ring) => out
+                .iter_mut()
+                .for_each(|sample| *sample = ring.pop().unwrap_or(0.0)),
+            Self::Nothing { given, .. } => {
+                out.fill(0.0);
+                *given += out.len();
+            }
+        }
+    }
+}
+
+impl Capture {
+    fn open(settings: &MicSettings, cable: Option<&str>) -> Option<Self> {
+        let mut source = Source::microphone(settings);
+        if cable.is_some() {
+            source = source.or(Some(Source::Nothing {
+                since: Instant::now(),
+                given: 0,
+            }));
+        }
+        let source = source?;
         let cable = match cable {
             None => None,
             Some(id) => {
                 let device = devices::find(Some(id), Direction::Output)?;
-                let (tx, rx) = RingBuffer::new(stream.rate as usize / 4);
-                let from = stream.rate;
+                let from = source.rate();
+                let (tx, rx) = RingBuffer::new(from as usize / 4);
                 let output = devices::open_output(&device, move |rate| {
                     let mut feed = LiveFeed::new(rx, from, rate, 0.015);
                     move |out: &mut [f32]| {
@@ -556,8 +608,7 @@ impl Capture {
             }
         };
         Some(Self {
-            stream,
-            ring: ring?,
+            source,
             dry: Vec::with_capacity(MAX_BLOCK),
             cable,
             fresh: true,
@@ -565,7 +616,7 @@ impl Capture {
     }
 
     fn is_lost(&self) -> bool {
-        self.stream.is_lost()
+        matches!(&self.source, Source::Microphone(stream, _) if stream.is_lost())
             || self
                 .cable
                 .as_ref()
@@ -573,20 +624,18 @@ impl Capture {
     }
 
     fn poll(&mut self) -> Poll {
-        if self.ring.is_empty() {
+        if self.source.available() == 0 {
             return Poll::Wait(Duration::from_millis(1));
         }
         Poll::Ready {
-            rate: self.stream.rate,
+            rate: self.source.rate(),
             fresh: std::mem::take(&mut self.fresh),
         }
     }
 
     fn read(&mut self, out: &mut [f32]) -> usize {
-        let count = self.ring.slots().min(out.len());
-        out[..count].iter_mut().for_each(|sample| {
-            *sample = self.ring.pop().unwrap_or(0.0);
-        });
+        let count = self.source.available().min(out.len());
+        self.source.read(&mut out[..count]);
         self.dry.clear();
         self.dry.extend_from_slice(&out[..count]);
         count
@@ -721,9 +770,10 @@ mod direct {
     impl Capture {
         /// Empties a recording that exists only to keep the microphone awake.
         fn discard(&mut self) {
-            let count = self.ring.slots();
-            if let Ok(chunk) = self.ring.read_chunk(count) {
-                chunk.commit_all();
+            if let Source::Microphone(_, ring) = &mut self.source {
+                if let Ok(chunk) = ring.read_chunk(ring.slots()) {
+                    chunk.commit_all();
+                }
             }
         }
     }

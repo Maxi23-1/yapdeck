@@ -40,7 +40,8 @@ jobs:
       - name: Create the microphone
         run: |
           pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=headphones
           pactl load-module module-null-sink sink_name=yapdeck_mix sink_properties=device.description=Yapdeck
           pactl load-module module-remap-source master=yapdeck_mix.monitor source_name=yapdeck_mic 'source_properties=device.description="Yapdeck\ Mic"'
-          pactl list sources
+          pactl set-default-sink headphones
       - run: cargo run -p yapdeck-engine --example loopback -- virtual

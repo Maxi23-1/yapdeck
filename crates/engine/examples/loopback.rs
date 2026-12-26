@@ -37,7 +37,10 @@ fn main() -> ExitCode {
         )
     };
     let microphone = microphone.expect("a microphone");
-    let config = microphone.default_input_config().unwrap().config();
+    let mut config = microphone.default_input_config().unwrap().config();
+    if cfg!(target_os = "linux") {
+        config.buffer_size = cpal::BufferSize::Fixed(480);
+    }
     let (rate, channels) = (config.sample_rate as f32, config.channels as usize);
     println!("recording at {rate} Hz, {channels} channels");
     let (tx, rx) = channel::<Vec<f32>>();
@@ -94,14 +97,20 @@ fn main() -> ExitCode {
     }
 }
 
-/// Amplitude of the tone, and of everything else.
+/// Amplitude of the tone, and of everything else. The clocks of two devices differ a little, so
+/// the tone may be up to one percent off.
 fn measure(part: &[f32], rate: f32) -> (f32, f32) {
     let scale = 2.0 / part.len() as f32;
-    let (sine, cosine) = part.iter().enumerate().fold((0.0, 0.0), |(s, c), (n, x)| {
-        let angle = n as f32 / rate * HZ * TAU;
-        (s + x * angle.sin(), c + x * angle.cos())
-    });
-    let tone = (sine * sine + cosine * cosine).sqrt() * scale;
+    let amplitude = |hz: f32| {
+        let (sine, cosine) = part.iter().enumerate().fold((0.0, 0.0), |(s, c), (n, x)| {
+            let angle = n as f32 / rate * hz * TAU;
+            (s + x * angle.sin(), c + x * angle.cos())
+        });
+        (sine * sine + cosine * cosine).sqrt() * scale
+    };
+    let tone = (-18..=18)
+        .map(|step| amplitude(HZ + step as f32 * 0.25))
+        .fold(0.0, f32::max);
     let power = part.iter().map(|x| x * x).sum::<f32>() * scale;
     (tone, (power - tone * tone).max(0.0).sqrt())
 }

@@ -44,10 +44,6 @@ pub fn list() -> DeviceList {
             .iter()
             .filter_map(|device| {
                 let id = device.id().ok()?;
-                // PulseAudio offers what every output plays as if it were a microphone.
-                if cfg!(target_os = "linux") && id.id().ends_with(".monitor") {
-                    return None;
-                }
                 let name = name_of(device)?;
                 Some(DeviceInfo {
                     is_default: Some(&id) == default.as_ref(),
@@ -59,12 +55,7 @@ pub fn list() -> DeviceList {
             .collect()
     };
     DeviceList {
-        inputs: describe(
-            host.input_devices()
-                .map(Iterator::collect)
-                .unwrap_or_default(),
-            host.default_input_device(),
-        ),
+        inputs: describe(microphones(&host), host.default_input_device()),
         outputs: describe(
             host.output_devices()
                 .map(Iterator::collect)
@@ -72,6 +63,23 @@ pub fn list() -> DeviceList {
             host.default_output_device(),
         ),
     }
+}
+
+/// Every microphone, without what only looks like one.
+fn microphones(host: &cpal::Host) -> Vec<Device> {
+    let devices = host.input_devices().map(Iterator::collect);
+    let mut devices: Vec<Device> = devices.unwrap_or_default();
+    devices.retain(is_microphone);
+    devices
+}
+
+/// Not the microphone Yapdeck makes, which would hear itself, nor what PulseAudio offers for every
+/// output: a recording of all that it plays.
+fn is_microphone(device: &Device) -> bool {
+    let recorded_output =
+        cfg!(target_os = "linux") && device.id().is_ok_and(|id| id.id().ends_with(".monitor"));
+    let ours = name_of(device).is_some_and(|name| name.starts_with("Yapdeck"));
+    !recorded_output && !ours
 }
 
 fn name_of(device: &Device) -> Option<String> {
@@ -104,7 +112,10 @@ pub fn find(id: Option<&str>, direction: Direction) -> Option<Device> {
     let host = cpal::default_host();
     match id {
         Some(id) => host.device_by_id(&cpal::DeviceId::from_str(id).ok()?),
-        None if direction == Direction::Input => host.default_input_device(),
+        None if direction == Direction::Input => host
+            .default_input_device()
+            .filter(is_microphone)
+            .or_else(|| microphones(&host).into_iter().next()),
         None => host.default_output_device(),
     }
 }
@@ -139,6 +150,15 @@ fn on_error(lost: &Arc<AtomicBool>) -> impl FnMut(cpal::Error) + Send + 'static 
     }
 }
 
+/// Other systems choose well by themselves. PulseAudio would wait for two whole seconds.
+fn buffer(frames: u32) -> BufferSize {
+    if cfg!(target_os = "linux") {
+        BufferSize::Fixed(frames)
+    } else {
+        BufferSize::Default
+    }
+}
+
 /// Sends the microphone to `ring` as mono.
 pub fn open_input(device: &Device, make_ring: impl FnOnce(u32) -> Producer<f32>) -> OpenResult {
     let supported = device.default_input_config()?;
@@ -165,7 +185,7 @@ pub fn open_input(device: &Device, make_ring: impl FnOnce(u32) -> Producer<f32>)
             )
         }};
     }
-    config.buffer_size = BufferSize::Default;
+    config.buffer_size = buffer(config.sample_rate / 100);
     let stream = match supported.sample_format() {
         SampleFormat::F32 => build!(f32, |s| s),
         SampleFormat::I16 => build!(i16, |s| s as f32 / 32768.0),
@@ -186,7 +206,8 @@ where
     F: FnMut(&mut [f32]) + Send + 'static,
 {
     let supported = device.default_output_config()?;
-    let config: StreamConfig = supported.config();
+    let mut config: StreamConfig = supported.config();
+    config.buffer_size = buffer(config.sample_rate / 100);
     let channels = config.channels as usize;
     let mut fill = make_fill(config.sample_rate);
     let lost = Arc::new(AtomicBool::new(false));
