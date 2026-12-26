@@ -214,10 +214,11 @@ pub fn analyse(samples: &[f32]) -> Analysis {
     }
 }
 
-/// Loudest sample in each of `count` equal stretches.
+/// Loudest sample in each of `count` equal stretches, or fewer for a very short sound.
 pub fn bars(samples: &[f32], count: usize) -> Vec<f32> {
     let frames = samples.len() / 2;
-    (0..count.min(frames.max(1)))
+    let count = count.min(frames.max(1));
+    (0..count)
         .map(|bar| {
             let start = bar * frames / count * 2;
             let end = ((bar + 1) * frames / count * 2).max(start + 2);

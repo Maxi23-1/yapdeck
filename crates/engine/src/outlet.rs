@@ -180,13 +180,15 @@ impl Outlet {
 /// Live mono audio crossing from one device clock to another.
 ///
 /// The two clocks never agree exactly. The reader therefore plays very slightly faster or slower,
-/// by an inaudible amount, to keep the queue at a steady length.
+/// by an inaudible amount, to keep the queue at a steady length. Every time the queue runs dry it is
+/// allowed to grow, because some devices deliver in larger or less regular portions than others.
 pub struct LiveFeed {
     ring: Consumer<f32>,
     resampler: Resampler<1>,
     step: f64,
     /// Queue length to aim for, in input samples.
     target: f64,
+    longest: f64,
     fill: f64,
     primed: bool,
 }
@@ -199,6 +201,7 @@ impl LiveFeed {
             resampler: Resampler::new(from as f64, to as f64),
             step: from as f64 / to as f64,
             target,
+            longest: target.max(from as f64 * 0.08),
             fill: target,
             primed: false,
         }
@@ -230,6 +233,7 @@ impl LiveFeed {
                     Ok(sample) => self.resampler.push([sample]),
                     Err(_) => {
                         self.primed = false;
+                        self.target = (self.target * 1.4).min(self.longest);
                         return;
                     }
                 }
@@ -264,6 +268,25 @@ mod tests {
         assert!(outlet.is_silent());
         assert!(control.finished.load(Relaxed));
         assert_eq!(control.frames_played.load(Relaxed), 300);
+    }
+
+    #[test]
+    fn a_feed_adapts_to_irregular_deliveries() {
+        // 40 ms at once, read in portions of 10 ms.
+        let (mut tx, rx) = RingBuffer::new(12_000);
+        let mut feed = LiveFeed::new(rx, 48_000, 48_000, 0.015);
+        let mut gaps = Vec::new();
+        for turn in 0..400 {
+            if turn % 4 == 0 {
+                (0..1920).for_each(|_| tx.push(0.5).unwrap());
+            }
+            let mut written = 0;
+            feed.pull(480, |_, _| written += 1);
+            if written < 480 {
+                gaps.push(turn);
+            }
+        }
+        assert!(gaps.iter().all(|turn| *turn < 100), "{gaps:?}");
     }
 
     #[test]

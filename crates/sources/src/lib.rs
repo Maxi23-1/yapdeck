@@ -172,8 +172,17 @@ impl Sources {
 
     /// Best audio matches for a track known only by name, best first.
     pub async fn match_track(&self, track: &ImportTrack) -> Result<Vec<Match>, SourceError> {
+        self.match_track_on(SourceId::YouTube, track).await
+    }
+
+    /// The same on another site, for when YouTube refuses.
+    pub async fn match_track_on(
+        &self,
+        source: SourceId,
+        track: &ImportTrack,
+    ) -> Result<Vec<Match>, SourceError> {
         let query = matching::search_query(track);
-        let found = self.search(SourceId::YouTube, &query, 1).await?;
+        let found = self.search(source, &query, 1).await?;
         Ok(matching::rank(track, found.hits))
     }
 

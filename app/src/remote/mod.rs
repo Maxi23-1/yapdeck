@@ -202,8 +202,19 @@ impl App {
     }
 }
 
-/// Addresses a phone could use, those of home networks first.
+/// The address this computer uses to reach the internet. Nothing is sent to find out.
+fn main_address() -> Option<Ipv4Addr> {
+    let socket = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+    socket.connect((Ipv4Addr::new(1, 1, 1, 1), 53)).ok()?;
+    match socket.local_addr().ok()?.ip() {
+        IpAddr::V4(address) => Some(address),
+        IpAddr::V6(_) => None,
+    }
+}
+
+/// Addresses a phone could use, the most likely one first.
 fn local_addresses() -> Vec<Ipv4Addr> {
+    let main = main_address();
     let mut found: Vec<Ipv4Addr> = if_addrs::get_if_addrs()
         .unwrap_or_default()
         .into_iter()
@@ -216,11 +227,12 @@ fn local_addresses() -> Vec<Ipv4Addr> {
         .collect();
     // Virtual machines and VPNs mostly use the 172.16 and 10 ranges.
     found.sort_by_key(|address| match address.octets() {
-        [192, 168, _, 1] => 1,
-        [192, 168, ..] => 0,
-        [10, ..] => 2,
-        [172, ..] => 3,
-        _ => 4,
+        _ if Some(*address) == main => 0,
+        [192, 168, _, 1] => 2,
+        [192, 168, ..] => 1,
+        [10, ..] => 3,
+        [172, ..] => 4,
+        _ => 5,
     });
     found
 }

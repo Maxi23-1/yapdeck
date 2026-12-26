@@ -7,7 +7,7 @@ use super::{parse_version, JsRuntime, Tool};
 use crate::process;
 
 /// Sites change so often that an older yt-dlp fails more than it works.
-const MAX_AGE_DAYS: i64 = 180;
+const MAX_AGE_DAYS: i64 = 60;
 const ANSWER_TIME: Duration = Duration::from_secs(20);
 
 pub(super) async fn ytdlp() -> Option<Tool> {

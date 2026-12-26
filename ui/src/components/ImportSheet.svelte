@@ -34,6 +34,9 @@
   let keepHotkeys = $state(true);
   let job = $state<Id | null>(null);
   let needsTools = $state(false);
+  let items: ImportItem[] = [];
+  /** Collections made for this import. */
+  let made: Id[] = [];
 
   // svelte-ignore state_referenced_locally
   const categories = new Set(files?.map((file) => file.category).filter(Boolean));
@@ -78,8 +81,9 @@
     const collections = new Map<string, Id>(app.collections.map((item) => [item.name, item.id]));
     const collection = async (name: string) => {
       if (!collections.has(name)) {
-        const made = await call("create_collection", { name, color: collections.size % 12, emoji: null });
-        collections.set(name, made.id);
+        const { id } = await call("create_collection", { name, color: collections.size % 12, emoji: null });
+        collections.set(name, id);
+        made.push(id);
       }
       return collections.get(name)!;
     };
@@ -90,7 +94,7 @@
         ? { ...(preset ?? { start: 0, end: null, fade_in: 0, fade_out: 0, speed: 1, pitch: 0, reverse: false, effects: [] }), end: longest || null }
         : null;
 
-    const items: ImportItem[] = [];
+    items = [];
     for (const [index, row] of rows.entries()) {
       if (!row.on) continue;
       const target =
@@ -106,9 +110,24 @@
     }
     job = (await attempt(call("start_import", { items }))) ?? null;
   }
+
+  async function retry() {
+    const failed = new Set(progress!.failed.map((item) => item.title));
+    items = items.filter((item) => failed.has(item.options.title!));
+    job = (await attempt(call("start_import", { items }))) ?? null;
+  }
+
+  /** Leaves no empty collection behind when nothing could be added to it. */
+  function close() {
+    if (progress?.finished) {
+      const empty = made.filter((id) => !app.sounds.some((sound) => sound.collections.includes(id)));
+      empty.forEach((id) => call("delete_collection", { id }).catch(() => {}));
+    }
+    onclose();
+  }
 </script>
 
-<Modal {title} width={760} tall={!progress} {onclose}>
+<Modal {title} width={760} tall={!progress} onclose={close}>
   {#if progress}
     <div class="progress">
       <h1>{progress.finished ? tn("import.done", progress.done - progress.failed.length) : t("import.working", { done: progress.done, total: progress.total })}</h1>
@@ -162,7 +181,8 @@
       <button class="btn bare" onclick={() => attempt(call("cancel_import", { job: job! }))}>{t("action.cancel")}</button>
       <button class="btn" onclick={onclose}>{t("import.background")}</button>
     {:else if progress}
-      <button class="btn main" onclick={() => ((app.page = "sounds"), onclose())}>{t("import.show")}</button>
+      {#if progress.failed.length}<button class="btn" onclick={retry}>{t("action.retry")}</button>{/if}
+      <button class="btn main" onclick={() => ((app.page = "sounds"), close())}>{t("import.show")}</button>
     {:else}
       <span class="dim grow">{t("import.chosen", { count: chosen, total: rows.length })}</span>
       <button class="btn bare" onclick={onclose}>{t("action.cancel")}</button>

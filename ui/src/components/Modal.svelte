@@ -22,12 +22,15 @@
 
   function show(node: HTMLDialogElement) {
     node.showModal();
+    // Not the close button, which the browser would highlight after a key press.
+    if (document.activeElement?.ariaLabel === t("action.close")) node.focus();
   }
 </script>
 
-<dialog class={{ tall }}
+<dialog
+  class={{ tall }}
+  tabindex="-1"
   {@attach show}
- 
   style:width="min({width}px, calc(100vw - 48px))"
   aria-label={title}
   oncancel={(event) => {
@@ -52,6 +55,7 @@
     max-height: calc(100vh - 48px);
     padding: 0;
     border: 0;
+    outline: none;
     border-radius: 22px;
     background: var(--pane);
     color: var(--text);

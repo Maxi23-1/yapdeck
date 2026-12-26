@@ -12,13 +12,18 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::VecDeque,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering::Relaxed},
+        Arc, Mutex,
+    },
     time::{Duration, Instant},
 };
 use tauri::AppHandle;
-use yapdeck_sources::{ImportTrack, SoundHit};
+use yapdeck_sources::{ImportTrack, SoundHit, SourceId};
 
 const AT_ONCE: usize = 3;
+/// How sure to be that another site has the same song before taking it from there.
+const SURE_ENOUGH: f32 = 0.5;
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
 /// The whole library goes over at once, so it is sent more rarely.
 const LIBRARY_EVERY: Duration = Duration::from_millis(1500);
@@ -76,6 +81,8 @@ struct Job {
     progress: Mutex<ImportProgress>,
     /// When progress and the library were last sent.
     sent: Mutex<(Option<Instant>, Instant)>,
+    /// YouTube refused once. It keeps doing so for a while, and finding out takes long.
+    youtube_blocked: AtomicBool,
 }
 
 /// Starts the job and returns its id at once.
@@ -93,6 +100,7 @@ pub fn start(app: &App, items: Vec<ImportItem>) -> Id {
         }),
         queue: Mutex::new(items.into()),
         sent: Mutex::new((None, Instant::now())),
+        youtube_blocked: AtomicBool::new(false),
     });
     // Held until the job is listed, so that a very short one cannot finish first.
     let mut jobs = lock(&app.jobs);
@@ -147,7 +155,7 @@ impl Job {
             let title = item.title();
             lock(&self.progress).current = Some(title.clone());
             self.report();
-            let result = add(&self.handle, item).await;
+            let result = self.add(item).await;
             {
                 let mut progress = lock(&self.progress);
                 progress.done += 1;
@@ -198,21 +206,69 @@ impl Job {
     }
 }
 
-async fn add(handle: &AppHandle, item: ImportItem) -> Result<Sound> {
-    let (arrival, options) = match item {
-        ImportItem::Hit { hit, options } => (drafts::download(handle, &hit).await?, options),
-        ImportItem::File { path, options } => (drafts::read_file(handle, path).await?, options),
-        ImportItem::Match { track, options } => {
-            let mut arrival = drafts::download(handle, &find(handle, &track).await?).await?;
-            // The list's own title is cleaner than the one of the video found for it.
-            arrival.title = match &track.artist {
-                Some(artist) => format!("{artist} - {}", track.title),
-                None => track.title,
+impl Job {
+    async fn add(&self, item: ImportItem) -> Result<Sound> {
+        let handle = &self.handle;
+        let (arrival, options) = match item {
+            ImportItem::File { path, options } => (drafts::read_file(handle, path).await?, options),
+            ImportItem::Hit { hit, options } => {
+                let track = ImportTrack {
+                    title: hit.title.clone(),
+                    artist: hit.author.clone(),
+                    duration: hit.duration,
+                    thumbnail: None,
+                    hit: Some(hit),
+                };
+                (self.download(&track).await?, options)
+            }
+            ImportItem::Match { track, options } => {
+                let mut arrival = self.download(&track).await?;
+                // The list's own title is cleaner than the one of the video found for it.
+                arrival.title = match &track.artist {
+                    Some(artist) => format!("{artist} - {}", track.title),
+                    None => track.title,
+                };
+                (arrival, options)
+            }
+        };
+        finish(handle, arrival, options).await
+    }
+
+    async fn download(&self, track: &ImportTrack) -> Result<Arrival> {
+        let on_youtube = |hit: &SoundHit| hit.source == SourceId::YouTube;
+        if !track.hit.as_ref().is_none_or(on_youtube) || !self.youtube_blocked.load(Relaxed) {
+            let first = async {
+                let hit = find(&self.handle, track).await?;
+                drafts::download(&self.handle, &hit).await
             };
-            (arrival, options)
+            match first.await {
+                Err(error)
+                    if error.kind == "blocked" && track.hit.as_ref().is_none_or(on_youtube) =>
+                {
+                    self.youtube_blocked.store(true, Relaxed);
+                }
+                result => return result,
+            }
         }
-    };
-    finish(handle, arrival, options).await
+        // Whatever goes wrong there, that YouTube refuses is what the user needs to know.
+        let found = self.download_elsewhere(track).await;
+        found.ok_or_else(|| yapdeck_sources::SourceError::Blocked.into())
+    }
+
+    async fn download_elsewhere(&self, track: &ImportTrack) -> Option<Arrival> {
+        let sources = app::with(&self.handle, |app| app.sources().clone());
+        let matches = sources.match_track_on(SourceId::SoundCloud, track).await;
+        let best = matches.ok()?.into_iter().next()?;
+        if best.confidence < SURE_ENOUGH {
+            return None;
+        }
+        let arrival = drafts::download(&self.handle, &best.hit).await.ok()?;
+        // Some tracks turn out to be a preview of half a minute.
+        let whole = track
+            .duration
+            .is_none_or(|wanted| arrival.analysis.duration > wanted * 0.8);
+        whole.then_some(arrival)
+    }
 }
 
 async fn find(handle: &AppHandle, track: &ImportTrack) -> Result<SoundHit> {

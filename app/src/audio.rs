@@ -46,7 +46,7 @@ pub fn render(from: &Path, edit: &ClipEdit, to: &Path) -> Result<Analysis> {
 /// Duration and `count` peaks from 0 to 1, without holding the whole file in memory.
 pub fn waveform(path: &Path, count: usize) -> Result<(f32, Vec<f32>)> {
     /// Frames summed up into one stereo pair of the overview.
-    const STEP: usize = RATE as usize / 200;
+    const STEP: usize = RATE as usize / 1000;
     let mut decoder = Decoder::open(path).map_err(unreadable)?;
     let mut samples = Vec::new();
     let mut overview: Vec<f32> = Vec::new();
@@ -104,6 +104,10 @@ mod tests {
             .iter()
             .zip(expected)
             .all(|(a, b)| (a - b).abs() < 1e-3));
+
+        // More detail than there is still covers the whole sound.
+        let (_, peaks) = waveform(&file.0, 48_000).unwrap();
+        assert!(peaks[0] < 0.3 && peaks[peaks.len() - 1] > 0.9);
     }
 
     #[test]

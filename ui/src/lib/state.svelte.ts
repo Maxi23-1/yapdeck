@@ -215,7 +215,10 @@ async function poll() {
     app.levels = SILENT;
     return;
   }
-  setTimeout(poll, 45);
+  // Often enough for a moving mouth, but not when there is nothing to show.
+  const { mic, voice, sounds, monitor } = app.levels;
+  const quiet = Math.max(mic, voice, sounds, monitor) < 0.01 && app.playing.length === 0;
+  setTimeout(poll, quiet ? 150 : 45);
 }
 
 // Settings
@@ -296,8 +299,9 @@ export function release(sound: Sound) {
 // Voice helpers
 
 export async function chooseVoice(id: Id) {
-  app.voice = { ...app.voice, current: id, on: id !== "clean" };
-  await attempt(call("set_voice", { id }));
+  const on = id !== "clean";
+  app.voice = { ...app.voice, current: id, on };
+  await attempt(call("set_voice", { id }).then(() => call("set_voice_on", { on })));
 }
 
 export async function toggleVoice(on = !app.voice.on) {

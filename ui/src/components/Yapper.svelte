@@ -31,7 +31,8 @@
   const skin = $derived(shade(color, 0.5));
   const dark = $derived(shade(color, -0.2));
   const ink = "#1d1512";
-  const jaw = $derived(Math.min(1, Math.max(0, open)));
+  // In steps, so that background noise does not redraw it all the time.
+  const jaw = $derived(Math.round(Math.min(1, Math.max(0, open)) * 12) / 12);
   const drop = $derived(jaw * 15);
 
   // A timer rather than an endless animation, which would redraw the window sixty or more times a
