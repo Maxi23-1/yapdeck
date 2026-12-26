@@ -1,0 +1,739 @@
+//! What other people hear: your voice through the effect chain, plus the sounds you play.
+//!
+//! One thread does this whatever the route. It sleeps until there is something to do, then follows
+//! the microphone's own clock: for every block of microphone audio it produces one block back.
+
+use crate::{
+    devices::{self, Direction, OpenStream},
+    outlet::{LiveFeed, Outlet, Voice},
+    resample::Resampler,
+    soft_clip, Meters, Route, RATE,
+};
+use rtrb::{Consumer, Producer, RingBuffer};
+use std::{
+    sync::{
+        atomic::Ordering::*,
+        mpsc::{Receiver, RecvTimeoutError, TryRecvError},
+        Arc,
+    },
+    time::{Duration, Instant},
+};
+use yapdeck_dsp::{Chain, EffectConfig};
+
+/// Audio is handled in pieces of at most this many frames.
+const MAX_BLOCK: usize = 1024;
+const RETRY: Duration = Duration::from_secs(2);
+
+pub enum MicMessage {
+    Play(Voice),
+    /// Effects for the live voice, or none to leave it alone.
+    SetVoice(Option<Vec<EffectConfig>>),
+    SetParam(usize, String, f32),
+    SetEffectEnabled(usize, bool),
+    Settings(MicSettings),
+    /// Where to send a copy of the finished voice, for "hear myself".
+    HearSelf(bool),
+    /// Keep the microphone open just to show its level.
+    Watch(bool),
+    /// Collect the finished voice until the sender is replaced or dropped.
+    Record(Option<std::sync::mpsc::Sender<Vec<f32>>>),
+    Quit,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct MicSettings {
+    pub input: Option<String>,
+    pub route: Route,
+    /// Level of your voice while effects are on.
+    pub voice_gain: f32,
+    /// Silence your voice while a sound is playing.
+    pub mute_while_playing: bool,
+    /// How far sounds drop while you talk, as a linear gain. 1.0 leaves them alone.
+    pub duck: f32,
+}
+
+/// Announces the ring that carries your own voice to the monitor.
+pub type OwnVoice = Box<dyn Fn(Option<Consumer<f32>>, u32) + Send>;
+
+pub struct MicThread {
+    pub inbox: Receiver<MicMessage>,
+    pub meters: Arc<Meters>,
+    pub own_voice: OwnVoice,
+    pub settings: MicSettings,
+}
+
+/// What a block turns the microphone into.
+enum Output {
+    /// Your voice is untouched; only sounds are added, and it is kept at this level.
+    Add(f32),
+    Replace,
+}
+
+impl MicThread {
+    pub fn run(self) {
+        yapdeck_dsp::prepare_thread();
+        raise_priority();
+        let mut state = State {
+            mixer: Mixer::new(self.meters.clone()),
+            port: None,
+            port_failed: None,
+            hear_self: false,
+            watch: false,
+            meters: self.meters,
+            own_voice: self.own_voice,
+            settings: self.settings,
+        };
+        loop {
+            let wait = if state.is_needed() {
+                state.step()
+            } else {
+                state.rest();
+                Duration::from_secs(3600)
+            };
+            match self.inbox.recv_timeout(wait) {
+                Ok(message) => {
+                    if !state.receive(message) {
+                        return;
+                    }
+                }
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+            loop {
+                match self.inbox.try_recv() {
+                    Ok(message) => {
+                        if !state.receive(message) {
+                            return;
+                        }
+                    }
+                    Err(TryRecvError::Empty) => break,
+                    Err(TryRecvError::Disconnected) => return,
+                }
+            }
+        }
+    }
+}
+
+struct State {
+    mixer: Mixer,
+    port: Option<Port>,
+    port_failed: Option<Instant>,
+    hear_self: bool,
+    watch: bool,
+    meters: Arc<Meters>,
+    own_voice: OwnVoice,
+    settings: MicSettings,
+}
+
+impl State {
+    /// Returns false when the thread should end.
+    fn receive(&mut self, message: MicMessage) -> bool {
+        match message {
+            MicMessage::Play(voice) => self.mixer.outlet.add(voice),
+            MicMessage::SetVoice(chain) => self.mixer.set_effects(chain),
+            MicMessage::SetParam(effect, param, value) => {
+                self.mixer.set_param(effect, &param, value)
+            }
+            MicMessage::SetEffectEnabled(effect, on) => self.mixer.set_enabled(effect, on),
+            MicMessage::Settings(settings) => {
+                let reopen = (&settings.input, &settings.route)
+                    != (&self.settings.input, &self.settings.route);
+                self.settings = settings;
+                if reopen {
+                    self.close();
+                    self.port_failed = None;
+                }
+            }
+            MicMessage::HearSelf(on) => {
+                self.hear_self = on;
+                // The port decides whether it must listen to the microphone itself.
+                self.close();
+            }
+            MicMessage::Watch(on) => {
+                if on != self.watch {
+                    self.watch = on;
+                    self.close();
+                }
+            }
+            MicMessage::Record(sink) => {
+                self.mixer.recorder = sink;
+                self.close();
+            }
+            MicMessage::Quit => {
+                self.close();
+                return false;
+            }
+        }
+        true
+    }
+
+    fn listens(&self) -> bool {
+        self.hear_self || self.watch || self.mixer.recorder.is_some()
+    }
+
+    fn is_needed(&self) -> bool {
+        self.mixer.effects.is_some() || !self.mixer.outlet.is_silent() || self.listens()
+    }
+
+    fn rest(&mut self) {
+        match &mut self.port {
+            // The shared-memory port costs nothing while it waits.
+            #[cfg(windows)]
+            Some(Port::Direct(port)) => port.pass(),
+            _ => self.close(),
+        }
+        self.meters.capturing.store(false, Relaxed);
+    }
+
+    fn close(&mut self) {
+        #[cfg(windows)]
+        if let Some(Port::Direct(port)) = &mut self.port {
+            port.pass();
+        }
+        if self.port.take().is_some() {
+            (self.own_voice)(None, 0);
+            self.mixer.own = None;
+        }
+    }
+
+    /// Does all the work that is ready and says how long to sleep.
+    fn step(&mut self) -> Duration {
+        if self.port.as_ref().is_some_and(Port::is_lost) {
+            self.close();
+        }
+        if self.port.is_none() {
+            if self.port_failed.is_some_and(|at| at.elapsed() < RETRY) {
+                return Duration::from_millis(200);
+            }
+            self.port = Port::open(&self.settings, self.listens());
+            self.port_failed = self.port.is_none().then(Instant::now);
+        }
+        let Some(port) = &mut self.port else {
+            self.meters.capturing.store(false, Relaxed);
+            return Duration::from_millis(200);
+        };
+        let (rate, fresh) = match port.poll() {
+            Poll::Ready { rate, fresh } => (rate, fresh),
+            Poll::Wait(wait) => {
+                if wait >= Duration::from_millis(20) {
+                    self.meters.capturing.store(false, Relaxed);
+                }
+                return wait;
+            }
+        };
+        self.meters.capturing.store(true, Relaxed);
+        if fresh {
+            self.mixer.outlet.skip_backlog();
+        }
+        self.mixer.set_rate(rate);
+        if self.hear_self && self.mixer.own.is_none() {
+            let (tx, rx) = RingBuffer::new(rate as usize / 4);
+            self.mixer.own = Some(tx);
+            (self.own_voice)(Some(rx), rate);
+        }
+
+        let mut voice = [0.0; MAX_BLOCK];
+        let mut out = [0.0; MAX_BLOCK];
+        let mut frames = 0;
+        loop {
+            let count = port.read(&mut voice);
+            if count == 0 {
+                break;
+            }
+            let output = self
+                .mixer
+                .process(&mut voice[..count], &mut out[..count], &self.settings);
+            port.write(&out[..count], output);
+            frames += count;
+        }
+        port.wait_after(frames, rate)
+    }
+}
+
+/// Turns blocks of microphone audio into blocks for the listener.
+struct Mixer {
+    outlet: Outlet,
+    effects: Option<Vec<EffectConfig>>,
+    chain: Option<Chain>,
+    /// The chain being replaced, kept for the length of a crossfade.
+    old_chain: Option<Chain>,
+    crossfade: f32,
+    rate: u32,
+    own: Option<Producer<f32>>,
+    recorder: Option<std::sync::mpsc::Sender<Vec<f32>>>,
+    sounds: Vec<f32>,
+    resampler: Option<Resampler<2>>,
+    chunk: [f32; 128],
+    position: usize,
+    speech: f32,
+    sound_gain: f32,
+    voice_gain: f32,
+    meters: Arc<Meters>,
+}
+
+impl Mixer {
+    fn new(meters: Arc<Meters>) -> Self {
+        Self {
+            outlet: Outlet::new(),
+            effects: None,
+            chain: None,
+            old_chain: None,
+            crossfade: 1.0,
+            rate: RATE,
+            own: None,
+            recorder: None,
+            sounds: vec![0.0; MAX_BLOCK * 2],
+            resampler: None,
+            chunk: [0.0; 128],
+            position: 128,
+            speech: 0.0,
+            sound_gain: 1.0,
+            voice_gain: 1.0,
+            meters,
+        }
+    }
+
+    fn set_rate(&mut self, rate: u32) {
+        if rate == self.rate {
+            return;
+        }
+        self.rate = rate;
+        self.resampler = (rate != RATE).then(|| Resampler::new(RATE as f64, rate as f64));
+        self.old_chain = None;
+        self.chain = self.build();
+    }
+
+    fn build(&self) -> Option<Chain> {
+        let effects = self.effects.as_ref()?;
+        Some(Chain::new(self.rate as f32, effects))
+    }
+
+    fn set_effects(&mut self, effects: Option<Vec<EffectConfig>>) {
+        self.effects = effects;
+        self.old_chain = self.chain.take();
+        self.chain = self.build();
+        self.crossfade = 0.0;
+        let delay = self.chain.as_ref().map_or(0, Chain::latency);
+        self.meters
+            .effect_delay
+            .set(delay as f32 / self.rate as f32);
+    }
+
+    fn set_param(&mut self, effect: usize, param: &str, value: f32) {
+        if let Some(chain) = &mut self.chain {
+            chain.set_param(effect, param, value);
+        }
+        if let Some(config) = self.effects.as_mut().and_then(|e| e.get_mut(effect)) {
+            config.params.insert(param.to_owned(), value);
+        }
+    }
+
+    fn set_enabled(&mut self, effect: usize, on: bool) {
+        if let Some(chain) = &mut self.chain {
+            chain.set_enabled(effect, on);
+        }
+        if let Some(config) = self.effects.as_mut().and_then(|e| e.get_mut(effect)) {
+            config.enabled = on;
+        }
+    }
+
+    /// `voice` holds the microphone and is overwritten. `out` receives what to send.
+    fn process(&mut self, voice: &mut [f32], out: &mut [f32], settings: &MicSettings) -> Output {
+        let count = voice.len();
+        let level = peak(voice);
+        self.meters.mic.raise(level);
+        // Falls slowly, so short pauses between words do not let the sounds jump back up.
+        self.speech = level.max(self.speech * (1.0 - count as f32 / self.rate as f32 / 0.4));
+
+        self.run_effects(voice);
+        let playing = !self.outlet.is_silent();
+        self.fetch_sounds(count);
+
+        let quiet = settings.mute_while_playing && playing;
+        let voice_target = if quiet { 0.0 } else { settings.voice_gain };
+        let sound_target = if self.speech > 0.02 {
+            settings.duck
+        } else {
+            1.0
+        };
+        let glide = crate::outlet::glide_for(0.08);
+        let replace = self.effects.is_some();
+        for (n, to) in out.iter_mut().enumerate() {
+            self.voice_gain += (voice_target - self.voice_gain) * glide;
+            self.sound_gain += (sound_target - self.sound_gain) * glide;
+            let sound = (self.sounds[n * 2] + self.sounds[n * 2 + 1]) * 0.5 * self.sound_gain;
+            voice[n] *= self.voice_gain;
+            *to = soft_clip(if replace { voice[n] + sound } else { sound });
+        }
+
+        self.meters.voice.raise(peak(voice));
+        if let Some(own) = &mut self.own {
+            for sample in voice.iter() {
+                let _ = own.push(*sample);
+            }
+        }
+        if let Some(recorder) = &self.recorder {
+            if recorder.send(voice.to_vec()).is_err() {
+                self.recorder = None;
+            }
+        }
+        if replace {
+            Output::Replace
+        } else {
+            Output::Add(if quiet { 0.0 } else { 1.0 })
+        }
+    }
+
+    fn run_effects(&mut self, voice: &mut [f32]) {
+        if self.crossfade >= 1.0 {
+            if let Some(chain) = &mut self.chain {
+                chain.process(voice);
+            }
+            return;
+        }
+        let mut before = [0.0; MAX_BLOCK];
+        let before = &mut before[..voice.len()];
+        before.copy_from_slice(voice);
+        if let Some(old) = &mut self.old_chain {
+            old.process(before);
+        }
+        if let Some(chain) = &mut self.chain {
+            chain.process(voice);
+        }
+        let step = 1.0 / (0.04 * self.rate as f32);
+        for (new, old) in voice.iter_mut().zip(before) {
+            self.crossfade = (self.crossfade + step).min(1.0);
+            *new = *new * self.crossfade + *old * (1.0 - self.crossfade);
+        }
+        if self.crossfade >= 1.0 {
+            self.old_chain = None;
+        }
+    }
+
+    /// Fills `self.sounds` with `frames` stereo frames at the microphone's rate.
+    fn fetch_sounds(&mut self, frames: usize) {
+        let sounds = &mut self.sounds[..frames * 2];
+        sounds.fill(0.0);
+        match &mut self.resampler {
+            None => self.outlet.mix(sounds, drop),
+            Some(resampler) => {
+                for frame in sounds.chunks_exact_mut(2) {
+                    while resampler.hungry() {
+                        if self.position == self.chunk.len() {
+                            self.chunk.fill(0.0);
+                            self.outlet.mix(&mut self.chunk, drop);
+                            self.position = 0;
+                        }
+                        let at = self.position;
+                        resampler.push([self.chunk[at], self.chunk[at + 1]]);
+                        self.position += 2;
+                    }
+                    frame.copy_from_slice(&resampler.pop());
+                }
+            }
+        }
+        self.meters.sounds.raise(peak(sounds));
+    }
+}
+
+fn peak(samples: &[f32]) -> f32 {
+    samples.iter().fold(0.0, |peak, s| peak.max(s.abs()))
+}
+
+enum Poll {
+    /// `fresh` marks the first block of a new recording.
+    Ready {
+        rate: u32,
+        fresh: bool,
+    },
+    Wait(Duration),
+}
+
+/// Where microphone audio comes from and where the result goes.
+enum Port {
+    #[cfg(windows)]
+    Direct(direct::Direct),
+    Capture(Capture),
+}
+
+impl Port {
+    fn open(settings: &MicSettings, listens: bool) -> Option<Self> {
+        match &settings.route {
+            #[cfg(windows)]
+            Route::Direct => {
+                // Nobody may be recording right now. Opening the microphone ourselves makes
+                // Windows run the component, so there is something to hear or show.
+                let own = listens.then(|| Capture::open(settings, None)).flatten();
+                if listens && own.is_none() {
+                    return None;
+                }
+                Some(Port::Direct(direct::Direct::new(own)))
+            }
+            Route::Virtual(output) => {
+                Capture::open(settings, Some(output.as_str())).map(Port::Capture)
+            }
+            _ if listens => Capture::open(settings, None).map(Port::Capture),
+            _ => None,
+        }
+    }
+
+    fn is_lost(&self) -> bool {
+        match self {
+            #[cfg(windows)]
+            Port::Direct(port) => port.is_lost(),
+            Port::Capture(port) => port.is_lost(),
+        }
+    }
+
+    fn poll(&mut self) -> Poll {
+        match self {
+            #[cfg(windows)]
+            Port::Direct(port) => port.poll(),
+            Port::Capture(port) => port.poll(),
+        }
+    }
+
+    fn read(&mut self, out: &mut [f32]) -> usize {
+        match self {
+            #[cfg(windows)]
+            Port::Direct(port) => port.read(out),
+            Port::Capture(port) => port.read(out),
+        }
+    }
+
+    fn write(&mut self, samples: &[f32], output: Output) {
+        match self {
+            #[cfg(windows)]
+            Port::Direct(port) => port.write(samples, output),
+            Port::Capture(port) => port.write(samples, output),
+        }
+    }
+
+    /// Sleeps through most of the next block, then checks often for its arrival.
+    fn wait_after(&self, frames: usize, rate: u32) -> Duration {
+        let block = Duration::from_secs_f32(frames as f32 / rate as f32);
+        (block * 6 / 10).clamp(Duration::from_millis(1), Duration::from_millis(12))
+    }
+}
+
+/// Plain recording, with the result going to a virtual cable or nowhere.
+struct Capture {
+    stream: OpenStream,
+    ring: Consumer<f32>,
+    /// Kept in `Output::Add`, where the voice itself still has to be sent along.
+    dry: Vec<f32>,
+    cable: Option<(OpenStream, Producer<f32>)>,
+    fresh: bool,
+}
+
+impl Capture {
+    fn open(settings: &MicSettings, cable: Option<&str>) -> Option<Self> {
+        let device = devices::find(settings.input.as_deref(), Direction::Input)?;
+        let mut ring = None;
+        let stream = devices::open_input(&device, |rate| {
+            let (tx, rx) = RingBuffer::new(rate as usize / 2);
+            ring = Some(rx);
+            tx
+        })
+        .ok()?;
+        let cable = match cable {
+            None => None,
+            Some(id) => {
+                let device = devices::find(Some(id), Direction::Output)?;
+                let (tx, rx) = RingBuffer::new(stream.rate as usize / 4);
+                let from = stream.rate;
+                let output = devices::open_output(&device, move |rate| {
+                    let mut feed = LiveFeed::new(rx, from, rate, 0.015);
+                    move |out: &mut [f32]| {
+                        feed.pull(out.len() / 2, |frame, sample| {
+                            out[frame * 2] = sample;
+                            out[frame * 2 + 1] = sample;
+                        })
+                    }
+                })
+                .ok()?;
+                Some((output, tx))
+            }
+        };
+        Some(Self {
+            stream,
+            ring: ring?,
+            dry: Vec::with_capacity(MAX_BLOCK),
+            cable,
+            fresh: true,
+        })
+    }
+
+    fn is_lost(&self) -> bool {
+        self.stream.is_lost()
+            || self
+                .cable
+                .as_ref()
+                .is_some_and(|(cable, _)| cable.is_lost())
+    }
+
+    fn poll(&mut self) -> Poll {
+        if self.ring.is_empty() {
+            return Poll::Wait(Duration::from_millis(1));
+        }
+        Poll::Ready {
+            rate: self.stream.rate,
+            fresh: std::mem::take(&mut self.fresh),
+        }
+    }
+
+    fn read(&mut self, out: &mut [f32]) -> usize {
+        let count = self.ring.slots().min(out.len());
+        out[..count].iter_mut().for_each(|sample| {
+            *sample = self.ring.pop().unwrap_or(0.0);
+        });
+        self.dry.clear();
+        self.dry.extend_from_slice(&out[..count]);
+        count
+    }
+
+    fn write(&mut self, samples: &[f32], output: Output) {
+        let Some((_, cable)) = &mut self.cable else {
+            return;
+        };
+        let dry = match output {
+            Output::Add(gain) => gain,
+            Output::Replace => 0.0,
+        };
+        for (sample, voice) in samples.iter().zip(&self.dry) {
+            let _ = cable.push(soft_clip(sample + voice * dry));
+        }
+    }
+}
+
+#[cfg(windows)]
+mod direct {
+    use super::*;
+    use yapdeck_bus::{now_ms, Mode, Section, SLOTS};
+
+    /// Longest silence between two blocks of a recording that is still going on.
+    const STALL_MS: u64 = 120;
+
+    /// The component inside the Windows audio engine, reached through shared memory.
+    pub struct Direct {
+        section: Option<Section>,
+        /// The stream whose clock drives everything.
+        leader: Option<(usize, u64)>,
+        /// Keeps the microphone running when no other program is recording.
+        own: Option<Capture>,
+    }
+
+    impl Direct {
+        pub fn new(own: Option<Capture>) -> Self {
+            Self {
+                section: None,
+                leader: None,
+                own,
+            }
+        }
+
+        pub fn is_lost(&self) -> bool {
+            self.own.as_ref().is_some_and(Capture::is_lost)
+        }
+
+        pub fn pass(&mut self) {
+            if let Some(section) = &self.section {
+                for slot in &section.slots {
+                    slot.set_mode(Mode::Pass, 1.0);
+                }
+            }
+            self.leader = None;
+        }
+
+        pub fn poll(&mut self) -> Poll {
+            if let Some(own) = &mut self.own {
+                own.discard();
+            }
+            if self.section.is_none() {
+                self.section = Section::open();
+            }
+            let Some(section) = &self.section else {
+                return Poll::Wait(Duration::from_millis(100));
+            };
+            let now = now_ms();
+            section.app_heartbeat.store(now, Relaxed);
+            let running = |index: usize| {
+                let slot = &section.slots[index];
+                slot.is_live(now) && now.saturating_sub(slot.heartbeat.load(Relaxed)) < STALL_MS
+            };
+            let kept = self.leader.filter(|(index, owner)| {
+                running(*index) && section.slots[*index].owner.load(Relaxed) == *owner
+            });
+            let fresh = kept.is_none();
+            if fresh {
+                self.leader = (0..SLOTS)
+                    .find(|index| running(*index))
+                    .map(|index| (index, section.slots[index].owner.load(Relaxed)));
+                if let Some((index, _)) = self.leader {
+                    section.slots[index].mic.trim(0);
+                }
+            }
+            let Some((index, _)) = self.leader else {
+                return Poll::Wait(Duration::from_millis(30));
+            };
+            let slot = &section.slots[index];
+            if slot.mic.available() == 0 {
+                return Poll::Wait(Duration::from_millis(1));
+            }
+            Poll::Ready {
+                rate: slot.sample_rate.load(Relaxed).max(8000),
+                fresh,
+            }
+        }
+
+        pub fn read(&mut self, out: &mut [f32]) -> usize {
+            let (Some(section), Some((index, _))) = (&self.section, self.leader) else {
+                return 0;
+            };
+            let ring = &section.slots[index].mic;
+            let count = ring.available().min(out.len());
+            if count == 0 || !ring.pop(&mut out[..count]) {
+                return 0;
+            }
+            count
+        }
+
+        /// Every stream of the same rate gets the same audio. Windows normally runs just one.
+        pub fn write(&mut self, samples: &[f32], output: Output) {
+            let (Some(section), Some((index, _))) = (&self.section, self.leader) else {
+                return;
+            };
+            let rate = section.slots[index].sample_rate.load(Relaxed);
+            let now = now_ms();
+            for slot in section.slots.iter().filter(|slot| slot.is_live(now)) {
+                if slot.sample_rate.load(Relaxed) != rate {
+                    continue;
+                }
+                slot.mix.push(samples.iter().copied());
+                match output {
+                    Output::Add(gain) => slot.set_mode(Mode::Mix, gain),
+                    Output::Replace => slot.set_mode(Mode::Replace, 1.0),
+                }
+            }
+        }
+    }
+
+    impl Capture {
+        /// Empties a recording that exists only to keep the microphone awake.
+        fn discard(&mut self) {
+            let count = self.ring.slots();
+            if let Ok(chunk) = self.ring.read_chunk(count) {
+                chunk.commit_all();
+            }
+        }
+    }
+}
+
+fn raise_priority() {
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::{w, Win32::System::Threading::AvSetMmThreadCharacteristicsW};
+        let mut task = 0;
+        AvSetMmThreadCharacteristicsW(w!("Pro Audio"), &mut task);
+    }
+}
