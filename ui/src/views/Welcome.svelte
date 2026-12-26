@@ -159,7 +159,7 @@
     </div>
     <footer>
       <div class="dots" aria-label={t("welcome.step", { step: at + 1, total: STEPS.length })}>
-        {#each STEPS as name, index (name)}<i class:on={index <= at} style:background={index <= at ? color : undefined}></i>{/each}
+        {#each STEPS as name, index (name)}<i class={{ on: index <= at }} style:background={index <= at ? color : undefined}></i>{/each}
       </div>
       {#if at > 0}<button class="btn big bare" onclick={() => at--}>{t("action.back")}</button>
       {:else}<button class="btn big bare" onclick={() => finish()}>{t("welcome.skip")}</button>{/if}

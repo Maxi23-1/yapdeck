@@ -46,9 +46,9 @@
 </script>
 
 <div
-  class="pad {look} {size}"
-  class:selected
-  class:playing={!!playing}
+  class={[`pad ${look} ${size}`, { selected, playing: !!playing }]}
+ 
+ 
   style:--color={soundColor(sound)}
   style:--progress={progress ?? 0}
   role="presentation"

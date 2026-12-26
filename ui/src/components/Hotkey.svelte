@@ -53,8 +53,8 @@
 <svelte:window onkeydowncapture={onkeydown} onmousedowncapture={onmousedown} />
 
 <div class="hotkey">
-  <button
-    class:recording
+  <button class={{ recording }}
+   
     aria-label="{label}: {value ? keyParts(value).join(' ') : t('hotkey.none')}"
     onclick={() => record(!recording)}
     onblur={() => recording && record(false)}

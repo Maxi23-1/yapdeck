@@ -47,7 +47,7 @@
     place();
     const watcher = new ResizeObserver(place);
     watcher.observe(node);
-    return { destroy: () => watcher.disconnect() };
+    return () => watcher.disconnect();
   }
 </script>
 
@@ -55,7 +55,7 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="veil" onmousedown={closeMenu} oncontextmenu={(e) => (e.preventDefault(), closeMenu())}></div>
   {#key menu.open}
-    <div class="menu" role="menu" tabindex="-1" bind:this={list} use:fit {onkeydown} style:min-width="{Math.max(190, menu.open.width)}px">
+    <div class="menu" role="menu" tabindex="-1" bind:this={list} {@attach fit} {onkeydown} style:min-width="{Math.max(190, menu.open.width)}px">
       {#if trail.length}
         <button class="back" onclick={() => (trail = trail.slice(0, -1))}>
           <Icon name="back" size={16} />{trail.at(-1)!.label}
@@ -63,10 +63,10 @@
       {/if}
       {#each items as item (item.label)}
         {#if item.divided}<hr />{/if}
-        <button
+        <button class={{ danger: item.danger }}
           role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
           aria-checked={item.checked}
-          class:danger={item.danger}
+         
           onclick={() => choose(item)}
         >
           {#if item.dot}<i style:background={item.dot}></i>

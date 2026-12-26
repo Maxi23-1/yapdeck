@@ -4,7 +4,7 @@
 
 <div class="toasts" role="status" aria-live="polite">
   {#each toasts as toast (toast.id)}
-    <div class:bad={toast.tone === "bad"}>
+    <div class={{ bad: toast.tone === "bad" }}>
       <span>{toast.text}</span>
       {#if toast.action}
         <button

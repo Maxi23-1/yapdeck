@@ -271,8 +271,8 @@
 
 {#snippet shelfButton(id: Shelf, name: string, emoji: string | null, color: string | null)}
   <button
-    class="shelf"
-    class:over={drag?.over === id}
+    class={["shelf", { over: drag?.over === id }]}
+   
     aria-current={shelf === id && !words.length ? "true" : undefined}
     data-shelf={app.collectionById.has(id) ? id : undefined}
     onclick={() => ((shelf = id), (query = ""), clear())}

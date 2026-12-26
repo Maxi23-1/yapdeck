@@ -116,7 +116,7 @@
       if (entry.isIntersecting && next && !loading) load(next);
     });
     watcher.observe(node);
-    return { destroy: () => watcher.disconnect() };
+    return () => watcher.disconnect();
   }
 
   const SERVICES = ["Spotify", "YouTube", "Apple Music", "SoundCloud", "Deezer", "Tidal"];
@@ -124,7 +124,7 @@
 
 <div class="page">
   <div class="hero">
-    <label class="find" class:link={isLink}>
+    <label class={["find", { link: isLink }]}>
       <Icon name={isLink ? "link" : "search"} size={22} />
       <!-- svelte-ignore a11y_autofocus -->
       <input bind:value={query} oninput={typed} onkeydown={(event) => event.key === "Enter" && submit()} placeholder={t("discover.placeholder")} aria-label={t("discover.placeholder")} spellcheck="false" autofocus />
@@ -171,11 +171,11 @@
 
     <div class="list">
       {#each hits as hit (keyOf(hit))}
-        {@const state = busy[keyOf(hit)]}
-        {@const have = state === "done" || owned.has(hit.pageUrl)}
+        {const state = $derived(busy[keyOf(hit)])}
+        {const have = $derived(state === "done" || owned.has(hit.pageUrl))}
         <article>
-          <button class="cover" class:loading={state === "try"} aria-label={t("discover.tryOnce", { title: hit.title })} onclick={() => tryOnce(hit)} style:background-color={PALETTE[hashColor(hit.title)]} style:background-image={hit.thumbnail ? `url("${encodeURI(hit.thumbnail)}")` : undefined}>
-            <span class:photo={hit.thumbnail}><Icon name={state === "try" ? "reset" : "play"} size={20} /></span>
+          <button class={["cover", { loading: state === "try" }]} aria-label={t("discover.tryOnce", { title: hit.title })} onclick={() => tryOnce(hit)} style:background-color={PALETTE[hashColor(hit.title)]} style:background-image={hit.thumbnail ? `url("${encodeURI(hit.thumbnail)}")` : undefined}>
+            <span class={{ photo: hit.thumbnail }}><Icon name={state === "try" ? "reset" : "play"} size={20} /></span>
           </button>
           <div class="grow">
             <strong class="clip" dir="auto">{hit.title}</strong>
@@ -186,8 +186,8 @@
           <button class="btn icon small bare" aria-label={t("discover.edit")} title={t("discover.edit")} disabled={!!state && state !== "done"} onclick={() => edit(hit)}>
             <Icon name="scissors" />
           </button>
-          <button class="btn icon small add" class:have aria-label={have ? t("discover.added") : t("discover.add")} title={have ? t("discover.added") : t("discover.add")} disabled={!!state || have} onclick={() => add(hit)}>
-            <span class:spin={state === "add"}><Icon name={have ? "check" : state === "add" ? "reset" : "plus"} /></span>
+          <button class={["btn icon small add", { have }]} aria-label={have ? t("discover.added") : t("discover.add")} title={have ? t("discover.added") : t("discover.add")} disabled={!!state || have} onclick={() => add(hit)}>
+            <span class={{ spin: state === "add" }}><Icon name={have ? "check" : state === "add" ? "reset" : "plus"} /></span>
           </button>
         </article>
       {/each}
@@ -195,7 +195,7 @@
         {#each { length: hits.length ? 3 : 14 } as _, at (at)}<div class="ghost" style:--at={at}></div>{/each}
       {/if}
     </div>
-    {#if next && !failure}{#key hits.length}<div use:more style:height="1px"></div>{/key}{/if}
+    {#if next && !failure}{#key hits.length}<div {@attach more} style:height="1px"></div>{/key}{/if}
   </div>
 </div>
 

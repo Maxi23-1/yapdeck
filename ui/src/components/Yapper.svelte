@@ -50,7 +50,7 @@
   <circle cx={x + 2.4} cy="42" r={pupil * 0.32} fill="#fff" />
 {/snippet}
 
-<svg viewBox="0 0 100 100" class:lively aria-hidden="true">
+<svg class={{ lively }} viewBox="0 0 100 100" aria-hidden="true">
   <defs><clipPath {id}><path d={body} /></clipPath></defs>
 
   {#if look.top === "horns"}

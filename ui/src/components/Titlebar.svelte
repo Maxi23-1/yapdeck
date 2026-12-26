@@ -14,7 +14,7 @@
   ];
 </script>
 
-<header data-tauri-drag-region class:mac={app.platform === "macos"}>
+<header class={{ mac: app.platform === "macos" }} data-tauri-drag-region>
   <div class="brand" data-tauri-drag-region><Logo size={26} /></div>
   {#if !bare}
     <nav>
@@ -30,7 +30,7 @@
         <Icon name="download" size={16} />{t("update.ready")}
       </button>
     {/if}
-    <button class="tool" class:on={app.page === "settings"} aria-label={t("tab.settings")} title={t("tab.settings")} onclick={() => (app.page = "settings")}>
+    <button class={["tool", { on: app.page === "settings" }]} aria-label={t("tab.settings")} title={t("tab.settings")} onclick={() => (app.page = "settings")}>
       <Icon name="sliders" size={19} />
     </button>
   {/if}

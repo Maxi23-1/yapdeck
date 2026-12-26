@@ -50,7 +50,7 @@
 </div>
 
 {#if route === "direct"}
-  <div class="status" class:ready>
+  <div class={["status", { ready }]}>
     <span class="badge"><Icon name={ready ? "check" : "mic"} size={20} /></span>
     <div class="grow">
       <strong>{ready ? t("connect.ready") : app.mic.outdated ? t("connect.outdated") : t("connect.needed")}</strong>

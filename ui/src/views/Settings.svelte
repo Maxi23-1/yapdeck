@@ -99,7 +99,7 @@
 </script>
 
 {#snippet row(title: string, about: string | null, control: Snippet, wide = false)}
-  <div class="setting" class:wide>
+  <div class={["setting", { wide }]}>
     <div class="grow"><strong>{title}</strong>{#if about}<p class="dim">{about}</p>{/if}</div>
     <div class="control">{@render control()}</div>
   </div>
@@ -113,7 +113,7 @@
 {/snippet}
 
 {#snippet volume(key: "monitorVolume" | "micVolume" | "voiceVolume" | "duckSounds" | "targetLoudness" | "stopFade", title: string, about: string | null, range: { min?: number; max: number; step?: number; reset: number }, show: (value: number) => string)}
-  {@const value = dragging[key] ?? s[key]}
+  {const value = $derived(dragging[key] ?? s[key])}
   <div class="setting">
     <div class="grow"><strong>{title}</strong>{#if about}<p class="dim">{about}</p>{/if}</div>
     <div class="control slide">

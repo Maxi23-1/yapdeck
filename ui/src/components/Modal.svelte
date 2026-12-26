@@ -25,9 +25,9 @@
   }
 </script>
 
-<dialog
-  use:show
-  class:tall
+<dialog class={{ tall }}
+  {@attach show}
+ 
   style:width="min({width}px, calc(100vw - 48px))"
   aria-label={title}
   oncancel={(event) => {

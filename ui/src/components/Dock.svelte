@@ -41,7 +41,7 @@
 <footer>
   <div class="voice">
     {#if voice}
-      <button class="face" class:off={!app.voice.on} style:background={voice.color} aria-label={t("voice.open")} onclick={() => (app.page = "voices")}>
+      <button class={["face", { off: !app.voice.on }]} style:background={voice.color} aria-label={t("voice.open")} onclick={() => (app.page = "voices")}>
         <Yapper look={voice.look} color={voice.color} open={level * 2.2} />
       </button>
       <div class="grow">
@@ -49,7 +49,7 @@
         <span class="dim small-text clip">{app.voice.on ? t("voice.effectsOn") : t("voice.effectsOff")}</span>
       </div>
       <Toggle on={app.voice.on} label={t("voice.effects")} onchange={toggleVoice} />
-      <button class="btn icon small bare" class:on={app.voice.hearSelf} aria-pressed={app.voice.hearSelf} aria-label={t("voice.hearSelf")} title={t("voice.hearSelf")} onclick={() => toggleHearSelf()}>
+      <button class={["btn icon small bare", { on: app.voice.hearSelf }]} aria-pressed={app.voice.hearSelf} aria-label={t("voice.hearSelf")} title={t("voice.hearSelf")} onclick={() => toggleHearSelf()}>
         <Icon name="ear" size={19} />
       </button>
     {/if}
@@ -73,8 +73,8 @@
       </div>
       <button class="btn small" onclick={() => attempt(call("stop_all"))}><Icon name="stop" size={16} />{t("action.stopAll")}</button>
     {:else}
-      <span class="light" class:live={status.live} class:fix={status.fix}></span>
-      <span class="grow" class:dim={!status.live}>{status.text}</span>
+      <span class={["light", { live: status.live, fix: status.fix }]}></span>
+      <span class={["grow", { dim: !status.live }]}>{status.text}</span>
       {#if status.fix}
         <button class="btn small main" onclick={() => ((app.settingsSection = "audio"), (app.page = "settings"))}>{t("mic.fix")}</button>
       {/if}

@@ -96,8 +96,8 @@
 
 <div class="chain">
   {#each chain as effect, index (index)}
-    {@const info = spec(effect.kind)}
-    <article class:off={!effect.enabled} class:dragged={dragged === index} data-effect={index}>
+    {const info = $derived(spec(effect.kind))}
+    <article class={{ off: !effect.enabled, dragged: dragged === index }} data-effect={index}>
       <header>
         <button
           class="grip"
@@ -115,7 +115,7 @@
         <Toggle on={effect.enabled} label={effectName(effect.kind)} onchange={(on) => ontoggle(index, on)} />
       </header>
       {#each info?.params ?? [] as param (param.id)}
-        {@const value = read(effect, param)}
+        {const value = $derived(read(effect, param))}
         <div class="param">
           {#if param.choices.length}
             <span class="name">{paramName(param)}</span>
