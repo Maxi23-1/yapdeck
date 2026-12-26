@@ -16,6 +16,19 @@ use tokio::{
 #[derive(Default)]
 struct FakeDeck(Mutex<Vec<Command>>);
 
+impl FakeDeck {
+    /// Waits for a command that is on its way.
+    async fn receives(&self, command: Command) {
+        for _ in 0..500 {
+            if lock(&self.0).contains(&command) {
+                return;
+            }
+            sleep(Duration::from_millis(10)).await;
+        }
+        panic!("{command:?} never arrived");
+    }
+}
+
 impl Deck for FakeDeck {
     fn state(&self) -> State {
         State {
@@ -191,16 +204,14 @@ async fn live_connection() {
 
     // Losing the connection lets go of what was held.
     phone.send(r#"{"type":"play","sound":"a"}"#).await;
+    setup
+        .deck
+        .receives(Command::Play { sound: "a".into() })
+        .await;
     setup.hub.replace_key("other");
     assert_eq!(phone.read().await, Err(code::BAD_KEY));
     let release = Command::Release { sound: "a".into() };
-    for _ in 0..100 {
-        if lock(&setup.deck.0).contains(&release) {
-            break;
-        }
-        sleep(Duration::from_millis(10)).await;
-    }
-    assert!(lock(&setup.deck.0).contains(&release));
+    setup.deck.receives(release).await;
     assert_eq!(setup.hub.clients(), 0);
     setup.server.stop();
 }
