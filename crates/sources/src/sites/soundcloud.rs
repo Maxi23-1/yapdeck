@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use reqwest::Url;
 use serde_json::Value;
 
@@ -9,7 +11,8 @@ use crate::net::parse_public;
 use crate::{ImportTrack, LinkImport, SearchPage, SoundHit, SourceError, SourceId, SourceInfo};
 
 const NAME: &str = "SoundCloud";
-const PAGE_SIZE: u32 = 20;
+/// Kept small because yt-dlp checks the artwork of every result, one after another.
+const PAGE_SIZE: u32 = 15;
 /// SoundCloud lists sets without titles, so every track costs a request of its own.
 const MAX_SET: usize = 200;
 
@@ -86,16 +89,19 @@ impl LinkReader for SoundCloud {
                 Some("on.soundcloud.com") => ctx.http.open(url).await?.url().clone(),
                 _ => url.clone(),
             };
-            let range = format!("1:{MAX_SET}");
-            let extra = [
-                "--playlist-items",
-                &range,
-                // Only the details matter here; looking up the audio doubles the wait.
-                "--extractor-args",
-                "soundcloud:formats=none_none",
-                "--ignore-no-formats-error",
-            ];
-            let items = ctx.ytdlp.list(url.as_str(), &extra, found).await?;
+            let is_set = path_parts(&url).contains(&"sets");
+            // Profiles do list titles, so they need no request per track.
+            let is_profile =
+                path_parts(&url).len() < 2 || path_parts(&url).get(1) == Some(&"tracks");
+            let items = if is_set {
+                list_set(ctx, &url, found).await?
+            } else if is_profile {
+                let range = format!("1:{MAX_SET}");
+                let extra = ["--flat-playlist", "--playlist-items", &range];
+                ctx.ytdlp.list(url.as_str(), &extra, found).await?
+            } else {
+                list(ctx, &url, &format!("1:{MAX_SET}"), found).await?
+            };
             let first = items.first().ok_or(SourceError::NotFound)?;
             let tracks = items.iter().filter_map(parse_track);
             let Some(title) = text_at(first, "/playlist_title") else {
@@ -103,14 +109,57 @@ impl LinkReader for SoundCloud {
                 return Ok(LinkImport::single(NAME, track));
             };
             let total = number_at(first, "/playlist_count").unwrap_or(0.0) as usize;
-            let is_profile = path_parts(&url).len() < 3;
-            let tracks: Vec<ImportTrack> = tracks.map(Into::into).collect();
+            let owner = title
+                .strip_suffix(" (All)")
+                .or(title.strip_suffix(" (Tracks)"));
+            let tracks: Vec<ImportTrack> = tracks
+                .map(|mut track| {
+                    track.author = track.author.or_else(|| owner.map(str::to_owned));
+                    track.into()
+                })
+                .collect();
             Ok(LinkImport {
-                truncated: total > items.len() || (is_profile && items.len() == MAX_SET),
+                truncated: total > items.len() || (!is_set && items.len() == MAX_SET),
                 ..LinkImport::playlist(NAME, title, tracks)
             })
         })
     }
+}
+
+/// Splits the tracks among several processes, since each one takes half a second to look up.
+async fn list_set(ctx: &Context, url: &Url, found: Counter<'_>) -> Result<Vec<Value>, SourceError> {
+    let count = AtomicUsize::new(0);
+    let found_one = |_| found(count.fetch_add(1, Ordering::Relaxed) + 1);
+    let every_third = [1, 2, 3].map(|start| format!("{start}:{MAX_SET}:3"));
+    let [first, second, third] = &every_third;
+    let (first, second, third) = tokio::join!(
+        list(ctx, url, first, &found_one),
+        list(ctx, url, second, &found_one),
+        list(ctx, url, third, &found_one),
+    );
+    let mut items = first?;
+    // Sets shorter than three tracks leave these empty.
+    items.extend(second.unwrap_or_default());
+    items.extend(third.unwrap_or_default());
+    items.sort_by_key(|item| item["playlist_index"].as_u64());
+    Ok(items)
+}
+
+async fn list(
+    ctx: &Context,
+    url: &Url,
+    range: &str,
+    found: Counter<'_>,
+) -> Result<Vec<Value>, SourceError> {
+    let extra = [
+        "--playlist-items",
+        range,
+        // Only the details matter here; looking up the audio doubles the wait.
+        "--extractor-args",
+        "soundcloud:formats=none_none",
+        "--ignore-no-formats-error",
+    ];
+    ctx.ytdlp.list(url.as_str(), &extra, found).await
 }
 
 #[cfg(test)]

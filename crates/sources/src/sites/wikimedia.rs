@@ -5,7 +5,7 @@ use super::{
     host_is, list_at, number_at, path_parts, text_at, with_query, Context, Counter, LinkReader,
     Site, Task,
 };
-use crate::text::{plain, without_extension};
+use crate::text::{percent_decode, plain, without_extension, words};
 use crate::{LinkImport, SearchPage, SoundHit, SourceError, SourceId, SourceInfo};
 
 const NAME: &str = "Wikimedia Commons";
@@ -28,17 +28,18 @@ impl Site for Wikimedia {
 
     fn search<'a>(&'a self, ctx: &'a Context, query: &'a str, page: u32) -> Task<'a, SearchPage> {
         Box::pin(async move {
-            let search = format!("filetype:audio {query}");
-            let limit = PAGE_SIZE.to_string();
-            let offset = (page - 1).saturating_mul(PAGE_SIZE).to_string();
-            let request = [
-                ("generator", "search"),
-                ("gsrsearch", &search),
-                ("gsrnamespace", "6"),
-                ("gsrlimit", &limit),
-                ("gsroffset", &offset),
-            ];
-            let answer = call(ctx, &request).await?;
+            let everywhere = format!("filetype:audio {query}");
+            let answer = match find(ctx, &everywhere, page).await {
+                // On a bad day the search server turns away every other request, but it always
+                // has time for searches limited to titles.
+                Err(SourceError::Timeout) => {
+                    let words = words(query).into_iter();
+                    let in_title = words.map(|word| format!(" intitle:{word}"));
+                    let in_title: String = in_title.collect();
+                    find(ctx, &format!("filetype:audio{in_title}"), page).await?
+                }
+                result => result?,
+            };
             let mut files: Vec<&Value> = list_at(&answer, "/query/pages").iter().collect();
             files.sort_by_key(|file| file["index"].as_u64());
             Ok(SearchPage {
@@ -47,6 +48,19 @@ impl Site for Wikimedia {
             })
         })
     }
+}
+
+async fn find(ctx: &Context, search: &str, page: u32) -> Result<Value, SourceError> {
+    let limit = PAGE_SIZE.to_string();
+    let offset = (page - 1).saturating_mul(PAGE_SIZE).to_string();
+    let request = [
+        ("generator", "search"),
+        ("gsrsearch", search),
+        ("gsrnamespace", "6"),
+        ("gsrlimit", &limit),
+        ("gsroffset", &offset),
+    ];
+    call(ctx, &request).await
 }
 
 async fn call(ctx: &Context, request: &[(&str, &str)]) -> Result<Value, SourceError> {
@@ -59,9 +73,11 @@ async fn call(ctx: &Context, request: &[(&str, &str)]) -> Result<Value, SourceEr
         ("iiextmetadatafilter", "Artist|LicenseShortName"),
     ];
     query.extend(request);
-    let answer = ctx.http.json(&with_query(API, &query)).await?;
-    match text_at(&answer, "/error/info") {
-        Some(message) => Err(SourceError::Other(message)),
+    let url = with_query(API, &query);
+    let answer = ctx.http.json(&url).await?;
+    match text_at(&answer, "/error/code") {
+        Some(code) if code.contains("too-busy") => Err(SourceError::Timeout),
+        Some(code) => Err(SourceError::Other(code)),
         None => Ok(answer),
     }
 }
@@ -113,9 +129,7 @@ impl LinkReader for Wikimedia {
 
     fn read<'a>(&'a self, ctx: &'a Context, url: &'a Url, _: Counter<'a>) -> Task<'a, LinkImport> {
         Box::pin(async move {
-            let name = path_parts(url)
-                .last()
-                .map(|name| crate::text::percent_decode(name));
+            let name = path_parts(url).last().map(|name| percent_decode(name));
             let name = name.unwrap_or_default();
             // Other wikis translate the "File" part.
             let name = name.split_once(':').map_or(name.as_str(), |(_, file)| file);

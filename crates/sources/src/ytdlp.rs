@@ -99,15 +99,20 @@ impl YtDlp {
         if !is_youtube {
             return self.download_with(url, folder, &[], progress).await;
         }
-        let mut last = SourceError::Blocked;
+        let mut failure = None;
         for client in YOUTUBE_CLIENTS {
             let extra = ["--extractor-args", client];
             match self.download_with(url, folder, &extra, progress).await {
-                Err(error @ (SourceError::Blocked | SourceError::Other(_))) => last = error,
+                // Once refused, the other clients fail in odd ways that would hide the reason.
+                Err(error @ (SourceError::Blocked | SourceError::Other(_))) => {
+                    if failure != Some(SourceError::Blocked) {
+                        failure = Some(error);
+                    }
+                }
                 result => return result,
             }
         }
-        Err(last)
+        Err(failure.unwrap_or(SourceError::Blocked))
     }
 
     async fn download_with(

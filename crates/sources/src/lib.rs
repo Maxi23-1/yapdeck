@@ -235,6 +235,18 @@ mod tests {
         check(sources.search(SourceId::Bbc, "x", 1));
         check(sources.trending(SourceId::Bbc, 1));
         check(sources.resolve("x", |_| ()));
+        let hit = SoundHit {
+            source: SourceId::Link,
+            id: String::new(),
+            title: String::new(),
+            author: None,
+            duration: None,
+            page_url: String::new(),
+            audio_url: None,
+            thumbnail: None,
+            license: None,
+        };
+        check(sources.fetch(&hit, Path::new(""), |_| ()));
         check(sources.match_track(&track));
         check(sources.install_tools(|_| ()));
         check(sources.tools_status());

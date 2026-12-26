@@ -7,6 +7,8 @@ use crate::{LinkImport, SearchPage, SoundHit, SourceError, SourceId, SourceInfo}
 
 const NAME: &str = "MyInstants";
 const SITE: &str = "https://www.myinstants.com";
+/// Pages do not say whether there is another one, but only the last is shorter.
+const PAGE_SIZE: usize = 36;
 
 pub(super) struct MyInstants;
 
@@ -46,9 +48,8 @@ async fn load(ctx: &Context, url: Url, page: u32) -> Result<SearchPage, SourceEr
     if hits.is_empty() && !html.contains("myinstants") {
         return Err(SourceError::Changed(NAME.into()));
     }
-    let next = html.contains(&format!("page={}", page + 1)) || hits.len() >= 36;
     Ok(SearchPage {
-        next: (next && !hits.is_empty()).then_some(page + 1),
+        next: (hits.len() >= PAGE_SIZE).then_some(page + 1),
         hits,
     })
 }

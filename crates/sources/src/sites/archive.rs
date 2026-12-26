@@ -34,35 +34,12 @@ impl Site for Archive {
             if words.is_empty() {
                 return Ok(SearchPage::default());
             }
-            // Whole concerts and audiobooks are over the size limit and only bury the rest.
-            let query =
-                format!("({words}) AND mediatype:audio AND item_size:[1 TO {MAX_AUDIO_BYTES}]");
-            let url = with_query(
-                "https://archive.org/advancedsearch.php",
-                &[
-                    ("q", &query),
-                    ("fl[]", "identifier"),
-                    ("fl[]", "title"),
-                    ("fl[]", "creator"),
-                    ("fl[]", "licenseurl"),
-                    ("rows", &PAGE_SIZE.to_string()),
-                    ("page", &page.to_string()),
-                    ("output", "json"),
-                ],
-            );
-            let answer = ctx.http.json(&url).await?;
-            if !answer["response"].is_object() {
-                return Err(SourceError::Changed(NAME.into()));
+            // Matches in descriptions are mostly podcasts that mention the word in passing.
+            let in_title = query_items(ctx, &format!("title:({words})"), page).await?;
+            if in_title.hits.is_empty() && page == 1 {
+                return query_items(ctx, &format!("({words})"), page).await;
             }
-            let total = answer.pointer("/response/numFound").and_then(Value::as_u64);
-            let seen = u64::from(page) * u64::from(PAGE_SIZE);
-            Ok(SearchPage {
-                hits: list_at(&answer, "/response/docs")
-                    .iter()
-                    .filter_map(parse_item)
-                    .collect(),
-                next: (seen < total.unwrap_or(0)).then_some(page + 1),
-            })
+            Ok(in_title)
         })
     }
 
@@ -80,6 +57,36 @@ impl Site for Archive {
             Ok(Audio::Http(parse_public(&audio)?))
         })
     }
+}
+
+async fn query_items(ctx: &Context, words: &str, page: u32) -> Result<SearchPage, SourceError> {
+    // Whole concerts and audiobooks are over the size limit and only bury the rest.
+    let query = format!("{words} AND mediatype:audio AND item_size:[1 TO {MAX_AUDIO_BYTES}]");
+    let url = with_query(
+        "https://archive.org/advancedsearch.php",
+        &[
+            ("q", &query),
+            ("fl[]", "identifier"),
+            ("fl[]", "title"),
+            ("fl[]", "creator"),
+            ("fl[]", "licenseurl"),
+            ("sort[]", "downloads desc"),
+            ("rows", &PAGE_SIZE.to_string()),
+            ("page", &page.to_string()),
+            ("output", "json"),
+        ],
+    );
+    let answer = ctx.http.json(&url).await?;
+    if !answer["response"].is_object() {
+        return Err(SourceError::Changed(NAME.into()));
+    }
+    let total = answer.pointer("/response/numFound").and_then(Value::as_u64);
+    let seen = u64::from(page) * u64::from(PAGE_SIZE);
+    let items = list_at(&answer, "/response/docs").iter();
+    Ok(SearchPage {
+        hits: items.filter_map(parse_item).collect(),
+        next: (seen < total.unwrap_or(0)).then_some(page + 1),
+    })
 }
 
 /// Keeps the words and drops everything that has a meaning in the query language.

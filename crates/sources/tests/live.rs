@@ -1,0 +1,169 @@
+//! Talks to the real sites, so it is skipped by default and may fail when one of them is down:
+//!
+//! ```text
+//! cargo test -p yapdeck-sources --test live -- --ignored
+//! ```
+//!
+//! Tools and downloads go to `yapdeck-live` in the system's temporary folder.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
+
+use yapdeck_sources::{ImportTrack, LinkImport, LinkKind, SourceError, SourceId, Sources};
+
+fn folder() -> PathBuf {
+    std::env::temp_dir().join("yapdeck-live")
+}
+
+fn app() -> Sources {
+    Sources::new(folder())
+}
+
+async fn app_with_tools() -> Sources {
+    let app = app();
+    let status = app.install_tools(|_| ()).await.unwrap();
+    assert!(status.ready, "{status:?}");
+    app
+}
+
+/// Searches, downloads the shortest result and checks that it is a real file.
+async fn search_and_fetch(app: &Sources, source: SourceId, query: &str) {
+    let started = Instant::now();
+    let page = app.search(source, query, 1).await.unwrap();
+    let searched = started.elapsed();
+    let length = |duration: Option<f32>| duration.unwrap_or(f32::MAX);
+    let hit = page
+        .hits
+        .iter()
+        .min_by(|a, b| length(a.duration).total_cmp(&length(b.duration)))
+        .expect("no results");
+
+    let progress = AtomicU32::new(0);
+    let dir = folder().join(format!("{source:?}"));
+    let report = |fraction: f32| progress.store(fraction.to_bits(), Ordering::Relaxed);
+    let fetched = app.fetch(hit, &dir, report).await.unwrap();
+    let size = std::fs::metadata(&fetched.path).unwrap().len();
+    let total = started.elapsed();
+    println!("{source:?}: search {searched:.1?}, total {total:.1?}, {size} bytes");
+    assert!(size > 1000);
+    assert_eq!(f32::from_bits(progress.into_inner()), 1.0);
+    assert!(fetched.path.starts_with(&dir));
+    std::fs::remove_file(fetched.path).unwrap();
+}
+
+async fn resolve(link: &str, service: &str, kind: LinkKind, at_least: usize) -> LinkImport {
+    let import = app().resolve(link, |_| ()).await.unwrap();
+    assert_eq!(import.service, service);
+    assert_eq!(import.kind, kind);
+    assert!(import.tracks.len() >= at_least, "{}", import.tracks.len());
+    assert!(import.tracks.iter().all(|track| !track.title.is_empty()));
+    import
+}
+
+#[tokio::test]
+#[ignore = "needs the network"]
+async fn sites_without_tools() {
+    let app = app();
+    search_and_fetch(&app, SourceId::MyInstants, "air horn").await;
+    search_and_fetch(&app, SourceId::Voicemod, "air horn").await;
+    search_and_fetch(&app, SourceId::Bbc, "thunder").await;
+    search_and_fetch(&app, SourceId::Wikimedia, "thunder").await;
+    search_and_fetch(&app, SourceId::Archive, "air horn").await;
+}
+
+#[tokio::test]
+#[ignore = "needs the network"]
+async fn sites_with_tools() {
+    let app = app_with_tools().await;
+    search_and_fetch(&app, SourceId::SoundCloud, "air horn sound").await;
+    search_and_fetch(&app, SourceId::YouTube, "air horn sound effect").await;
+}
+
+#[tokio::test]
+#[ignore = "needs the network"]
+async fn pages_and_trending() {
+    let app = app();
+    for source in [
+        SourceId::YouTube,
+        SourceId::MyInstants,
+        SourceId::Voicemod,
+        SourceId::Bbc,
+        SourceId::Wikimedia,
+        SourceId::Archive,
+    ] {
+        let first = app.search(source, "horn", 1).await.unwrap();
+        let next = first.next.expect("no second page");
+        let second = app.search(source, "horn", next).await.unwrap();
+        assert!(!second.hits.is_empty(), "{source:?}");
+        assert!(
+            second.hits.iter().all(|hit| hit.id != first.hits[0].id),
+            "{source:?}"
+        );
+    }
+    for source in [SourceId::MyInstants, SourceId::Voicemod] {
+        assert!(!app.trending(source, 1).await.unwrap().hits.is_empty());
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs the network"]
+async fn track_lists() {
+    use LinkKind::{Playlist, Single};
+    let list = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M";
+    resolve(list, "Spotify", Playlist, 20).await;
+    let track = "https://open.spotify.com/track/11dFghVXANMlKmJXsNCbNl";
+    resolve(track, "Spotify", Single, 1).await;
+    let album = "https://www.deezer.com/en/album/302127";
+    assert!(!resolve(album, "Deezer", Playlist, 14).await.truncated);
+    let album = "https://music.apple.com/us/album/merry-christmas/585972750";
+    resolve(album, "Apple Music", Playlist, 10).await;
+    let album = "https://tidal.com/browse/album/58990510";
+    resolve(album, "TIDAL", Playlist, 12).await;
+}
+
+#[tokio::test]
+#[ignore = "needs the network"]
+async fn matches_a_song() {
+    let track = ImportTrack {
+        title: "Never Gonna Give You Up".into(),
+        artist: Some("Rick Astley".into()),
+        duration: Some(213.0),
+        thumbnail: None,
+        hit: None,
+    };
+    let matches = app().match_track(&track).await.unwrap();
+    assert!(matches[0].confidence > 0.9, "{matches:?}");
+    assert!(matches[0].hit.title.contains("Never Gonna"));
+}
+
+#[tokio::test]
+#[ignore = "needs the network"]
+async fn refuses_redirects_to_private_addresses() {
+    // Public names that resolve to 127.0.0.1.
+    for link in [
+        "https://localtest.me/a.mp3",
+        "https://127.0.0.1.nip.io/a.mp3",
+    ] {
+        let result = app().resolve(link, |_| ()).await;
+        let expected = SourceError::Unsupported("not a public https link".into());
+        assert_eq!(result, Err(expected), "{link}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs the network"]
+async fn cancelling_leaves_nothing_behind() {
+    let app = app();
+    let page = app.search(SourceId::Bbc, "rain", 1).await.unwrap();
+    let longest = page
+        .hits
+        .iter()
+        .max_by(|a, b| a.duration.partial_cmp(&b.duration).unwrap());
+    let dir = folder().join("cancelled");
+    let fetch = app.fetch(longest.unwrap(), &dir, |_| ());
+    let _ = tokio::time::timeout(Duration::from_millis(400), fetch).await;
+    std::thread::sleep(Duration::from_millis(300));
+    let left = std::fs::read_dir(&dir).map_or(0, |entries| entries.count());
+    assert_eq!(left, 0);
+}

@@ -107,10 +107,11 @@ fn score(track: &ImportTrack, hit: &SoundHit) -> f32 {
         // One artist out of several is enough: uploads rarely name every guest.
         let names = track.artist.as_deref().unwrap_or("").split([',', '&', ';']);
         let names = names.map(words).filter(|name| !name.is_empty());
+        // The artist's own channel beats an upload that only mentions the name.
         let score = |name: Vec<String>| {
-            share(&name, |word| {
-                contains(&hit_title, word) || is_author(&hit_author, word)
-            })
+            let own = share(&name, |word| is_author(&hit_author, word));
+            let mentioned = share(&name, |word| contains(&hit_title, word));
+            own.max(mentioned * 0.85)
         };
         names.map(score).fold(0.0, f32::max)
     };

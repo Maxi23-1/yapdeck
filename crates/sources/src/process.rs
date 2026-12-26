@@ -180,3 +180,86 @@ mod tree {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::TempDir;
+
+    #[cfg(windows)]
+    const SHELL: (&str, &str) = ("cmd.exe", "/C");
+    #[cfg(unix)]
+    const SHELL: (&str, &str) = ("sh", "-c");
+
+    /// A command that starts another shell, which writes `file` after a second.
+    #[cfg(windows)]
+    fn slow_grandchild(file: &Path) -> String {
+        // Batch files avoid the quoting rules of cmd.exe.
+        let (outer, inner) = (file.with_extension("outer.cmd"), file.with_extension("cmd"));
+        let work = format!(
+            "@ping -n 2 127.0.0.1 >nul\r\n@echo done >\"{}\"\r\n",
+            file.display()
+        );
+        std::fs::write(&inner, work).unwrap();
+        std::fs::write(&outer, format!("@cmd /C \"{}\"\r\n", inner.display())).unwrap();
+        outer.display().to_string()
+    }
+    #[cfg(unix)]
+    fn slow_grandchild(file: &Path) -> String {
+        format!("sh -c 'sleep 1; echo done >{}'; echo end", file.display())
+    }
+
+    fn runtime() -> tokio::runtime::Runtime {
+        let mut builder = tokio::runtime::Builder::new_current_thread();
+        builder.enable_all().build().unwrap()
+    }
+
+    #[test]
+    fn dropping_the_future_kills_grandchildren_too() {
+        let dir = TempDir::new("kill");
+        for (patience, survives) in [(300, false), (10_000, true)] {
+            let file = dir.path().join(format!("{patience}.txt"));
+            let script = slow_grandchild(&file);
+            runtime().block_on(async {
+                let mut ignore = |_: &str| Ok(());
+                let silence = Duration::from_secs(20);
+                let args = [SHELL.1, &script];
+                let work = run(Path::new(SHELL.0), &args, silence, &mut ignore);
+                let _ = tokio::time::timeout(Duration::from_millis(patience), work).await;
+            });
+            std::thread::sleep(Duration::from_millis(1500));
+            assert_eq!(file.exists(), survives, "after {patience} ms");
+        }
+    }
+
+    #[test]
+    fn collects_output_and_stops_silent_programs() {
+        runtime().block_on(async {
+            let mut lines = Vec::new();
+            let mut keep = |line: &str| {
+                lines.push(line.trim().to_owned());
+                Ok(())
+            };
+            let args = [SHELL.1, "echo one& echo two 1>&2& exit 3"];
+            let silence = Duration::from_secs(20);
+            let done = run(Path::new(SHELL.0), &args, silence, &mut keep)
+                .await
+                .unwrap();
+            assert!(!done.success);
+            assert_eq!(done.stderr.trim(), "two");
+            assert_eq!(lines, ["one"]);
+
+            let silence = Duration::from_millis(100);
+            let args = [
+                SHELL.1,
+                if cfg!(windows) {
+                    "ping -n 5 127.0.0.1 >nul"
+                } else {
+                    "sleep 4"
+                },
+            ];
+            let result = run(Path::new(SHELL.0), &args, silence, &mut |_| Ok(())).await;
+            assert_eq!(result.err(), Some(SourceError::Timeout));
+        });
+    }
+}

@@ -29,7 +29,8 @@ impl Site for Bbc {
 
     fn search<'a>(&'a self, ctx: &'a Context, query: &'a str, page: u32) -> Task<'a, SearchPage> {
         Box::pin(async move {
-            let from = (page - 1).saturating_mul(PAGE_SIZE);
+            // Despite the name, this counts pages and not results.
+            let from = page - 1;
             let body = json!({ "criteria": { "from": from, "size": PAGE_SIZE, "query": query } });
             let answer = ctx.http.post(&parse_public(SEARCH)?, &body).await?;
             if !answer["results"].is_array() {
@@ -39,7 +40,7 @@ impl Site for Bbc {
             let total = number_at(&answer, "/total").unwrap_or(0.0) as u32;
             Ok(SearchPage {
                 hits: hits.collect(),
-                next: (from.saturating_add(PAGE_SIZE) < total).then_some(page + 1),
+                next: (page.saturating_mul(PAGE_SIZE) < total).then_some(page + 1),
             })
         })
     }

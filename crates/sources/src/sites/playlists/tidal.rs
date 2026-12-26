@@ -42,11 +42,15 @@ fn parse_page(html: &str, is_track: bool) -> Result<LinkImport, SourceError> {
         .and_then(|start| html[start..].split(['"', ' ', '\'', '>', ')']).next())
         .map(|url| url.replace("/80x80.", "/320x320."));
 
+    // Albums name their artist here once; playlists have no such link before their tracks.
+    let top = html.split("<list-item ").next().unwrap_or(html);
+    let artist = top.split("https://tidal.com/artist/").nth(1);
+    let artist = artist.and_then(|link| between(link, ">", "<")).map(plain);
+
     if is_track {
-        let artist = html.split("https://tidal.com/artist/").nth(1);
         let track = ImportTrack {
             title,
-            artist: artist.and_then(|link| between(link, ">", "<")).map(plain),
+            artist,
             duration: None,
             thumbnail: cover,
             hit: None,
@@ -66,7 +70,7 @@ fn parse_page(html: &str, is_track: bool) -> Result<LinkImport, SourceError> {
             let duration = between(item, "<time slot=\"duration\">", "<");
             Some(ImportTrack {
                 title: slot("title")?,
-                artist: slot("artist"),
+                artist: slot("artist").or_else(|| artist.clone()),
                 duration: duration.and_then(parse_clock),
                 thumbnail: None,
                 hit: None,
@@ -101,6 +105,14 @@ mod tests {
         assert_eq!(import.tracks[0].artist.as_deref(), Some("A, B"));
         assert_eq!(import.tracks[0].duration, Some(209.0));
         assert_eq!(import.tracks[1].artist, None);
+    }
+
+    #[test]
+    fn album_tracks_inherit_the_artist() {
+        let html = r#"<h1>Album</h1><a href="https://tidal.com/artist/1">Band</a>
+            <list-item product-id="1"><span slot="title">Song</span></list-item>"#;
+        let import = parse_page(html, false).unwrap();
+        assert_eq!(import.tracks[0].artist.as_deref(), Some("Band"));
     }
 
     #[test]
