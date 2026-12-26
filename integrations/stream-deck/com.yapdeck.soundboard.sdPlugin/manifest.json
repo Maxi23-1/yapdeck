@@ -1,0 +1,159 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "com.yapdeck.soundboard",
+  "Name": "Yapdeck",
+  "Version": "0.1.0.0",
+  "Author": "Yapdeck",
+  "Description": "Play your Yapdeck sounds and switch voices from your keys. Keys show the name, picture and color of each sound, and fill up while it plays.",
+  "URL": "https://github.com/Maxi23-1/yapdeck",
+  "Category": "Yapdeck",
+  "CategoryIcon": "imgs/plugin/category",
+  "Icon": "imgs/plugin/marketplace",
+  "CodePath": "bin/plugin.mjs",
+  "PropertyInspectorPath": "ui/inspector.html",
+  "SDKVersion": 2,
+  "Software": {
+    "MinimumVersion": "6.6"
+  },
+  "Nodejs": {
+    "Version": "20"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    },
+    {
+      "Platform": "mac",
+      "MinimumVersion": "12"
+    }
+  ],
+  "Actions": [
+    {
+      "Name": "Play Sound",
+      "UUID": "com.yapdeck.soundboard.play",
+      "Icon": "imgs/actions/play",
+      "Tooltip": "Plays a sound, or a random one from a collection",
+      "Controllers": [
+        "Keypad"
+      ],
+      "UserTitleEnabled": false,
+      "DisableCaching": true,
+      "States": [
+        {
+          "Image": "imgs/keys/play",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Stop All",
+      "UUID": "com.yapdeck.soundboard.stop",
+      "Icon": "imgs/actions/stop",
+      "Tooltip": "Stops everything that is playing",
+      "Controllers": [
+        "Keypad"
+      ],
+      "UserTitleEnabled": false,
+      "DisableCaching": true,
+      "States": [
+        {
+          "Image": "imgs/keys/stop",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Voice",
+      "UUID": "com.yapdeck.soundboard.voice",
+      "Icon": "imgs/actions/voice",
+      "Tooltip": "Switches to a voice. Press again for your own voice",
+      "Controllers": [
+        "Keypad"
+      ],
+      "UserTitleEnabled": false,
+      "DisableCaching": true,
+      "States": [
+        {
+          "Image": "imgs/keys/voice",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Voice Effects",
+      "UUID": "com.yapdeck.soundboard.effects",
+      "Icon": "imgs/actions/effects",
+      "Tooltip": "Turns the voice effects on or off",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "UserTitleEnabled": false,
+      "DisableCaching": true,
+      "States": [
+        {
+          "Name": "Off",
+          "Image": "imgs/keys/effects-off",
+          "ShowTitle": false
+        },
+        {
+          "Name": "On",
+          "Image": "imgs/keys/effects-on",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Hear Myself",
+      "UUID": "com.yapdeck.soundboard.hear",
+      "Icon": "imgs/actions/hear",
+      "Tooltip": "Lets you hear your own changed voice",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "UserTitleEnabled": false,
+      "DisableCaching": true,
+      "States": [
+        {
+          "Name": "Off",
+          "Image": "imgs/keys/hear-off",
+          "ShowTitle": false
+        },
+        {
+          "Name": "On",
+          "Image": "imgs/keys/hear-on",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Volume",
+      "UUID": "com.yapdeck.soundboard.volume",
+      "Icon": "imgs/actions/volume",
+      "Tooltip": "Makes sounds louder or quieter, for you or for others",
+      "Controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "Encoder": {
+        "layout": "$B1",
+        "Icon": "imgs/keys/volume",
+        "TriggerDescription": {
+          "Rotate": "Change volume",
+          "Push": "Mute or unmute",
+          "Touch": "Mute or unmute"
+        }
+      },
+      "UserTitleEnabled": false,
+      "DisableCaching": true,
+      "States": [
+        {
+          "Image": "imgs/keys/volume",
+          "ShowTitle": false
+        }
+      ]
+    }
+  ]
+}

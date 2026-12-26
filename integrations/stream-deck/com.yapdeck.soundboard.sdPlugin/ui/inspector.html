@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Yapdeck</title>
+    <link rel="stylesheet" href="inspector.css" />
+  </head>
+  <body>
+    <main id="fields"></main>
+    <section id="connection">
+      <div class="row">
+        <span class="label">Yapdeck</span>
+        <span class="light" id="light"></span>
+        <span class="grow" id="status">Connecting…</span>
+        <button id="change" hidden>Change</button>
+      </div>
+      <form id="pair" hidden>
+        <p id="hint"></p>
+        <div class="row">
+          <label class="label" for="link">Link</label>
+          <input id="link" type="text" placeholder="http://192.168.1.20:5252/?key=…" spellcheck="false" autocomplete="off" />
+          <button>Connect</button>
+        </div>
+      </form>
+    </section>
+    <script src="inspector.js"></script>
+  </body>
+</html>

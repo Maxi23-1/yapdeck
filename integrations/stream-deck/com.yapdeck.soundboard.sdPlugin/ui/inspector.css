@@ -1,0 +1,193 @@
+/* Sits inside the Stream Deck app, so it follows its look: small type, labels on the left. */
+:root {
+  color-scheme: dark;
+  --field: #3d3d3d;
+  --dim: #969696;
+  --text: #d8d8d8;
+  --accent: #f59fe2;
+  --ink: #17130f;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+  padding: 10px 12px 14px 0;
+  background: #2d2d2d;
+  color: var(--text);
+  font: 12px/1.4 "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  user-select: none;
+}
+p {
+  margin: 0 0 8px 108px;
+  color: var(--dim);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  margin-bottom: 8px;
+}
+.row.top {
+  align-items: flex-start;
+}
+.label {
+  flex: none;
+  width: 100px;
+  text-align: end;
+}
+.label::after {
+  content: ":";
+}
+.row.top .label {
+  padding-top: 6px;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+input,
+select,
+button {
+  height: 28px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+}
+input,
+select {
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px;
+  user-select: text;
+}
+input::placeholder {
+  color: var(--dim);
+}
+button {
+  flex: none;
+  padding: 0 12px;
+}
+button:hover {
+  background: #4a4a4a;
+}
+:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 0;
+}
+.light {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dim);
+}
+.light.connected {
+  background: #7fdc95;
+}
+.light.badKey,
+.light.offline {
+  background: #ff8a7a;
+}
+#connection {
+  padding-top: 8px;
+}
+#fields:not(:empty) + #connection {
+  margin: 4px 0 0 12px;
+  border-top: 1px solid #3a3a3a;
+}
+#fields:not(:empty) + #connection .label {
+  width: 88px;
+}
+#fields:not(:empty) + #connection p {
+  margin-left: 96px;
+}
+
+/* One or the other */
+.choice {
+  display: flex;
+  flex: 1;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--field);
+}
+.choice button {
+  flex: 1;
+  height: 24px;
+  color: var(--dim);
+  background: none;
+}
+.choice [aria-pressed="true"] {
+  background: #5a5a5a;
+  color: #fff;
+}
+
+/* The searchable list */
+.picker {
+  flex: 1;
+  min-width: 0;
+  border-radius: 6px;
+  background: #262626;
+  overflow: hidden;
+}
+.picker input {
+  width: 100%;
+  height: 30px;
+  border-radius: 0;
+}
+.list {
+  height: 186px;
+  padding: 4px;
+  overflow-y: auto;
+}
+.list button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 34px;
+  padding: 0 8px 0 4px;
+  background: none;
+  text-align: start;
+  content-visibility: auto;
+  contain-intrinsic-height: 34px;
+}
+.list button:hover {
+  background: #353535;
+}
+.list button[aria-pressed="true"] {
+  background: #4a4a4a;
+  color: #fff;
+  font-weight: 600;
+}
+.list span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.list .mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--color, #4a4a4a);
+  color: var(--ink);
+  font-size: 15px;
+  overflow: visible;
+}
+.list small {
+  margin-inline-start: auto;
+  color: var(--dim);
+  font-weight: 400;
+}
+.list p {
+  margin: 14px 10px;
+  text-align: center;
+}

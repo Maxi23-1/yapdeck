@@ -1,0 +1,21 @@
+{
+  "name": "yapdeck-stream-deck",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc",
+    "build": "bun build src/plugin.ts --target=node --format=esm --minify --outfile=com.yapdeck.soundboard.sdPlugin/bin/plugin.mjs",
+    "validate": "bun run build && streamdeck validate com.yapdeck.soundboard.sdPlugin",
+    "pack": "bun run build && streamdeck pack com.yapdeck.soundboard.sdPlugin --output dist --force"
+  },
+  "dependencies": {
+    "@elgato/streamdeck": "^3.0.9",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@elgato/cli": "^1.10.8",
+    "@types/node": "^20.19.0",
+    "@types/ws": "^8.18.0",
+    "typescript": "^5.9.0"
+  }
+}
