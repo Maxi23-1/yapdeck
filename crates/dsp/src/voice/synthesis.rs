@@ -48,6 +48,7 @@ pub(crate) struct Synthesis {
     /// Correction applied to voiced grains.
     levelling: Ramp,
     levelling_on: bool,
+    confidence: f32,
     /// Recent energy of the voice before and after, without the correction.
     energy: (f32, f32),
     /// The same, summed since the last control tick.
@@ -64,6 +65,7 @@ impl Synthesis {
             noise: Noise::new(3),
             levelling: Ramp::new(1.0),
             levelling_on: false,
+            confidence: 0.0,
             energy: (0.0, 0.0),
             fresh_energy: (0.0, 0.0),
         }
@@ -75,6 +77,7 @@ impl Synthesis {
         self.voiced = false;
         self.levelling = Ramp::new(1.0);
         self.levelling_on = false;
+        self.confidence = 0.0;
         self.energy = (0.0, 0.0);
         self.fresh_energy = (0.0, 0.0);
     }
@@ -132,7 +135,9 @@ impl Synthesis {
         self.energy.1 += (output - self.energy.1) * blend;
         let ratio = (self.energy.0 + 1e-9) / (self.energy.1 + 1e-9);
         let (low, high) = LEVELLING_RANGE.into_inner();
-        self.levelling.set(ratio.sqrt().clamp(low, high));
+        // The first pulses say little about the voice, so the correction is phased in.
+        self.confidence += (1.0 - self.confidence) * blend;
+        self.levelling.set(1.0 + (ratio.sqrt().clamp(low, high) - 1.0) * self.confidence);
     }
 
     fn rise(&self, mark: &Mark) -> f32 {

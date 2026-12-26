@@ -128,7 +128,7 @@ fn stereo_stays_in_place() {
     let stereo: Vec<f32> = left.iter().flat_map(|&x| [x, 0.4 * x]).collect();
     let edit = ClipEdit { speed: 0.8, pitch: 3.0, ..ClipEdit::default() };
     let output = render_clip(&stereo, 2, RATE, &edit);
-    let (l, r): (Vec<f32>, Vec<f32>) = output.chunks_exact(2).map(|f| (f[0], f[1])).unzip();
+    let (l, r): (Vec<f32>, Vec<f32>) = output.as_chunks().0.iter().map(|&[l, r]| (l, r)).unzip();
     let error: Vec<f32> = l.iter().zip(&r).map(|(l, r)| r - 0.4 * l).collect();
     assert!(db(rms(&error)) - db(rms(&r)) < -50.0);
 }

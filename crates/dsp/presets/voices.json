@@ -29,7 +29,7 @@
     "look": { "body": "round", "eyes": "big", "mouth": "smile", "top": "leaf" },
     "chain": [
       { "kind": "pitch", "params": { "pitch": 4, "formant": 2 } },
-      { "kind": "gain", "params": { "gain": -0.1 } }
+      { "kind": "gain", "params": { "gain": 0 } }
     ]
   },
   {
@@ -42,7 +42,7 @@
     "chain": [
       { "kind": "pitch", "params": { "pitch": -6, "formant": -2.6 } },
       { "kind": "eq", "params": { "bass": 2, "treble": 1 } },
-      { "kind": "gain", "params": { "gain": -0.5 } }
+      { "kind": "gain", "params": { "gain": -0.4 } }
     ]
   },
   {
@@ -55,7 +55,7 @@
     "chain": [
       { "kind": "pitch", "params": { "pitch": 6, "formant": 3 } },
       { "kind": "exciter", "params": { "amount": 15, "freq": 3200 } },
-      { "kind": "gain", "params": { "gain": -0.2 } }
+      { "kind": "gain", "params": { "gain": -0.1 } }
     ]
   },
   {
@@ -68,7 +68,7 @@
     "chain": [
       { "kind": "pitch", "params": { "pitch": 1.5, "formant": 1.8 } },
       { "kind": "vibrato", "params": { "rate": 1.1, "depth": 1.9, "wander": 100 } },
-      { "kind": "gain", "params": { "gain": -0.2 } }
+      { "kind": "gain", "params": { "gain": -0.1 } }
     ]
   },
   {
@@ -108,7 +108,7 @@
     "look": { "body": "ghost", "eyes": "sleepy", "mouth": "small", "top": "none" },
     "chain": [
       { "kind": "whisper", "params": { "amount": 100, "air": 55, "formant": 0, "smear": 8 } },
-      { "kind": "gain", "params": { "gain": 1.5 } }
+      { "kind": "gain", "params": { "gain": 1.4 } }
     ]
   },
   {
@@ -121,7 +121,7 @@
     "chain": [
       { "kind": "pitch", "params": { "pitch": -2.5, "formant": 2.4 } },
       { "kind": "eq", "params": { "mid_freq": 900, "mid": 3 } },
-      { "kind": "gain", "params": { "gain": -1.4 } }
+      { "kind": "gain", "params": { "gain": -1.5 } }
     ]
   },
   {
@@ -135,7 +135,7 @@
       { "kind": "pitch", "params": { "pitch": -4, "formant": 0 } },
       { "kind": "growl", "params": { "depth": 52, "rate": 30, "chaos": 80, "rasp": 30 } },
       { "kind": "eq", "params": { "bass": 4, "treble": -4 } },
-      { "kind": "gain", "params": { "gain": -2.3 } }
+      { "kind": "gain", "params": { "gain": -2.4 } }
     ]
   },
   {
@@ -185,7 +185,7 @@
     "color": "#87e08b",
     "look": { "body": "wide", "eyes": "dot", "mouth": "small", "top": "crown" },
     "chain": [
-      { "kind": "pitch", "params": { "pitch": -7, "formant": 6 } },
+      { "kind": "pitch", "params": { "pitch": -7, "formant": 4.8 } },
       { "kind": "gain", "params": { "gain": -0.4 } }
     ]
   },
@@ -197,9 +197,9 @@
     "color": "#b4b6fd",
     "look": { "body": "round", "eyes": "three", "mouth": "teeth", "top": "none" },
     "chain": [
-      { "kind": "pitch", "params": { "pitch": 10, "formant": 8 } },
+      { "kind": "pitch", "params": { "pitch": 10, "formant": 6.5 } },
       { "kind": "vibrato", "params": { "rate": 4, "depth": 0.3, "wander": 80 } },
-      { "kind": "gain", "params": { "gain": -0.4 } }
+      { "kind": "gain", "params": { "gain": -0.2 } }
     ]
   },
   {
@@ -229,7 +229,7 @@
       { "kind": "vibrato", "params": { "rate": 0.7, "depth": 2.4, "wander": 100 } },
       { "kind": "eq", "params": { "treble": -6, "high_cut": 6000 } },
       { "kind": "chorus", "params": { "rate": 0.4, "depth": 5, "spread": 20, "mix": 25 } },
-      { "kind": "gain", "params": { "gain": 1 } }
+      { "kind": "gain", "params": { "gain": 1.1 } }
     ]
   },
   {
@@ -270,7 +270,7 @@
       { "kind": "pitch", "params": { "pitch": -0.5, "formant": 1.8 } },
       { "kind": "vibrato", "params": { "rate": 5.2, "depth": 0.8, "wander": 80 } },
       { "kind": "growl", "params": { "depth": 48, "rate": 52, "chaos": 90, "rasp": 28 } },
-      { "kind": "gain", "params": { "gain": -1.6 } }
+      { "kind": "gain", "params": { "gain": -1.5 } }
     ]
   },
   {
@@ -284,7 +284,7 @@
       { "kind": "pitch", "params": { "pitch": -1, "formant": -5 } },
       { "kind": "wah", "params": { "follow": 0, "freq": 620, "range": 1.2, "rate": 3.4, "resonance": 2.5, "mix": 85 } },
       { "kind": "eq", "params": { "treble": -14, "high_cut": 2100 } },
-      { "kind": "gain", "params": { "gain": 1.8 } }
+      { "kind": "gain", "params": { "gain": 1.9 } }
     ]
   },
   {
@@ -326,7 +326,7 @@
       { "kind": "pitch", "params": { "pitch": -4, "formant": 3.5 } },
       { "kind": "vibrato", "params": { "rate": 5.5, "depth": 0.7, "wander": 20 } },
       { "kind": "eq", "params": { "mid_freq": 1500, "mid": 5 } },
-      { "kind": "gain", "params": { "gain": -1.6 } }
+      { "kind": "gain", "params": { "gain": -1.5 } }
     ]
   },
   {
@@ -337,10 +337,10 @@
     "color": "#79e2ff",
     "look": { "body": "square", "eyes": "visor", "mouth": "small", "top": "tophat" },
     "chain": [
-      { "kind": "pitch", "params": { "pitch": 8, "formant": 6 } },
+      { "kind": "pitch", "params": { "pitch": 8, "formant": 4.6 } },
       { "kind": "radio", "params": { "low": 500, "high": 6000, "honk": 5, "grit": 15, "mix": 100 } },
       { "kind": "compressor", "params": { "threshold": -28, "ratio": 4, "attack": 5, "release": 120, "makeup": 6 } },
-      { "kind": "gain", "params": { "gain": 1.6 } }
+      { "kind": "gain", "params": { "gain": 1.8 } }
     ]
   },
   {
@@ -364,10 +364,10 @@
     "color": "#a1ce80",
     "look": { "body": "spiky", "eyes": "angry", "mouth": "fangs", "top": "horns" },
     "chain": [
-      { "kind": "harmonizer", "params": { "voices": 2, "formant": -3, "dry": 0, "wet": 100, "drift": 25, "voice1": -7, "voice2": -19 } },
+      { "kind": "harmonizer", "params": { "voices": 2, "formant": -2.2, "dry": 0, "wet": 100, "drift": 25, "voice1": -7, "voice2": -19 } },
       { "kind": "eq", "params": { "bass": 4, "treble": 2 } },
-      { "kind": "reverb", "params": { "size": 65, "decay": 2.4, "damping": 3500, "predelay": 12, "mix": 26 } },
-      { "kind": "gain", "params": { "gain": -1.8 } }
+      { "kind": "reverb", "params": { "size": 65, "decay": 2.2, "damping": 3800, "predelay": 12, "mix": 20 } },
+      { "kind": "gain", "params": { "gain": -1.6 } }
     ]
   },
   {
@@ -393,10 +393,10 @@
     "color": "#fdb48e",
     "look": { "body": "cloud", "eyes": "cyclops", "mouth": "open", "top": "none" },
     "chain": [
-      { "kind": "pitch", "params": { "pitch": -12, "formant": -5 } },
-      { "kind": "echo", "params": { "time": 410, "feedback": 45, "tone": 1800, "mix": 22 } },
-      { "kind": "reverb", "params": { "size": 100, "decay": 9, "damping": 2200, "predelay": 12, "mix": 52 } },
-      { "kind": "gain", "params": { "gain": -1.3 } }
+      { "kind": "pitch", "params": { "pitch": -12, "formant": -4 } },
+      { "kind": "echo", "params": { "time": 410, "feedback": 40, "tone": 1800, "mix": 18 } },
+      { "kind": "reverb", "params": { "size": 100, "decay": 8, "damping": 2600, "predelay": 12, "mix": 40 } },
+      { "kind": "gain", "params": { "gain": -0.6 } }
     ]
   },
   {
@@ -409,7 +409,7 @@
     "chain": [
       { "kind": "pitch", "params": { "pitch": -5.5, "formant": -3.8 } },
       { "kind": "eq", "params": { "high_cut": 4200, "bass": 3 } },
-      { "kind": "gain", "params": { "gain": -0.5 } }
+      { "kind": "gain", "params": { "gain": -0.6 } }
     ]
   },
   {
@@ -420,11 +420,11 @@
     "color": "#f5b8fd",
     "look": { "body": "ghost", "eyes": "big", "mouth": "open", "top": "halo" },
     "chain": [
-      { "kind": "pitch", "params": { "pitch": 3, "formant": 1 } },
+      { "kind": "pitch", "params": { "pitch": 3, "formant": 0.5 } },
       { "kind": "whisper", "params": { "amount": 65, "air": 70, "formant": 0, "smear": 8 } },
-      { "kind": "chorus", "params": { "rate": 0.5, "depth": 4, "spread": 18, "mix": 45 } },
-      { "kind": "reverb", "params": { "size": 80, "decay": 4.5, "damping": 6500, "predelay": 12, "mix": 45 } },
-      { "kind": "gain", "params": { "gain": 2.2 } }
+      { "kind": "chorus", "params": { "rate": 0.5, "depth": 4, "spread": 18, "mix": 35 } },
+      { "kind": "reverb", "params": { "size": 80, "decay": 3.8, "damping": 6500, "predelay": 12, "mix": 32 } },
+      { "kind": "gain", "params": { "gain": 3.4 } }
     ]
   },
   {
@@ -437,7 +437,7 @@
     "chain": [
       { "kind": "harmonizer", "params": { "voices": 2, "formant": 0, "dry": 80, "wet": 90, "drift": 60, "voice1": -3, "voice2": -3.3 } },
       { "kind": "echo", "params": { "time": 95, "feedback": 18, "tone": 4500, "mix": 25 } },
-      { "kind": "gain", "params": { "gain": -2.3 } }
+      { "kind": "gain", "params": { "gain": -2.2 } }
     ]
   },
   {
@@ -467,7 +467,7 @@
       { "kind": "resonator", "params": { "note": 145, "ring": 72, "damping": 2600, "shape": 1, "mix": 45 } },
       { "kind": "distortion", "params": { "shape": 0, "drive": 14, "tone": 4200, "mix": 100 } },
       { "kind": "reverb", "params": { "size": 45, "decay": 1.8, "damping": 2800, "predelay": 12, "mix": 18 } },
-      { "kind": "gain", "params": { "gain": 1.4 } }
+      { "kind": "gain", "params": { "gain": 1.5 } }
     ]
   },
   {
@@ -479,10 +479,10 @@
     "look": { "body": "bean", "eyes": "cross", "mouth": "smile", "top": "leaf" },
     "chain": [
       { "kind": "pitch", "params": { "pitch": 9, "formant": 2.5 } },
-      { "kind": "tape", "params": { "wow": 75, "flutter": 50, "wear": 65, "stalls": 0 } },
-      { "kind": "crusher", "params": { "bits": 8, "rate": 9000, "mix": 55 } },
-      { "kind": "reverb", "params": { "size": 50, "decay": 2.6, "damping": 4000, "predelay": 12, "mix": 28 } },
-      { "kind": "gain", "params": { "gain": -5.3 } }
+      { "kind": "tape", "params": { "wow": 75, "flutter": 45, "wear": 50, "stalls": 0 } },
+      { "kind": "crusher", "params": { "bits": 8, "rate": 10000, "mix": 45 } },
+      { "kind": "reverb", "params": { "size": 50, "decay": 2.2, "damping": 4500, "predelay": 12, "mix": 19 } },
+      { "kind": "gain", "params": { "gain": -4.5 } }
     ]
   },
   {
@@ -523,10 +523,10 @@
     "look": { "body": "spiky", "eyes": "three", "mouth": "zigzag", "top": "antenna" },
     "chain": [
       { "kind": "pitch", "params": { "pitch": -4, "formant": -3 } },
-      { "kind": "backwards", "params": { "chunk": 240, "mix": 45 } },
-      { "kind": "phaser", "params": { "rate": 0.2, "depth": 90, "feedback": 60, "mix": 45 } },
-      { "kind": "reverb", "params": { "size": 85, "decay": 4, "damping": 3000, "predelay": 12, "mix": 38 } },
-      { "kind": "gain", "params": { "gain": 3.7 } }
+      { "kind": "backwards", "params": { "chunk": 240, "mix": 36 } },
+      { "kind": "phaser", "params": { "rate": 0.2, "depth": 90, "feedback": 60, "mix": 40 } },
+      { "kind": "reverb", "params": { "size": 85, "decay": 3.6, "damping": 3200, "predelay": 12, "mix": 26 } },
+      { "kind": "gain", "params": { "gain": 4.1 } }
     ]
   },
   {
@@ -551,11 +551,11 @@
     "color": "#c5de79",
     "look": { "body": "hex", "eyes": "angry", "mouth": "grill", "top": "crown" },
     "chain": [
-      { "kind": "harmonizer", "params": { "voices": 3, "formant": -4.6, "dry": 0, "wet": 100, "drift": 35, "voice1": -8, "voice2": -20, "voice3": -7.6 } },
-      { "kind": "distortion", "params": { "shape": 0, "drive": 18, "tone": 5200, "mix": 100 } },
-      { "kind": "echo", "params": { "time": 230, "feedback": 22, "tone": 2500, "mix": 14 } },
-      { "kind": "reverb", "params": { "size": 70, "decay": 2.8, "damping": 3500, "predelay": 12, "mix": 24 } },
-      { "kind": "gain", "params": { "gain": 1.1 } }
+      { "kind": "harmonizer", "params": { "voices": 3, "formant": -3.4, "dry": 0, "wet": 100, "drift": 35, "voice1": -8, "voice2": -20, "voice3": -7.6 } },
+      { "kind": "distortion", "params": { "shape": 0, "drive": 17, "tone": 6000, "mix": 100 } },
+      { "kind": "echo", "params": { "time": 230, "feedback": 18, "tone": 2500, "mix": 11 } },
+      { "kind": "reverb", "params": { "size": 70, "decay": 2.4, "damping": 3800, "predelay": 12, "mix": 18 } },
+      { "kind": "gain", "params": { "gain": 1.3 } }
     ]
   },
   {
@@ -567,7 +567,7 @@
     "look": { "body": "bot", "eyes": "dot", "mouth": "flat", "top": "antenna" },
     "chain": [
       { "kind": "robot", "params": { "note": 112, "formant": 0, "flatness": 100 } },
-      { "kind": "gain", "params": { "gain": -0.2 } }
+      { "kind": "gain", "params": { "gain": -0.1 } }
     ]
   },
   {
@@ -581,7 +581,7 @@
       { "kind": "robot", "params": { "note": 150, "formant": 1.5, "flatness": 100 } },
       { "kind": "resonator", "params": { "note": 420, "ring": 66, "damping": 6000, "shape": 0, "mix": 50 } },
       { "kind": "radio", "params": { "low": 300, "high": 6000, "honk": 6, "grit": 10, "mix": 100 } },
-      { "kind": "gain", "params": { "gain": -0.8 } }
+      { "kind": "gain", "params": { "gain": -0.9 } }
     ]
   },
   {
@@ -608,7 +608,7 @@
       { "kind": "autotune", "params": { "key": 0, "scale": 0, "speed": 0, "amount": 100, "transpose": 0, "formant": 0.5 } },
       { "kind": "flanger", "params": { "rate": 0.08, "depth": 1.2, "feedback": 55, "mix": 42 } },
       { "kind": "exciter", "params": { "amount": 20, "freq": 3200 } },
-      { "kind": "gain", "params": { "gain": 1.9 } }
+      { "kind": "gain", "params": { "gain": 2 } }
     ]
   },
   {
@@ -623,7 +623,7 @@
       { "kind": "stutter", "params": { "rate": 1.2, "slice": 75, "repeats": 3, "slide": 0 } },
       { "kind": "dropout", "params": { "style": 1, "rate": 1.5, "length": 90, "depth": 100 } },
       { "kind": "crusher", "params": { "bits": 7, "rate": 9000, "mix": 60 } },
-      { "kind": "gain", "params": { "gain": 0 } }
+      { "kind": "gain", "params": { "gain": 0.2 } }
     ]
   },
   {
@@ -634,10 +634,11 @@
     "color": "#8edefe",
     "look": { "body": "wide", "eyes": "cyclops", "mouth": "grill", "top": "horns" },
     "chain": [
-      { "kind": "robot", "params": { "note": 62, "formant": -4, "flatness": 100 } },
-      { "kind": "distortion", "params": { "shape": 1, "drive": 20, "tone": 5200, "mix": 100 } },
-      { "kind": "reverb", "params": { "size": 40, "decay": 1.2, "damping": 3500, "predelay": 12, "mix": 14 } },
-      { "kind": "gain", "params": { "gain": 2.6 } }
+      { "kind": "robot", "params": { "note": 62, "formant": -2.6, "flatness": 100 } },
+      { "kind": "distortion", "params": { "shape": 1, "drive": 18, "tone": 6000, "mix": 100 } },
+      { "kind": "eq", "params": { "bass": 4, "treble": 3 } },
+      { "kind": "reverb", "params": { "size": 40, "decay": 1, "damping": 3500, "predelay": 12, "mix": 11 } },
+      { "kind": "gain", "params": { "gain": 2.4 } }
     ]
   },
   {
@@ -665,7 +666,7 @@
       { "kind": "ringmod", "params": { "freq": 740, "edge": 30, "mix": 55 } },
       { "kind": "crusher", "params": { "bits": 6, "rate": 8000, "mix": 70 } },
       { "kind": "radio", "params": { "low": 350, "high": 3800, "honk": 6, "grit": 30, "mix": 100 } },
-      { "kind": "gain", "params": { "gain": -2.8 } }
+      { "kind": "gain", "params": { "gain": -2.7 } }
     ]
   },
   {
@@ -676,10 +677,10 @@
     "color": "#c6cefc",
     "look": { "body": "hex", "eyes": "three", "mouth": "grill", "top": "bolt" },
     "chain": [
-      { "kind": "vocoder", "params": { "carrier": 6, "note": 78, "formant": -2, "response": 14, "sibilance": 50, "mix": 100 } },
-      { "kind": "ringmod", "params": { "freq": 38, "edge": 0, "mix": 35 } },
-      { "kind": "reverb", "params": { "size": 70, "decay": 2.2, "damping": 4500, "predelay": 12, "mix": 24 } },
-      { "kind": "gain", "params": { "gain": 6.3 } }
+      { "kind": "vocoder", "params": { "carrier": 6, "note": 78, "formant": 0, "response": 9, "sibilance": 60, "mix": 100 } },
+      { "kind": "ringmod", "params": { "freq": 38, "edge": 0, "mix": 16 } },
+      { "kind": "reverb", "params": { "size": 70, "decay": 1.8, "damping": 4500, "predelay": 12, "mix": 17 } },
+      { "kind": "gain", "params": { "gain": 4.2 } }
     ]
   },
   {
@@ -703,10 +704,10 @@
     "color": "#4fd5d2",
     "look": { "body": "drop", "eyes": "cyclops", "mouth": "grill", "top": "antenna" },
     "chain": [
-      { "kind": "vocoder", "params": { "carrier": 5, "note": 147, "formant": 1, "response": 14, "sibilance": 55, "mix": 100 } },
-      { "kind": "echo", "params": { "time": 260, "feedback": 38, "tone": 3000, "mix": 24 } },
+      { "kind": "vocoder", "params": { "carrier": 5, "note": 147, "formant": 0, "response": 8, "sibilance": 60, "mix": 100 } },
+      { "kind": "echo", "params": { "time": 260, "feedback": 32, "tone": 3000, "mix": 18 } },
       { "kind": "radio", "params": { "low": 260, "high": 5000, "honk": 3, "grit": 12, "mix": 100 } },
-      { "kind": "gain", "params": { "gain": 2.8 } }
+      { "kind": "gain", "params": { "gain": 2.7 } }
     ]
   },
   {
@@ -793,7 +794,7 @@
       { "kind": "pitch", "params": { "pitch": -5, "formant": -6 } },
       { "kind": "growl", "params": { "depth": 48, "rate": 46, "chaos": 70, "rasp": 32 } },
       { "kind": "eq", "params": { "bass": 3 } },
-      { "kind": "gain", "params": { "gain": -2.8 } }
+      { "kind": "gain", "params": { "gain": -2.9 } }
     ]
   },
   {
@@ -807,7 +808,7 @@
       { "kind": "pitch", "params": { "pitch": 5, "formant": 4 } },
       { "kind": "growl", "params": { "depth": 88, "rate": 78, "chaos": 45, "rasp": 75 } },
       { "kind": "eq", "params": { "low_cut": 350, "mid_freq": 1500, "mid": 9, "width": 1.2 } },
-      { "kind": "gain", "params": { "gain": -7 } }
+      { "kind": "gain", "params": { "gain": -7.1 } }
     ]
   },
   {
@@ -823,7 +824,7 @@
       { "kind": "eq", "params": { "low_cut": 400, "mid_freq": 2600, "mid": 8 } },
       { "kind": "stutter", "params": { "rate": 1.1, "slice": 320, "repeats": 1, "slide": 0 } },
       { "kind": "echo", "params": { "time": 330, "feedback": 12, "tone": 4500, "mix": 20 } },
-      { "kind": "gain", "params": { "gain": -5.1 } }
+      { "kind": "gain", "params": { "gain": -5 } }
     ]
   },
   {
@@ -836,8 +837,8 @@
     "chain": [
       { "kind": "harmonizer", "params": { "voices": 2, "formant": -6, "dry": 0, "wet": 100, "drift": 25, "voice1": -10, "voice2": -22 } },
       { "kind": "growl", "params": { "depth": 42, "rate": 28, "chaos": 80, "rasp": 30 } },
-      { "kind": "reverb", "params": { "size": 85, "decay": 3.4, "damping": 2600, "predelay": 12, "mix": 30 } },
-      { "kind": "gain", "params": { "gain": -2.3 } }
+      { "kind": "reverb", "params": { "size": 85, "decay": 3, "damping": 3000, "predelay": 12, "mix": 22 } },
+      { "kind": "gain", "params": { "gain": -2 } }
     ]
   },
   {
@@ -851,9 +852,9 @@
       { "kind": "pitch", "params": { "pitch": 9, "formant": 3.5 } },
       { "kind": "exciter", "params": { "amount": 45, "freq": 3200 } },
       { "kind": "chorus", "params": { "rate": 1.4, "depth": 2.5, "spread": 9, "mix": 45 } },
-      { "kind": "echo", "params": { "time": 170, "feedback": 42, "tone": 9000, "mix": 26 } },
-      { "kind": "reverb", "params": { "size": 45, "decay": 2.2, "damping": 11000, "predelay": 12, "mix": 22 } },
-      { "kind": "gain", "params": { "gain": 0 } }
+      { "kind": "echo", "params": { "time": 170, "feedback": 36, "tone": 9000, "mix": 20 } },
+      { "kind": "reverb", "params": { "size": 45, "decay": 2, "damping": 11000, "predelay": 12, "mix": 17 } },
+      { "kind": "gain", "params": { "gain": 0.3 } }
     ]
   },
   {
@@ -865,9 +866,9 @@
     "look": { "body": "round", "eyes": "angry", "mouth": "small", "top": "antenna" },
     "chain": [
       { "kind": "vocoder", "params": { "carrier": 0, "note": 212, "formant": 3, "response": 14, "sibilance": 40, "mix": 100 } },
-      { "kind": "tremolo", "params": { "rate": 33, "depth": 45, "chop": 0 } },
-      { "kind": "resonator", "params": { "note": 640, "ring": 55, "damping": 6000, "shape": 0, "mix": 35 } },
-      { "kind": "gain", "params": { "gain": 5.3 } }
+      { "kind": "tremolo", "params": { "rate": 33, "depth": 32, "chop": 0 } },
+      { "kind": "resonator", "params": { "note": 640, "ring": 50, "damping": 6000, "shape": 0, "mix": 28 } },
+      { "kind": "gain", "params": { "gain": 4.8 } }
     ]
   },
   {
@@ -909,9 +910,9 @@
       { "kind": "pitch", "params": { "pitch": -11, "formant": -4 } },
       { "kind": "phaser", "params": { "rate": 0.25, "depth": 100, "feedback": 65, "mix": 60 } },
       { "kind": "wah", "params": { "follow": 0, "freq": 700, "range": 1.6, "rate": 0.6, "resonance": 2, "mix": 50 } },
-      { "kind": "reverb", "params": { "size": 90, "decay": 4.5, "damping": 2400, "predelay": 12, "mix": 36 } },
+      { "kind": "reverb", "params": { "size": 90, "decay": 4, "damping": 2800, "predelay": 12, "mix": 26 } },
       { "kind": "ambience", "params": { "place": 5, "level": -34, "gated": 0, "tone": 20000 } },
-      { "kind": "gain", "params": { "gain": 2.2 } }
+      { "kind": "gain", "params": { "gain": 2.5 } }
     ]
   },
   {
@@ -922,15 +923,15 @@
     "color": "#d4bd62",
     "look": { "body": "tall", "eyes": "dot", "mouth": "open", "top": "leaf" },
     "chain": [
-      { "kind": "pitch", "params": { "pitch": -6, "formant": -8 } },
+      { "kind": "pitch", "params": { "pitch": -6, "formant": -6 } },
       { "kind": "eq", "params": { "bass": 5, "treble": 3 } },
       { "kind": "echo", "params": { "time": 140, "feedback": 15, "tone": 2200, "mix": 12 } },
-      { "kind": "gain", "params": { "gain": -1.6 } }
+      { "kind": "gain", "params": { "gain": -1.4 } }
     ]
   },
   {
-    "id": "frog-prince",
-    "name": "Frog Prince",
+    "id": "royal-frog",
+    "name": "Royal Frog",
     "category": "Creatures",
     "about": "One kiss and he sues.",
     "color": "#9cdbfd",
@@ -969,7 +970,7 @@
       { "kind": "whisper", "params": { "amount": 55, "air": 100, "formant": 0, "smear": 8 } },
       { "kind": "phaser", "params": { "rate": 0.3, "depth": 70, "feedback": 30, "mix": 35 } },
       { "kind": "exciter", "params": { "amount": 30, "freq": 4500 } },
-      { "kind": "gain", "params": { "gain": 4 } }
+      { "kind": "gain", "params": { "gain": 3.9 } }
     ]
   },
   {
@@ -1041,7 +1042,7 @@
       { "kind": "resonator", "params": { "note": 310, "ring": 45, "damping": 3000, "shape": 0, "mix": 25 } },
       { "kind": "ambience", "params": { "place": 6, "level": -37, "gated": 0, "tone": 20000 } },
       { "kind": "echo", "params": { "time": 65, "feedback": 20, "tone": 2500, "mix": 18 } },
-      { "kind": "gain", "params": { "gain": -3.4 } }
+      { "kind": "gain", "params": { "gain": -3.3 } }
     ]
   },
   {
@@ -1056,7 +1057,7 @@
       { "kind": "reverb", "params": { "size": 12, "decay": 0.45, "damping": 6500, "predelay": 2, "mix": 34 } },
       { "kind": "ambience", "params": { "place": 4, "level": -42, "gated": 0, "tone": 20000 } },
       { "kind": "ambience", "params": { "place": 2, "level": -48, "gated": 0, "tone": 2500 } },
-      { "kind": "gain", "params": { "gain": -2.8 } }
+      { "kind": "gain", "params": { "gain": -2.7 } }
     ]
   },
   {
@@ -1070,7 +1071,7 @@
       { "kind": "crusher", "params": { "bits": 5, "rate": 7000, "mix": 85 } },
       { "kind": "dropout", "params": { "style": 0, "rate": 3.2, "length": 55, "depth": 100 } },
       { "kind": "ambience", "params": { "place": 4, "level": -33, "gated": 0, "tone": 20000 } },
-      { "kind": "gain", "params": { "gain": 0.9 } }
+      { "kind": "gain", "params": { "gain": 1 } }
     ]
   },
   {
@@ -1112,7 +1113,7 @@
       { "kind": "compressor", "params": { "threshold": -35, "ratio": 8, "attack": 5, "release": 120, "makeup": 8 } },
       { "kind": "radio", "params": { "low": 650, "high": 3800, "honk": 10, "grit": 30, "mix": 100 } },
       { "kind": "ambience", "params": { "place": 2, "level": -35, "gated": 0, "tone": 20000 } },
-      { "kind": "gain", "params": { "gain": 4.5 } }
+      { "kind": "gain", "params": { "gain": 4.4 } }
     ]
   },
   {
@@ -1141,7 +1142,7 @@
       { "kind": "radio", "params": { "low": 700, "high": 5500, "honk": 10, "grit": 45, "mix": 100 } },
       { "kind": "crusher", "params": { "bits": 5, "rate": 9000, "mix": 70 } },
       { "kind": "tape", "params": { "wow": 30, "flutter": 55, "wear": 0, "stalls": 0 } },
-      { "kind": "gain", "params": { "gain": -5 } }
+      { "kind": "gain", "params": { "gain": -5.1 } }
     ]
   },
   {
@@ -1157,7 +1158,7 @@
       { "kind": "radio", "params": { "low": 330, "high": 3200, "honk": 6, "grit": 36, "mix": 100 } },
       { "kind": "ambience", "params": { "place": 6, "level": -33, "gated": 0, "tone": 1500 } },
       { "kind": "reverb", "params": { "size": 20, "decay": 0.6, "damping": 5500, "predelay": 12, "mix": 14 } },
-      { "kind": "gain", "params": { "gain": 0.2 } }
+      { "kind": "gain", "params": { "gain": 0.3 } }
     ]
   },
   {
@@ -1171,7 +1172,7 @@
       { "kind": "robot", "params": { "note": 176, "formant": 1, "flatness": 100 } },
       { "kind": "crusher", "params": { "bits": 3.6, "rate": 6500, "mix": 100 } },
       { "kind": "eq", "params": { "high_cut": 7000 } },
-      { "kind": "gain", "params": { "gain": -0.5 } }
+      { "kind": "gain", "params": { "gain": -0.4 } }
     ]
   },
   {
@@ -1182,9 +1183,9 @@
     "color": "#f9a878",
     "look": { "body": "drop", "eyes": "wink", "mouth": "open", "top": "none" },
     "chain": [
-      { "kind": "reverb", "params": { "size": 18, "decay": 1.3, "damping": 12000, "predelay": 3, "mix": 42 } },
+      { "kind": "reverb", "params": { "size": 16, "decay": 1.1, "damping": 12000, "predelay": 3, "mix": 33 } },
       { "kind": "exciter", "params": { "amount": 12, "freq": 3200 } },
-      { "kind": "gain", "params": { "gain": -2.4 } }
+      { "kind": "gain", "params": { "gain": -1.1 } }
     ]
   },
   {
@@ -1196,7 +1197,7 @@
     "look": { "body": "ghost", "eyes": "dot", "mouth": "smile", "top": "halo" },
     "chain": [
       { "kind": "reverb", "params": { "size": 100, "decay": 8, "damping": 7500, "predelay": 35, "mix": 44 } },
-      { "kind": "gain", "params": { "gain": -1.3 } }
+      { "kind": "gain", "params": { "gain": -1.2 } }
     ]
   },
   {
@@ -1207,9 +1208,9 @@
     "color": "#f7a5fa",
     "look": { "body": "round", "eyes": "big", "mouth": "open", "top": "horns" },
     "chain": [
-      { "kind": "echo", "params": { "time": 410, "feedback": 55, "tone": 1900, "mix": 40 } },
-      { "kind": "reverb", "params": { "size": 80, "decay": 3.4, "damping": 2200, "predelay": 25, "mix": 34 } },
-      { "kind": "gain", "params": { "gain": -1.7 } }
+      { "kind": "echo", "params": { "time": 410, "feedback": 50, "tone": 2000, "mix": 34 } },
+      { "kind": "reverb", "params": { "size": 80, "decay": 3.2, "damping": 2400, "predelay": 25, "mix": 28 } },
+      { "kind": "gain", "params": { "gain": -0.9 } }
     ]
   },
   {
@@ -1225,7 +1226,7 @@
       { "kind": "echo", "params": { "time": 290, "feedback": 30, "tone": 3500, "mix": 26 } },
       { "kind": "reverb", "params": { "size": 95, "decay": 3, "damping": 4000, "predelay": 40, "mix": 28 } },
       { "kind": "ambience", "params": { "place": 7, "level": -36, "gated": 0, "tone": 20000 } },
-      { "kind": "gain", "params": { "gain": -1.2 } }
+      { "kind": "gain", "params": { "gain": -1.3 } }
     ]
   },
   {
@@ -1240,7 +1241,7 @@
       { "kind": "vibrato", "params": { "rate": 0.9, "depth": 0.7, "wander": 70 } },
       { "kind": "wah", "params": { "follow": 0, "freq": 420, "range": 1, "rate": 0.45, "resonance": 1.6, "mix": 55 } },
       { "kind": "ambience", "params": { "place": 5, "level": -28, "gated": 30, "tone": 20000 } },
-      { "kind": "gain", "params": { "gain": 2.3 } }
+      { "kind": "gain", "params": { "gain": 2.4 } }
     ]
   },
   {
@@ -1266,7 +1267,7 @@
     "chain": [
       { "kind": "resonator", "params": { "note": 172, "ring": 82, "damping": 3600, "shape": 1, "mix": 68 } },
       { "kind": "eq", "params": { "low_cut": 100, "high_cut": 5500 } },
-      { "kind": "gain", "params": { "gain": -1.7 } }
+      { "kind": "gain", "params": { "gain": -1.8 } }
     ]
   },
   {
@@ -1277,10 +1278,10 @@
     "color": "#d2c8fe",
     "look": { "body": "bean", "eyes": "cyclops", "mouth": "open", "top": "headset" },
     "chain": [
-      { "kind": "resonator", "params": { "note": 74, "ring": 58, "damping": 2600, "shape": 0, "mix": 35 } },
-      { "kind": "echo", "params": { "time": 150, "feedback": 58, "tone": 2600, "mix": 34 } },
-      { "kind": "reverb", "params": { "size": 70, "decay": 2.6, "damping": 2800, "predelay": 12, "mix": 28 } },
-      { "kind": "gain", "params": { "gain": -1.5 } }
+      { "kind": "resonator", "params": { "note": 74, "ring": 52, "damping": 2600, "shape": 0, "mix": 28 } },
+      { "kind": "echo", "params": { "time": 150, "feedback": 50, "tone": 2600, "mix": 29 } },
+      { "kind": "reverb", "params": { "size": 70, "decay": 2.2, "damping": 2800, "predelay": 12, "mix": 21 } },
+      { "kind": "gain", "params": { "gain": -1 } }
     ]
   },
   {
@@ -1294,7 +1295,7 @@
       { "kind": "eq", "params": { "low_cut": 180, "treble": 2 } },
       { "kind": "tremolo", "params": { "rate": 1.3, "depth": 25, "chop": 0 } },
       { "kind": "ambience", "params": { "place": 1, "level": -23, "gated": 0, "tone": 20000 } },
-      { "kind": "gain", "params": { "gain": 2 } }
+      { "kind": "gain", "params": { "gain": 1.9 } }
     ]
   },
   {
@@ -1308,7 +1309,7 @@
       { "kind": "eq", "params": { "bass": 2, "treble": -3 } },
       { "kind": "reverb", "params": { "size": 20, "decay": 0.7, "damping": 4000, "predelay": 12, "mix": 16 } },
       { "kind": "ambience", "params": { "place": 0, "level": -31, "gated": 0, "tone": 20000 } },
-      { "kind": "gain", "params": { "gain": -0.4 } }
+      { "kind": "gain", "params": { "gain": -0.3 } }
     ]
   },
   {
@@ -1338,9 +1339,9 @@
       { "kind": "compressor", "params": { "threshold": -32, "ratio": 6, "attack": 5, "release": 120, "makeup": 7 } },
       { "kind": "radio", "params": { "low": 380, "high": 4200, "honk": 9, "grit": 34, "mix": 100 } },
       { "kind": "echo", "params": { "time": 210, "feedback": 32, "tone": 3000, "mix": 28 } },
-      { "kind": "reverb", "params": { "size": 92, "decay": 3.6, "damping": 3500, "predelay": 30, "mix": 38 } },
+      { "kind": "reverb", "params": { "size": 92, "decay": 3, "damping": 4000, "predelay": 30, "mix": 27 } },
       { "kind": "ambience", "params": { "place": 7, "level": -37, "gated": 0, "tone": 20000 } },
-      { "kind": "gain", "params": { "gain": -1.4 } }
+      { "kind": "gain", "params": { "gain": -0.8 } }
     ]
   },
   {
@@ -1396,7 +1397,7 @@
       { "kind": "eq", "params": { "treble": -2 } },
       { "kind": "echo", "params": { "time": 240, "feedback": 14, "tone": 2200, "mix": 10 } },
       { "kind": "ambience", "params": { "place": 9, "level": -34, "gated": 0, "tone": 20000 } },
-      { "kind": "gain", "params": { "gain": 0 } }
+      { "kind": "gain", "params": { "gain": 0.1 } }
     ]
   },
   {
@@ -1411,7 +1412,7 @@
       { "kind": "compressor", "params": { "threshold": -26, "ratio": 4, "attack": 5, "release": 120, "makeup": 5 } },
       { "kind": "exciter", "params": { "amount": 25, "freq": 3200 } },
       { "kind": "reverb", "params": { "size": 40, "decay": 1.6, "damping": 8000, "predelay": 12, "mix": 20 } },
-      { "kind": "gain", "params": { "gain": 2 } }
+      { "kind": "gain", "params": { "gain": 1.9 } }
     ]
   },
   {
@@ -1464,16 +1465,16 @@
     "look": { "body": "hex", "eyes": "star", "mouth": "flat", "top": "headset" },
     "chain": [
       { "kind": "vocoder", "params": { "carrier": 4, "note": 110, "formant": 0, "response": 8, "sibilance": 60, "mix": 100 } },
-      { "kind": "chorus", "params": { "rate": 0.5, "depth": 3, "spread": 14, "mix": 40 } },
-      { "kind": "reverb", "params": { "size": 45, "decay": 1.8, "damping": 8000, "predelay": 12, "mix": 18 } },
-      { "kind": "gain", "params": { "gain": 4.5 } }
+      { "kind": "chorus", "params": { "rate": 0.5, "depth": 3, "spread": 14, "mix": 22 } },
+      { "kind": "reverb", "params": { "size": 45, "decay": 1.6, "damping": 8000, "predelay": 12, "mix": 13 } },
+      { "kind": "gain", "params": { "gain": 4.1 } }
     ]
   },
   {
     "id": "disco-robot",
     "name": "Disco Robot",
     "category": "Musical",
-    "about": "Night fever, thirty-nine degrees.",
+    "about": "Has a mirror ball where the brain should be.",
     "color": "#f5ab70",
     "look": { "body": "bot", "eyes": "star", "mouth": "smile", "top": "mohawk" },
     "chain": [
@@ -1484,17 +1485,17 @@
     ]
   },
   {
-    "id": "opera-ghost",
-    "name": "Opera Ghost",
+    "id": "haunted-tenor",
+    "name": "Haunted Tenor",
     "category": "Musical",
-    "about": "Box five is always taken.",
+    "about": "Dead for a century, still hits the high note.",
     "color": "#4aebec",
     "look": { "body": "ghost", "eyes": "wink", "mouth": "open", "top": "tophat" },
     "chain": [
       { "kind": "harmonizer", "params": { "voices": 2, "formant": -2.2, "dry": 0, "wet": 100, "drift": 20, "voice1": -2, "voice2": 10 } },
       { "kind": "vibrato", "params": { "rate": 5.6, "depth": 0.75, "wander": 15 } },
-      { "kind": "reverb", "params": { "size": 88, "decay": 3.8, "damping": 6000, "predelay": 25, "mix": 34 } },
-      { "kind": "gain", "params": { "gain": -0.8 } }
+      { "kind": "reverb", "params": { "size": 88, "decay": 3.4, "damping": 6000, "predelay": 25, "mix": 26 } },
+      { "kind": "gain", "params": { "gain": -0.4 } }
     ]
   },
   {
@@ -1570,7 +1571,7 @@
       { "kind": "exciter", "params": { "amount": 55, "freq": 3200 } },
       { "kind": "chorus", "params": { "rate": 1.8, "depth": 1.6, "spread": 7, "mix": 40 } },
       { "kind": "stutter", "params": { "rate": 0.4, "slice": 55, "repeats": 4, "slide": 0 } },
-      { "kind": "gain", "params": { "gain": 1.4 } }
+      { "kind": "gain", "params": { "gain": 1.5 } }
     ]
   },
   {
@@ -1600,7 +1601,7 @@
       { "kind": "eq", "params": { "bass": 6, "mid_freq": 450, "mid": -3, "treble": 4 } },
       { "kind": "exciter", "params": { "amount": 18, "freq": 3200 } },
       { "kind": "reverb", "params": { "size": 15, "decay": 0.6, "damping": 5500, "predelay": 12, "mix": 8 } },
-      { "kind": "gain", "params": { "gain": 3.7 } }
+      { "kind": "gain", "params": { "gain": 3.6 } }
     ]
   },
   {
@@ -1631,7 +1632,7 @@
       { "kind": "eq", "params": { "bass": 6, "treble": 5 } },
       { "kind": "exciter", "params": { "amount": 25, "freq": 3200 } },
       { "kind": "reverb", "params": { "size": 80, "decay": 2.4, "damping": 3500, "predelay": 30, "mix": 18 } },
-      { "kind": "gain", "params": { "gain": 3.1 } }
+      { "kind": "gain", "params": { "gain": 3.2 } }
     ]
   },
   {
@@ -1645,7 +1646,7 @@
       { "kind": "compressor", "params": { "threshold": -36, "ratio": 10, "attack": 5, "release": 120, "makeup": 10 } },
       { "kind": "radio", "params": { "low": 150, "high": 7800, "honk": 4, "grit": 26, "mix": 85 } },
       { "kind": "ambience", "params": { "place": 7, "level": -32, "gated": 0, "tone": 20000 } },
-      { "kind": "gain", "params": { "gain": 3.2 } }
+      { "kind": "gain", "params": { "gain": 3.1 } }
     ]
   },
   {
@@ -1674,7 +1675,7 @@
       { "kind": "eq", "params": { "low_cut": 95, "mid_freq": 320, "mid": -4, "treble": 5 } },
       { "kind": "exciter", "params": { "amount": 40, "freq": 3200 } },
       { "kind": "compressor", "params": { "threshold": -26, "ratio": 3, "attack": 5, "release": 120, "makeup": 4 } },
-      { "kind": "gain", "params": { "gain": 2.4 } }
+      { "kind": "gain", "params": { "gain": 2.5 } }
     ]
   },
   {
@@ -1732,7 +1733,7 @@
       { "kind": "compressor", "params": { "threshold": -30, "ratio": 3.5, "attack": 8, "release": 200, "makeup": 6 } },
       { "kind": "eq", "params": { "bass": 3, "mid_freq": 3000, "mid": 1.5 } },
       { "kind": "reverb", "params": { "size": 22, "decay": 0.5, "damping": 5500, "predelay": 12, "mix": 8 } },
-      { "kind": "gain", "params": { "gain": 2.8 } }
+      { "kind": "gain", "params": { "gain": 2.7 } }
     ]
   },
   {
@@ -1773,7 +1774,7 @@
       { "kind": "dropout", "params": { "style": 0, "rate": 3.6, "length": 95, "depth": 100 } },
       { "kind": "crusher", "params": { "bits": 8, "rate": 9000, "mix": 55 } },
       { "kind": "radio", "params": { "low": 250, "high": 4200, "honk": 3, "grit": 12, "mix": 100 } },
-      { "kind": "gain", "params": { "gain": 0.7 } }
+      { "kind": "gain", "params": { "gain": 0.8 } }
     ]
   },
   {
@@ -1824,10 +1825,10 @@
     "color": "#b6c870",
     "look": { "body": "ghost", "eyes": "spiral", "mouth": "zigzag", "top": "tophat" },
     "chain": [
-      { "kind": "flanger", "params": { "rate": 0.18, "depth": 6, "feedback": 78, "mix": 62 } },
-      { "kind": "echo", "params": { "time": 125, "feedback": 62, "tone": 6000, "mix": 32 } },
-      { "kind": "ringmod", "params": { "freq": 9, "edge": 0, "mix": 25 } },
-      { "kind": "gain", "params": { "gain": 1.2 } }
+      { "kind": "flanger", "params": { "rate": 0.18, "depth": 6, "feedback": 68, "mix": 50 } },
+      { "kind": "echo", "params": { "time": 125, "feedback": 50, "tone": 6000, "mix": 26 } },
+      { "kind": "ringmod", "params": { "freq": 9, "edge": 0, "mix": 18 } },
+      { "kind": "gain", "params": { "gain": 2 } }
     ]
   },
   {
@@ -1865,9 +1866,9 @@
     "color": "#65d6b4",
     "look": { "body": "spiky", "eyes": "dot", "mouth": "open", "top": "none" },
     "chain": [
-      { "kind": "tremolo", "params": { "rate": 9.5, "depth": 96, "chop": 70 } },
-      { "kind": "flanger", "params": { "rate": 4.7, "depth": 1.6, "feedback": 55, "mix": 65 } },
-      { "kind": "gain", "params": { "gain": 5.4 } }
+      { "kind": "tremolo", "params": { "rate": 9.5, "depth": 86, "chop": 45 } },
+      { "kind": "flanger", "params": { "rate": 4.7, "depth": 1.2, "feedback": 45, "mix": 50 } },
+      { "kind": "gain", "params": { "gain": 5.8 } }
     ]
   },
   {
@@ -1880,7 +1881,7 @@
     "chain": [
       { "kind": "stutter", "params": { "rate": 2.4, "slice": 75, "repeats": 2, "slide": 12 } },
       { "kind": "pitch", "params": { "pitch": 1.5, "formant": 1 } },
-      { "kind": "gain", "params": { "gain": -0.2 } }
+      { "kind": "gain", "params": { "gain": -0.1 } }
     ]
   },
   {
@@ -1905,10 +1906,10 @@
     "color": "#5dcef4",
     "look": { "body": "cloud", "eyes": "star", "mouth": "small", "top": "halo" },
     "chain": [
-      { "kind": "chorus", "params": { "rate": 0.7, "depth": 7, "spread": 26, "mix": 65 } },
+      { "kind": "chorus", "params": { "rate": 0.7, "depth": 6, "spread": 24, "mix": 55 } },
       { "kind": "vibrato", "params": { "rate": 0.5, "depth": 0.5, "wander": 30 } },
-      { "kind": "reverb", "params": { "size": 92, "decay": 5.5, "damping": 7000, "predelay": 20, "mix": 50 } },
-      { "kind": "gain", "params": { "gain": -1.4 } }
+      { "kind": "reverb", "params": { "size": 92, "decay": 5, "damping": 7000, "predelay": 20, "mix": 38 } },
+      { "kind": "gain", "params": { "gain": 0.1 } }
     ]
   },
   {
@@ -1923,7 +1924,7 @@
       { "kind": "tape", "params": { "wow": 35, "flutter": 30, "wear": 45, "stalls": 26 } },
       { "kind": "crusher", "params": { "bits": 7, "rate": 10000, "mix": 65 } },
       { "kind": "eq", "params": { "high_cut": 5000 } },
-      { "kind": "gain", "params": { "gain": -3.7 } }
+      { "kind": "gain", "params": { "gain": -3.8 } }
     ]
   },
   {
@@ -1939,7 +1940,7 @@
       { "kind": "crusher", "params": { "bits": 5, "rate": 9000, "mix": 65 } },
       { "kind": "dropout", "params": { "style": 1, "rate": 1.6, "length": 70, "depth": 100 } },
       { "kind": "ringmod", "params": { "freq": 55, "edge": 0, "mix": 25 } },
-      { "kind": "gain", "params": { "gain": 2.2 } }
+      { "kind": "gain", "params": { "gain": 2.4 } }
     ]
   },
   {
@@ -1953,8 +1954,8 @@
       { "kind": "whisper", "params": { "amount": 45, "air": 45, "formant": 0, "smear": 8 } },
       { "kind": "eq", "params": { "low_cut": 160, "high_cut": 6500 } },
       { "kind": "chorus", "params": { "rate": 0.3, "depth": 4, "spread": 24, "mix": 50 } },
-      { "kind": "reverb", "params": { "size": 60, "decay": 3, "damping": 4500, "predelay": 40, "mix": 36 } },
-      { "kind": "gain", "params": { "gain": 4.4 } }
+      { "kind": "reverb", "params": { "size": 60, "decay": 2.4, "damping": 4500, "predelay": 40, "mix": 24 } },
+      { "kind": "gain", "params": { "gain": 5 } }
     ]
   },
   {
@@ -1968,7 +1969,7 @@
       { "kind": "harmonizer", "params": { "voices": 4, "formant": 0, "dry": 70, "wet": 90, "drift": 60, "voice1": 12, "voice2": 7, "voice3": -12, "voice4": 3 } },
       { "kind": "phaser", "params": { "rate": 0.5, "depth": 90, "feedback": 60, "mix": 50 } },
       { "kind": "echo", "params": { "time": 210, "feedback": 40, "tone": 7000, "mix": 26 } },
-      { "kind": "gain", "params": { "gain": -0.6 } }
+      { "kind": "gain", "params": { "gain": -0.5 } }
     ]
   },
   {

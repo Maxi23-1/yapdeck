@@ -1,4 +1,4 @@
-//! One small synthesiser per place. Every bed is tuned to about -12 dBFS RMS at full level.
+//! One small synthesiser per place. Every bed is tuned to about -16 LUFS at full level.
 
 use std::f32::consts::TAU;
 
@@ -74,17 +74,18 @@ impl Kit {
     pub fn next(&mut self, bed: Bed) -> f32 {
         let retune = self.until_retune == 0;
         self.until_retune = if retune { 31 } else { self.until_retune - 1 };
+        // The factors bring every place to the same perceived loudness.
         match bed {
-            Bed::Rain => self.rain(retune),
-            Bed::Wind => self.wind(retune),
-            Bed::Static => self.radio_static(retune),
-            Bed::Vinyl => self.vinyl(retune),
-            Bed::Hum => self.hum(retune),
-            Bed::Bubbles => self.bubbles(),
-            Bed::Engine => self.engine(retune),
-            Bed::Crowd => self.crowd(),
-            Bed::Campfire => self.campfire(),
-            Bed::Night => self.night(retune),
+            Bed::Rain => 0.89 * self.rain(retune),
+            Bed::Wind => 0.85 * self.wind(retune),
+            Bed::Static => 0.81 * self.radio_static(retune),
+            Bed::Vinyl => 1.91 * self.vinyl(retune),
+            Bed::Hum => 0.86 * self.hum(retune),
+            Bed::Bubbles => 1.05 * self.bubbles(),
+            Bed::Engine => 0.88 * self.engine(retune),
+            Bed::Crowd => 1.41 * self.crowd(),
+            Bed::Campfire => 1.11 * self.campfire(),
+            Bed::Night => 0.61 * self.night(retune),
         }
     }
 

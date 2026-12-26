@@ -141,6 +141,19 @@ fn speech_with_consonants_has_no_clicks() {
 }
 
 #[test]
+fn the_first_word_does_not_burst() {
+    for start in [0, 3_000, 9_999] {
+        let mut input = vec![0.0; start];
+        input.extend(vowel(RATE, 0.5, VOWELS[0], |_| 115.0));
+        let mut output = input.clone();
+        pitch_chain(RATE, 3.0, 0.0).process(&mut output);
+        let peak = |audio: &[f32]| audio.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+        let onset = start..start + 4_800;
+        assert!(peak(&output[onset]) < 1.4 * peak(&input), "starting at {start}");
+    }
+}
+
+#[test]
 fn noise_stays_noise() {
     let mut random = common::Random(5);
     let input: Vec<f32> = (0..48_000).map(|_| 0.1 * random.white()).collect();

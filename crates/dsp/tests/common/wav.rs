@@ -39,12 +39,16 @@ pub fn read(path: impl AsRef<Path>) -> io::Result<Wav> {
                     format.ok_or_else(|| invalid("samples come before their format"))?;
                 let samples = match bits {
                     16 => data[body..end]
-                        .chunks_exact(2)
-                        .map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0)
+                        .as_chunks()
+                        .0
+                        .iter()
+                        .map(|&bytes| f32::from(i16::from_le_bytes(bytes)) / 32768.0)
                         .collect(),
                     32 => data[body..end]
-                        .chunks_exact(4)
-                        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                        .as_chunks()
+                        .0
+                        .iter()
+                        .map(|&bytes| f32::from_le_bytes(bytes))
                         .collect(),
                     _ => return Err(invalid("only 16-bit PCM and 32-bit float are supported")),
                 };

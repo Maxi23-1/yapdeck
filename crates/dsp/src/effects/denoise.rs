@@ -19,8 +19,52 @@ const FLUSH_FRAMES: usize = 5;
 /// The network works on 16-bit sample values.
 const SCALE: f32 = 32_768.0;
 
-struct Denoise {
+/// The network lets some steady hiss through. While it is sure that nobody is talking, the output
+/// is also turned down to this level.
+const PAUSE_LEVEL: f32 = 0.1;
+const TALKING: f32 = 0.25;
+/// Frames of 10 ms to stay open after the last word.
+const HOLD_FRAMES: u32 = 25;
+const CLOSING_PER_FRAME: f32 = 0.88;
+
+/// The network plus a gentle gate driven by its own voice detection.
+struct Cleaner {
     state: Box<DenoiseState<'static>>,
+    hold: u32,
+    level: f32,
+}
+
+impl Cleaner {
+    fn new() -> Self {
+        Self { state: DenoiseState::new(), hold: HOLD_FRAMES, level: 1.0 }
+    }
+
+    fn process(&mut self, input: &[f32; FRAME]) -> [f32; FRAME] {
+        let mut clean = [0.0; FRAME];
+        let talking = self.state.process_frame(&mut clean, input);
+        self.hold = if talking > TALKING { HOLD_FRAMES } else { self.hold.saturating_sub(1) };
+        let from = self.level;
+        self.level =
+            if self.hold > 0 { 1.0 } else { (from * CLOSING_PER_FRAME).max(PAUSE_LEVEL) };
+        for (i, x) in clean.iter_mut().enumerate() {
+            let t = i as f32 / FRAME as f32;
+            *x *= (from + (self.level - from) * t) / SCALE;
+        }
+        clean
+    }
+
+    /// The network cannot be reset without allocating; silence pushes the old audio out.
+    fn reset(&mut self) {
+        for _ in 0..FLUSH_FRAMES {
+            self.state.process_frame(&mut [0.0; FRAME], &[0.0; FRAME]);
+        }
+        self.hold = HOLD_FRAMES;
+        self.level = 1.0;
+    }
+}
+
+struct Denoise {
+    cleaner: Cleaner,
     /// Converters to and from 48 kHz, when the chain runs at another rate.
     converters: Option<(StreamResampler, StreamResampler)>,
     input: [f32; FRAME],
@@ -44,7 +88,7 @@ pub(super) fn build(context: &Context) -> Box<dyn Effect> {
     };
     let latency = queued + (frame + conversion).round() as usize - 1;
     Box::new(Denoise {
-        state: DenoiseState::new(),
+        cleaner: Cleaner::new(),
         converters: (!native).then(|| {
             (StreamResampler::new(rate, NETWORK_RATE), StreamResampler::new(NETWORK_RATE, rate))
         }),
@@ -77,23 +121,20 @@ impl Effect for Denoise {
                     self.filled += 1;
                     if self.filled == FRAME {
                         self.filled = 0;
-                        let mut clean = [0.0; FRAME];
-                        self.state.process_frame(&mut clean, &self.input);
-                        clean.iter().for_each(|&y| self.output.push(y / SCALE));
+                        let clean = self.cleaner.process(&self.input);
+                        clean.iter().for_each(|&y| self.output.push(y));
                     }
                 }
                 Some((to_network, from_network)) => {
                     let (input, filled) = (&mut self.input, &mut self.filled);
-                    let (state, output) = (&mut self.state, &mut self.output);
+                    let (cleaner, output) = (&mut self.cleaner, &mut self.output);
                     to_network.push(*x * SCALE, |v| {
                         input[*filled] = v;
                         *filled += 1;
                         if *filled == FRAME {
                             *filled = 0;
-                            let mut clean = [0.0; FRAME];
-                            state.process_frame(&mut clean, input);
-                            for y in clean {
-                                from_network.push(y / SCALE, |v| output.push(v));
+                            for y in cleaner.process(input) {
+                                from_network.push(y, |v| output.push(v));
                             }
                         }
                     });
@@ -105,10 +146,7 @@ impl Effect for Denoise {
     }
 
     fn reset(&mut self) {
-        // The network cannot be reset without allocating; silence pushes the old audio out.
-        for _ in 0..FLUSH_FRAMES {
-            self.state.process_frame(&mut [0.0; FRAME], &[0.0; FRAME]);
-        }
+        self.cleaner.reset();
         if let Some((a, b)) = &mut self.converters {
             a.reset();
             b.reset();
