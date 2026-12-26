@@ -12,6 +12,11 @@ use winreg::{enums::*, RegKey};
 
 const PREFIX: &str = "yapdeck_mic_";
 
+/// Goes up when `crates/apo` or `crates/bus` changes in a way that matters to users. Replacing the
+/// component interrupts all sound and needs their permission, so a new release alone is no reason.
+/// A test notices changes to those crates.
+const VERSION: u32 = 1;
+
 fn class_path() -> String {
     format!(r"SOFTWARE\Classes\CLSID\{CLSID}")
 }
@@ -25,12 +30,12 @@ fn folder() -> PathBuf {
     PathBuf::from(root).join("Yapdeck")
 }
 
-/// The library name carries a hash of its contents, because the audio service keeps the old file
-/// open while a new version is being installed.
+/// The library name carries its version, and a hash of its contents because the audio service
+/// keeps the old file open while a new one is being installed.
 fn target_for(bytes: &[u8]) -> PathBuf {
     let mut hasher = DefaultHasher::new();
     hasher.write(bytes);
-    folder().join(format!("{PREFIX}{:016x}.dll", hasher.finish()))
+    folder().join(format!("{PREFIX}{VERSION}_{:016x}.dll", hasher.finish()))
 }
 
 /// The registered component, if its file is still there.
@@ -43,10 +48,12 @@ pub fn installed_library() -> Option<PathBuf> {
     Some(PathBuf::from(path)).filter(|path| path.exists())
 }
 
-/// Whether the registered component is byte for byte the given one.
-pub fn is_current(library: &Path) -> bool {
-    let wanted = fs::read(library).map(|bytes| target_for(&bytes));
-    matches!((wanted, installed_library()), (Ok(a), Some(b)) if a == b)
+/// Whether the registered component is of the version this program needs.
+pub fn is_current() -> bool {
+    let wanted = format!("{PREFIX}{VERSION}_");
+    installed_library()
+        .and_then(|path| path.file_name()?.to_str().map(str::to_owned))
+        .is_some_and(|name| name.starts_with(&wanted))
 }
 
 pub(crate) fn install(library: &Path) -> io::Result<()> {
@@ -108,4 +115,31 @@ pub(crate) fn uninstall() -> io::Result<()> {
     remove_old_libraries();
     let _ = fs::remove_dir(folder());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{fs, path::Path};
+
+    /// Failing here means the component changed. If installed ones need the change, raise
+    /// `VERSION`. Either way, put the new number here.
+    #[test]
+    fn component_changes_are_noticed() {
+        const SEEN: u64 = 4_967_827_876_784_902_666;
+        let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut files: Vec<_> = ["apo/src", "bus/src"]
+            .iter()
+            .flat_map(|folder| fs::read_dir(crates.join(folder)).unwrap())
+            .map(|file| file.unwrap().path())
+            .collect();
+        files.sort();
+        // FNV-1a, which unlike the standard hasher never changes.
+        let mut sum = 0xcbf2_9ce4_8422_2325u64;
+        for file in files {
+            for byte in fs::read(file).unwrap().into_iter().filter(|b| *b != b'\r') {
+                sum = (sum ^ byte as u64).wrapping_mul(0x100_0000_01b3);
+            }
+        }
+        assert_eq!(sum, SEEN, "the microphone component changed");
+    }
 }

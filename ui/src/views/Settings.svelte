@@ -50,6 +50,13 @@
   ];
 
   let remote = $state.raw<RemoteInfo | null>(null);
+
+  /** With the key that lets a Stream Deck or another browser in. */
+  async function copyLink() {
+    if (!remote?.urls[0]) return;
+    await navigator.clipboard.writeText(remote.urls[0]);
+    toast(t("remote.copied"));
+  }
   let storage = $state.raw<{ sounds: number; cache: number; path: string } | null>(null);
   let programs = $state.raw<{ program: string; title: string }[]>([]);
   let checked = $state(false);
@@ -207,7 +214,10 @@
               <p class="dim">{t("remote.scanAbout")}</p>
               {#each remote.urls as url (url)}<code>{url.split("?")[0]}</code>{/each}
               <p class="clients"><Icon name="phone" size={16} />{tn("remote.clients", remote.clients)}</p>
-              <button class="btn small" onclick={async () => (remote = (await attempt(call("reset_remote_key"))) ?? remote)}>{t("remote.reset")}</button>
+              <div class="row">
+                <button class="btn small" onclick={copyLink}>{t("remote.copy")}</button>
+                <button class="btn small" onclick={async () => (remote = (await attempt(call("reset_remote_key"))) ?? remote)}>{t("remote.reset")}</button>
+              </div>
             </div>
           </div>
           <div class="group">

@@ -8,6 +8,7 @@ use crate::{
 };
 use serde::Serialize;
 use std::sync::Mutex;
+use tauri::AppHandle;
 use yapdeck_engine::{list_devices, DeviceList};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
@@ -49,7 +50,7 @@ impl App {
     /// Checks whether the chosen microphone has the component.
     pub fn refresh_mic(&self) -> MicStatus {
         let input = self.settings().input;
-        let fresh = component::inspect(input.as_deref());
+        let fresh = component::inspect(&self.handle, input.as_deref());
         let changed = std::mem::replace(&mut *lock(&self.mic.component), fresh) != fresh;
         if changed {
             self.announce_mic();
@@ -114,16 +115,18 @@ impl App {
             .map(|device| device.id.clone())
     }
 
-    /// Installs the component on the chosen microphone. Shows the Windows permission prompt and
-    /// waits for it.
+    /// Installs the component on the chosen microphone or, on macOS, the virtual microphone. Shows
+    /// the system's permission prompt and waits for it.
     pub fn attach_mic(&self) -> Result<MicStatus> {
-        component::attach(self.settings().input.as_deref())?;
-        Ok(self.refresh_mic())
+        component::attach(&self.handle, self.settings().input.as_deref())?;
+        self.refresh_devices();
+        Ok(self.mic_status())
     }
 
     pub fn detach_mic(&self) -> Result<MicStatus> {
         component::detach()?;
-        Ok(self.refresh_mic())
+        self.refresh_devices();
+        Ok(self.mic_status())
     }
 }
 
@@ -144,18 +147,18 @@ mod component {
         }
     }
 
-    pub fn inspect(input: Option<&str>) -> MicStatus {
+    pub fn inspect(_: &AppHandle, input: Option<&str>) -> MicStatus {
         let attached =
             raw_id(input, Direction::Input).is_some_and(|id| is_attached(endpoint_guid(&id)));
         MicStatus {
             supported: true,
             attached,
-            outdated: attached && library().is_ok_and(|library| !is_current(&library)),
+            outdated: attached && !is_current(),
             live: false,
         }
     }
 
-    pub fn attach(input: Option<&str>) -> Result<()> {
+    pub fn attach(_: &AppHandle, input: Option<&str>) -> Result<()> {
         let device = raw_id(input, Direction::Input).ok_or_else(AppError::not_found)?;
         let library = library()?;
         let library = library
@@ -177,15 +180,50 @@ mod component {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+mod component {
+    use super::*;
+    use crate::driver;
+    use std::{thread::sleep, time::Duration};
+    use tauri::Manager;
+
+    /// How long the sound system takes to come back with or without the driver.
+    const RELOADING: Duration = Duration::from_secs(3);
+
+    /// `supported` stays false: only the virtual microphone can be installed.
+    pub fn inspect(handle: &AppHandle, _: Option<&str>) -> MicStatus {
+        let attached = driver::is_installed();
+        let resources = handle.path().resource_dir();
+        MicStatus {
+            attached,
+            outdated: attached && resources.is_ok_and(|folder| !driver::is_current(&folder)),
+            ..MicStatus::default()
+        }
+    }
+
+    pub fn attach(handle: &AppHandle, _: Option<&str>) -> Result<()> {
+        let resources = handle.path().resource_dir().map_err(AppError::other)?;
+        driver::install(&resources)?;
+        sleep(RELOADING);
+        Ok(())
+    }
+
+    pub fn detach() -> Result<()> {
+        driver::remove()?;
+        sleep(RELOADING);
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "linux")]
 mod component {
     use super::*;
 
-    pub fn inspect(_: Option<&str>) -> MicStatus {
+    pub fn inspect(_: &AppHandle, _: Option<&str>) -> MicStatus {
         MicStatus::default()
     }
 
-    pub fn attach(_: Option<&str>) -> Result<()> {
+    pub fn attach(_: &AppHandle, _: Option<&str>) -> Result<()> {
         Err(AppError::unsupported("this system"))
     }
 
@@ -196,7 +234,7 @@ mod component {
 
 /// Calls [`App::refresh_devices`] when a device is plugged in, removed or made the default.
 #[cfg(windows)]
-pub fn watch_devices(handle: tauri::AppHandle) {
+pub fn watch_devices(handle: AppHandle) {
     use std::{sync::mpsc::channel, time::Duration};
     use windows::Win32::{
         Foundation::PROPERTYKEY,
@@ -268,7 +306,7 @@ pub fn watch_devices(handle: tauri::AppHandle) {
 
 /// Elsewhere there is no common notification, so devices are read again while the window is open.
 #[cfg(not(windows))]
-pub fn watch_devices(handle: tauri::AppHandle) {
+pub fn watch_devices(handle: AppHandle) {
     std::thread::spawn(move || {
         #[cfg(target_os = "linux")]
         if let Err(error) = crate::cable::create() {

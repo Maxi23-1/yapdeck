@@ -307,7 +307,8 @@ impl App {
 
     /// Adds the sounds that come with the app, skipping those already there.
     pub fn add_starter_sounds(&self) -> Result<()> {
-        for (color, starter) in starter_sounds().iter().enumerate() {
+        // The newest sound comes first in the library, so the best one is added last.
+        for (color, starter) in starter_sounds().iter().enumerate().rev() {
             let known = lock(&self.library)
                 .sounds
                 .iter()
@@ -336,6 +337,7 @@ impl App {
                 },
                 AddOptions {
                     collections: Some(vec![collection]),
+                    emoji: Some(starter.emoji.to_owned()),
                     ..AddOptions::default()
                 },
             )?;

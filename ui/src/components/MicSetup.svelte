@@ -42,7 +42,7 @@
     </button>
   {/if}
   <button role="radio" aria-checked={route === "virtual"} onclick={() => saveSettings({ route: "virtual" })}>
-    <strong>{t("route.virtual")}</strong><small>{t(app.platform === "linux" ? "route.virtualLinux" : "route.virtualAbout")}</small>
+    <strong>{t("route.virtual")}</strong><small>{t("route.virtualAbout")}</small>
   </button>
   <button role="radio" aria-checked={route === "off"} onclick={() => saveSettings({ route: "off" })}>
     <strong>{t("route.off")}</strong><small>{t("route.offAbout")}</small>
@@ -64,7 +64,24 @@
       <button class="btn main" onclick={() => connect(true)}>{t("connect.button")}</button>
     {/if}
   </div>
-{:else if route === "virtual" && app.platform !== "linux"}
+{:else if route === "virtual" && app.platform === "linux"}
+  <p class="note">{t("cable.pickOwn")}</p>
+{:else if route === "virtual" && app.platform === "macos" && (ready || !cables.length || app.mic.outdated)}
+  <div class={["status", { ready }]}>
+    <span class="badge"><Icon name={ready ? "check" : "mic"} size={20} /></span>
+    <div class="grow">
+      <strong>{ready ? t("connect.ready") : t("cable.install")}</strong>
+      <small>{ready ? t("cable.pickOwn") : declined ? t("cable.declined") : t("cable.installAbout")}</small>
+    </div>
+    {#if working}
+      <span class="dim">{t("connect.working")}</span>
+    {:else if ready}
+      <button class="btn small" onclick={() => connect(false)}>{t("connect.remove")}</button>
+    {:else}
+      <button class="btn main" onclick={() => connect(true)}>{t("connect.button")}</button>
+    {/if}
+  </div>
+{:else if route === "virtual"}
   {#if cables.length}
     <Select label={t("audio.cable")} value={app.settings.virtualOutput} options={cables} onchange={(virtualOutput) => saveSettings({ virtualOutput })} />
     <p class="note">{t("route.pickCable")}</p>
@@ -72,7 +89,7 @@
     <div class="status">
       <span class="badge"><Icon name="warning" size={20} /></span>
       <div class="grow"><strong>{t("cable.missing")}</strong><small>{t("cable.about")}</small></div>
-      <button class="btn main" onclick={() => call("open_url", { url: app.platform === "macos" ? "https://existential.audio/blackhole/" : "https://vb-audio.com/Cable/" })}>
+      <button class="btn main" onclick={() => call("open_url", { url: "https://vb-audio.com/Cable/" })}>
         <Icon name="external" />{t("cable.get")}
       </button>
     </div>
