@@ -1,0 +1,46 @@
+name: Virtual microphone
+
+# Installs the virtual microphone for real and records a tone through it.
+on:
+  push:
+    branches: [main]
+    paths: [packaging/**, crates/engine/**, .github/workflows/virtual-mic.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: sh packaging/macos/driver.sh
+      - name: Install the driver
+        run: |
+          sudo cp -R target/macos/YapdeckMic.driver /Library/Audio/Plug-Ins/HAL/
+          sudo chown -R root:wheel /Library/Audio/Plug-Ins/HAL/YapdeckMic.driver
+          sudo killall coreaudiod
+          sleep 5
+          system_profiler SPAudioDataType
+      - run: cargo run -p yapdeck-engine --example loopback -- virtual
+
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev pulseaudio
+      - name: Create the microphone
+        run: |
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=yapdeck_mix sink_properties=device.description=Yapdeck
+          pactl load-module module-remap-source master=yapdeck_mix.monitor source_name=yapdeck_mic 'source_properties=device.description="Yapdeck\ Mic"'
+          pactl list sources
+      - run: cargo run -p yapdeck-engine --example loopback -- virtual

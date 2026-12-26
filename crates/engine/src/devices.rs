@@ -44,6 +44,10 @@ pub fn list() -> DeviceList {
             .iter()
             .filter_map(|device| {
                 let id = device.id().ok()?;
+                // PulseAudio offers what every output plays as if it were a microphone.
+                if cfg!(target_os = "linux") && id.id().ends_with(".monitor") {
+                    return None;
+                }
                 let name = name_of(device)?;
                 Some(DeviceInfo {
                     is_default: Some(&id) == default.as_ref(),

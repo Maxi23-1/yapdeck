@@ -18,3 +18,7 @@ symphonia-adapter-libopus = "0.3"
 [target.'cfg(windows)'.dependencies]
 yapdeck-bus = { path = "../bus" }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
+# Without this only raw ALSA devices are listed, and a virtual microphone is not one of them.
+[target.'cfg(target_os = "linux")'.dependencies]
+cpal = { version = "0.18.2", features = ["pulseaudio"] }
