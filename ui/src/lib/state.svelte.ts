@@ -8,6 +8,7 @@ import type {
   ImportProgress,
   Levels,
   Playing,
+  Quick,
   Settings,
   Sound,
   Voice,
@@ -15,6 +16,7 @@ import type {
 import { call, listen, type FileDrop } from "./bridge";
 import { hurryLanguage, setLanguage, t, type Key } from "./i18n.svelte";
 import { PALETTE, hashColor, paint } from "./palette";
+import { isNeutral, NEUTRAL } from "./quick";
 
 export type Page = "sounds" | "editor" | "voices" | "mixer" | "discover" | "dj" | "settings";
 
@@ -51,6 +53,7 @@ class App {
   /** How much of the strong noise filter was downloaded, while it is. */
   filterProgress = $state<number | null>(null);
   voice = $state.raw<Boot["voice"]>({ on: false, current: null, hearSelf: false });
+  quick = $state.raw<Quick>(NEUTRAL);
 
   mixer = $state.raw<Boot["mixer"]>({ micMuted: false, soundsMuted: false, sharing: [] });
 
@@ -71,6 +74,11 @@ class App {
   dropper: ((event: FileDrop) => void) | null = null;
   imports = $state.raw<ImportProgress | null>(null);
   update = $state.raw<import("./api").Update | null>(null);
+
+  /** The quick controls are changing your voice right now. */
+  quickOn = $derived(!isNeutral(this.quick));
+  /** Something changes your voice, so what others hear is not what the microphone gives. */
+  voiceChanged = $derived(this.voice.on || this.quickOn);
 
   currentVoice = $derived(this.voices.find((voice) => voice.id === this.voice.current) ?? null);
   byId = $derived(new Map(this.sounds.map((sound) => [sound.id, sound])));
@@ -169,6 +177,7 @@ export async function start() {
     devices: boot.devices,
     mic: boot.mic,
     voice: boot.voice,
+    quick: boot.quick,
     mixer: boot.mixer,
     update: boot.update,
     portable: boot.portable,
@@ -187,6 +196,7 @@ export async function start() {
     app.voice = voice;
     wake();
   });
+  listen("quick", (quick) => (app.quick = quick));
   listen("settings", applySettings);
   listen("devices", (devices) => (app.devices = devices));
   listen("mic", (mic) => {
@@ -246,7 +256,7 @@ export function watchLevels(): () => void {
 }
 
 function isMoving(): boolean {
-  return app.playing.length > 0 || watchers > 0 || app.voice.hearSelf || (app.voice.on && app.mic.live);
+  return app.playing.length > 0 || watchers > 0 || app.voice.hearSelf || (app.voiceChanged && app.mic.live);
 }
 
 function wake() {
@@ -280,7 +290,7 @@ async function poll() {
   }
   // Often enough for a moving mouth or a short sound, but not when there is little to show.
   const { mic, voice, sounds, monitor } = app.levels;
-  const speaking = watchers > 0 || app.voice.hearSelf || (app.voice.on && app.mic.live);
+  const speaking = watchers > 0 || app.voice.hearSelf || (app.voiceChanged && app.mic.live);
   const quiet = Math.max(mic, voice, sounds, monitor) < 0.01 && app.playing.length === 0;
   const brief = app.playing.some((item) => item.duration < BRIEF && !item.paused);
   setTimeout(poll, quiet ? 150 : speaking || brief ? 45 : 120);
@@ -470,6 +480,12 @@ export async function toggleVoice(on = !app.voice.on) {
   }
   app.voice = { ...app.voice, on };
   await attempt(call("set_voice_on", { on }));
+}
+
+export function setQuick(change: Partial<Quick>) {
+  app.quick = { ...app.quick, ...change };
+  call("set_quick", { quick: app.quick }).catch(() => {});
+  wake();
 }
 
 export async function toggleHearSelf(on = !app.voice.hearSelf) {

@@ -1,3 +1,4 @@
+use super::Quick;
 use crate::util::{new_id, Id};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -63,6 +64,7 @@ pub struct VoiceFile {
     marks: BTreeMap<Id, Mark>,
     pub on: bool,
     pub current: Option<Id>,
+    pub quick: Quick,
 }
 
 /// Presets and the user's own voices as one list.

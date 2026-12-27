@@ -5,11 +5,13 @@
   import { maybe, t, tn } from "../lib/i18n.svelte";
   import { openMenu, type MenuItem } from "../lib/menu.svelte";
   import { PALETTE } from "../lib/palette";
+  import { pose } from "../lib/quick";
   import { app, attempt, chooseVoice, toast, toggleHearSelf, toggleVoice, watchLevels } from "../lib/state.svelte";
   import ChainEditor from "../components/ChainEditor.svelte";
   import Grid from "../components/Grid.svelte";
   import Hotkey from "../components/Hotkey.svelte";
   import Icon from "../components/Icon.svelte";
+  import QuickStrip from "../components/QuickStrip.svelte";
   import Yapper from "../components/Yapper.svelte";
 
   let query = $state("");
@@ -45,7 +47,7 @@
 
   const current = $derived(draft ?? app.currentVoice ?? app.voices[0]);
   const isOn = $derived(app.voice.on && app.voice.current === current?.id);
-  const open = $derived(Math.min(1, (app.voice.on ? app.levels.voice : app.levels.mic) * 2.4));
+  const open = $derived(Math.min(1, (app.voiceChanged ? app.levels.voice : app.levels.mic) * 2.4));
 
   // Making voices
 
@@ -114,12 +116,28 @@
     call("set_effect_enabled", { effect, on }).catch(() => {});
   }
 
+  /** What makes a new voice of one that may exist, with a name of its own. */
+  function asCopy(voice: Voice): Partial<Voice> {
+    const original = app.voices.find((item) => item.id === voice.id);
+    const renamed = !original || voice.name !== original.name;
+    return { id: "", custom: true, changed: false, hotkey: null, name: renamed ? voice.name : t("lab.copyOf", { name: nameOf(original) }) };
+  }
+
+  /** The voice as it sounds now, with the quick controls, or only those if no voice is on. */
+  async function keepQuick() {
+    const base = draft ?? (app.voice.on ? app.currentVoice : null);
+    const voice: Voice = base ? structuredClone($state.snapshot(base) as Voice) : { ...EMPTY, ...face(), name: t("lab.untitled") };
+    const saved = await attempt(call("keep_quick", { voice: { ...voice, ...asCopy(voice) } }));
+    if (!saved) return;
+    dirty = false;
+    draft = null;
+    toast(t("lab.saved", { name: nameOf(saved) }));
+  }
+
   async function save(asNew: boolean) {
     const voice = $state.snapshot(draft!) as Voice;
     if (asNew) {
-      const original = app.voices.find((item) => item.id === voice.id);
-      const renamed = !original || voice.name !== original.name;
-      Object.assign(voice, { id: "", custom: true, changed: false, hotkey: null, name: renamed ? voice.name : t("lab.copyOf", { name: nameOf(original) }) });
+      Object.assign(voice, asCopy(voice));
     }
     const saved = await attempt(call("save_voice", { voice }));
     if (!saved) return;
@@ -161,6 +179,8 @@
   }
 </script>
 
+<div class="whole">
+<QuickStrip onkeep={keepQuick} />
 <div class="page">
   {#if current}
     <aside style:background={current.color}>
@@ -176,7 +196,7 @@
           <p dir="auto">{aboutOf(current)}</p>
         {/if}
       </div>
-      <div class="creature"><Yapper look={current.look} color={current.color} {open} lively /></div>
+      <div class="creature" style:--pose={pose(app.quick)}><Yapper look={current.look} color={current.color} {open} lively /></div>
       <div class="controls">
         {#if app.voice.on && app.voice.hearSelf}
           <p class="hint">{t("voice.useHeadphones")}</p>
@@ -227,7 +247,7 @@
         <button class="btn" onclick={importVoice}><Icon name="download" />{t("voices.import")}</button>
         <button class="btn main" onclick={create}><Icon name="plus" />{t("voices.new")}</button>
       </div>
-      <div class="categories">
+      <div class="categories" onwheel={(event) => (event.currentTarget.scrollLeft += event.deltaY * (document.documentElement.dir === "rtl" ? -1 : 1))}>
         <button class="chip" aria-pressed={category === "all"} onclick={() => (category = "all")}>{t("voices.all")}</button>
         {#if favorites.length}<button class="chip" aria-pressed={category === "favorites"} onclick={() => (category = "favorites")}>{t("sounds.favorites")}</button>{/if}
         {#if mine.length}<button class="chip" aria-pressed={category === "mine"} onclick={() => (category = "mine")}>{t("voices.mine")}</button>{/if}
@@ -253,8 +273,16 @@
     </section>
   {/if}
 </div>
+</div>
 
 <style>
+  .whole {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
   .page {
     display: flex;
     flex: 1;
@@ -266,7 +294,8 @@
     display: flex;
     flex-direction: column;
     width: clamp(290px, 31vw, 400px);
-    margin: 4px 0 12px 12px;
+    margin: 0 0 12px;
+    margin-inline-start: 12px;
     border-radius: 26px;
     color: var(--ink);
     overflow: hidden;
@@ -313,11 +342,20 @@
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     place-items: center;
     padding: min(34px, 4vh) 40px 14px;
+    container-type: size;
+  }
+  /* Rather no creature than a speck. */
+  @container (max-height: 36px) {
+    .creature :global(svg) {
+      display: none;
+    }
   }
   .creature :global(svg) {
     width: 100%;
     max-width: 290px;
     height: 100%;
+    transform: var(--pose);
+    transition: transform 0.3s var(--ease);
   }
   .controls {
     display: grid;
@@ -542,5 +580,45 @@
   }
   .tile:hover .fav {
     opacity: 0;
+  }
+
+  /* A low window keeps its room for the creature and the gallery. */
+  @media (max-height: 600px) {
+    .text {
+      padding: 16px 22px 0;
+    }
+    .text h1 {
+      font-size: 28px;
+    }
+    .text p,
+    .count {
+      display: none;
+    }
+    .rename {
+      margin-block: 8px;
+      font-size: 24px;
+    }
+    .creature {
+      padding: 8px 40px;
+    }
+    .controls {
+      gap: 7px;
+      padding: 0 12px 12px;
+    }
+    .ink,
+    .key-row :global(.hotkey) {
+      height: 42px;
+    }
+    .top {
+      padding-block: 2px 6px;
+    }
+    .categories {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .categories .chip {
+      flex: none;
+    }
   }
 </style>
