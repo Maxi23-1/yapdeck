@@ -29,7 +29,7 @@
   onMount(() => {
     const wanted = app.editing;
     app.editing = null;
-    (wanted ? studio.start(wanted) : Promise.resolve()).then(() => studio.load()).then(list);
+    studio.load(wanted).then(list);
     app.dropper = drop;
     const flush = () => void studio.flush();
     addEventListener("pagehide", flush);

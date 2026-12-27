@@ -23,7 +23,7 @@ export interface Peaks {
 class Waves {
   /** Goes up when there is something new to draw. */
   version = $state(0);
-  #overviews = new Map<Id, Peaks[] | "coming" | "missing">();
+  #overviews = new Map<Id, Peaks[] | { failed: boolean }>();
   #tiles = new Map<string, Peaks | "coming">();
 
   /** From fine to coarse, or null while they are on their way. */
@@ -31,11 +31,12 @@ class Waves {
     const known = this.#overviews.get(media);
     if (Array.isArray(known)) return known;
     if (!known) {
-      this.#overviews.set(media, "coming");
+      const request = { failed: false };
+      this.#overviews.set(media, request);
       call("studio_overview", { media }).then(
         (bytes) => this.#overviews.set(media, pyramid(new Int8Array(bytes))),
         // Decoding has not finished. `arrived` asks again.
-        () => this.#overviews.set(media, "missing"),
+        () => void (request.failed = true),
       ).then(() => this.version++);
     }
     return null;

@@ -94,12 +94,14 @@ class Studio {
 
   // Opening
 
-  async load() {
+  /** For when the page opens: with a sound of the library, or with what was there before. */
+  async load(sound: Id | null) {
     this.#unlisten ??= await listen("media", ({ name, ready }) => {
       if (ready) waves.arrived(name);
       else if (this.media.has(name)) toast(t("error.unsupported"), { tone: "bad" });
     });
-    if (!this.loaded) {
+    if (sound) await this.start(sound);
+    else if (!this.loaded) {
       const project = await attempt(call("studio_current"));
       if (!this.project) this.#enter(project ?? null);
       this.loaded = true;
@@ -508,7 +510,8 @@ class Studio {
     const make = () => ({ ...this.makeTrack(), ...(color === undefined ? {} : { color }) });
     const wanted = this.tracks.findIndex((item) => item.id === (track ?? this.track));
     const free = (item: Track) => edit.isFree(item.clips, clip.start, edit.endOf(clip));
-    const to = track || (wanted >= 0 && free(this.tracks[wanted])) ? wanted : this.tracks.findIndex(free);
+    // Dropped below the last track, it gets one of its own.
+    const to = track === null ? -1 : track || (wanted >= 0 && free(this.tracks[wanted])) ? wanted : this.tracks.findIndex(free);
     const tracks = to >= 0 ? this.tracks.with(to, { ...this.tracks[to], clips: [...this.tracks[to].clips, clip] }) : [...this.tracks, { ...make(), clips: [clip] }];
     this.setTracks(edit.settle(tracks, new Set([clip.id]), make));
     this.select([clip.id]);
@@ -521,11 +524,11 @@ class Studio {
     const files = await attempt(call("scan_paths", { paths }));
     if (!files) return;
     if (!files.length) return void toast(t("add.nothingFound"), { tone: "bad" });
-    let { at } = place;
+    let { at, track } = place;
     for (const file of files) {
-      const clip = await this.add({ type: "file", path: file.path }, { ...place, at });
+      const clip = await this.add({ type: "file", path: file.path }, { ...place, at, track });
       // One after the other, in the order they came in.
-      if (clip && at != null) at = clip.start + clip.length;
+      if (clip && at != null) [at, track] = [clip.start + clip.length, this.track];
       else if (clip && !place.paste) this.go(clip.start + clip.length);
     }
   }
