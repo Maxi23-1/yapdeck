@@ -56,7 +56,10 @@ impl Sampler {
 
     /// Pads that are heard or about to be.
     pub fn pads(&self) -> Vec<String> {
-        let playing = self.playing.iter().filter(|playing| playing.leaving.is_none());
+        let playing = self
+            .playing
+            .iter()
+            .filter(|playing| playing.leaving.is_none());
         playing.map(|playing| playing.pad.clone()).collect()
     }
 

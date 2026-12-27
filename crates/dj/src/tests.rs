@@ -18,7 +18,11 @@ struct Folder(PathBuf);
 impl Folder {
     fn new() -> Self {
         static NEXT: AtomicU32 = AtomicU32::new(0);
-        let name = format!("yapdeck-dj-{}-{}", std::process::id(), NEXT.fetch_add(1, Relaxed));
+        let name = format!(
+            "yapdeck-dj-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Relaxed)
+        );
         Self(std::env::temp_dir().join(name))
     }
 
@@ -42,8 +46,15 @@ impl Folder {
             frame
         });
         let count = ((seconds - 0.5) * bpm / 60.0) as usize;
-        let beats: Vec<f32> = (0..count).map(|n| (0.5 + n as f64 * 60.0 / bpm) as f32).collect();
-        let mut track = Track::new(name.into(), name.into(), pcm, Grid::new(&beats, 0, bpm as f32));
+        let beats: Vec<f32> = (0..count)
+            .map(|n| (0.5 + n as f64 * 60.0 / bpm) as f32)
+            .collect();
+        let mut track = Track::new(
+            name.into(),
+            name.into(),
+            pcm,
+            Grid::new(&beats, 0, bpm as f32),
+        );
         track.start = 0.5;
         track.key = Some(Key {
             tonic: 0,
@@ -66,8 +77,15 @@ impl Folder {
         let pcm = self.pcm(name, seconds, |n| {
             [(n as f64 / RATE * hertz * std::f64::consts::TAU).sin() as f32 * 0.4; 2]
         });
-        let beats: Vec<f32> = (0..(seconds * 2.0) as usize).map(|n| n as f32 / 2.0).collect();
-        Arc::new(Track::new(name.into(), name.into(), pcm, Grid::new(&beats, 0, 120.0)))
+        let beats: Vec<f32> = (0..(seconds * 2.0) as usize)
+            .map(|n| n as f32 / 2.0)
+            .collect();
+        Arc::new(Track::new(
+            name.into(),
+            name.into(),
+            pcm,
+            Grid::new(&beats, 0, 120.0),
+        ))
     }
 }
 
@@ -84,7 +102,10 @@ fn run(rig: &mut Rig, seconds: f64) -> Vec<Frame> {
         rig.render(&mut main, &mut ears);
         all.extend_from_slice(&main);
     }
-    assert!(all.iter().flatten().all(|x| x.is_finite() && x.abs() <= 1.0));
+    assert!(all
+        .iter()
+        .flatten()
+        .all(|x| x.is_finite() && x.abs() <= 1.0));
     all
 }
 
@@ -108,15 +129,28 @@ fn kicks_in(audio: &[Frame], ear: usize) -> Vec<f64> {
 /// How far the kicks of the right ear are from those of the left one, at worst.
 fn apart(audio: &[Frame]) -> f64 {
     let (left, right) = (kicks_in(audio, 0), kicks_in(audio, 1));
-    assert!(left.len() > 4 && right.len() > 4, "{} and {}", left.len(), right.len());
+    assert!(
+        left.len() > 4 && right.len() > 4,
+        "{} and {}",
+        left.len(),
+        right.len()
+    );
     let distance = |at: &f64| left.iter().map(|l| (l - at).abs()).fold(f64::MAX, f64::min);
-    right[1..right.len() - 1].iter().map(distance).fold(0.0, f64::max)
+    right[1..right.len() - 1]
+        .iter()
+        .map(distance)
+        .fold(0.0, f64::max)
 }
 
 /// How far the kicks of the right ear are from the pulse that the left one began with, at worst.
 fn off_the_pulse(audio: &[Frame], bpm: f64) -> f64 {
     let (left, right) = (kicks_in(audio, 0), kicks_in(audio, 1));
-    assert!(left.len() > 4 && right.len() > 4, "{} and {}", left.len(), right.len());
+    assert!(
+        left.len() > 4 && right.len() > 4,
+        "{} and {}",
+        left.len(),
+        right.len()
+    );
     let beats = |at: &f64| (at - left[1]) * bpm / 60_000.0;
     let off = |at: &f64| (beats(at) - beats(at).round()).abs() * 60_000.0 / bpm;
     right[1..].iter().map(off).fold(0.0, f64::max)
@@ -137,7 +171,11 @@ fn both(folder: &Folder, a: f64, b: f64, seconds: f64) -> Rig {
 
 #[test]
 fn synced_decks_stay_on_the_beat() {
-    for (a, b, lock) in [(120.0, 126.0, true), (128.0, 121.0, false), (90.0, 178.0, true)] {
+    for (a, b, lock) in [
+        (120.0, 126.0, true),
+        (128.0, 121.0, false),
+        (90.0, 178.0, true),
+    ] {
         let folder = Folder::new();
         let mut rig = both(&folder, a, b, 40.0);
         rig.act(Action::Lock { deck: 1, on: lock });
@@ -150,7 +188,10 @@ fn synced_decks_stay_on_the_beat() {
             // Two of the fast one for each of the slow one.
             let (left, right) = (kicks_in(&audio, 0), kicks_in(&audio, 1));
             for at in &left[1..left.len() - 1] {
-                let off = right.iter().map(|r| (r - at).abs()).fold(f64::MAX, f64::min);
+                let off = right
+                    .iter()
+                    .map(|r| (r - at).abs())
+                    .fold(f64::MAX, f64::min);
                 assert!(off < 3.0, "{a} and {b}: {off:.1} ms");
             }
         } else {
@@ -230,25 +271,93 @@ fn nothing_clicks() {
     let seek = |at| Action::Seek { deck: 0, at };
     let steps = [
         ("jump", seek(20.123)),
-        ("loop", Action::Loop { deck: 0, beats: Some(0.5) }),
-        ("shorter loop", Action::LoopSize { deck: 0, beats: 0.125 }),
-        ("loop off", Action::Loop { deck: 0, beats: None }),
-        ("tempo", Action::Tempo { deck: 0, value: 1.08 }),
+        (
+            "loop",
+            Action::Loop {
+                deck: 0,
+                beats: Some(0.5),
+            },
+        ),
+        (
+            "shorter loop",
+            Action::LoopSize {
+                deck: 0,
+                beats: 0.125,
+            },
+        ),
+        (
+            "loop off",
+            Action::Loop {
+                deck: 0,
+                beats: None,
+            },
+        ),
+        (
+            "tempo",
+            Action::Tempo {
+                deck: 0,
+                value: 1.08,
+            },
+        ),
         ("jump while stretched", seek(5.0)),
-        ("loop while stretched", Action::Loop { deck: 0, beats: Some(1.0) }),
-        ("loop off while stretched", Action::Loop { deck: 0, beats: None }),
+        (
+            "loop while stretched",
+            Action::Loop {
+                deck: 0,
+                beats: Some(1.0),
+            },
+        ),
+        (
+            "loop off while stretched",
+            Action::Loop {
+                deck: 0,
+                beats: None,
+            },
+        ),
         ("record", Action::Lock { deck: 0, on: false }),
-        ("own tempo", Action::Tempo { deck: 0, value: 1.0 }),
-        ("bass off", Action::Band { deck: 0, band: 0, value: 0.0 }),
-        ("bass on", Action::Band { deck: 0, band: 0, value: 1.0 }),
+        (
+            "own tempo",
+            Action::Tempo {
+                deck: 0,
+                value: 1.0,
+            },
+        ),
+        (
+            "bass off",
+            Action::Band {
+                deck: 0,
+                band: 0,
+                value: 0.0,
+            },
+        ),
+        (
+            "bass on",
+            Action::Band {
+                deck: 0,
+                band: 0,
+                value: 1.0,
+            },
+        ),
         ("fader", Action::Fader { value: 1.0 }),
         ("fader back", Action::Fader { value: 0.0 }),
         ("pause", Action::Pause { deck: 0 }),
         ("play", Action::Play { deck: 0 }),
         ("brake", Action::Brake { deck: 0 }),
         ("again", Action::Play { deck: 0 }),
-        ("filter", Action::Sweep { deck: 0, value: 0.4 }),
-        ("filter off", Action::Sweep { deck: 0, value: 0.0 }),
+        (
+            "filter",
+            Action::Sweep {
+                deck: 0,
+                value: 0.4,
+            },
+        ),
+        (
+            "filter off",
+            Action::Sweep {
+                deck: 0,
+                value: 0.0,
+            },
+        ),
     ];
     for (name, action) in steps {
         rig.act(action);
@@ -268,7 +377,10 @@ fn a_hand_moves_the_record() {
     run(&mut rig, 0.3);
     let held = rig.state().decks[0].at;
     run(&mut rig, 0.3);
-    assert!((rig.state().decks[0].at - held).abs() < 0.001, "the hand holds it still");
+    assert!(
+        (rig.state().decks[0].at - held).abs() < 0.001,
+        "the hand holds it still"
+    );
     for _ in 0..30 {
         rig.act(Action::Drag { deck: 0, by: -0.02 });
         run(&mut rig, 0.01);
@@ -277,7 +389,10 @@ fn a_hand_moves_the_record() {
     let back = rig.state().decks[0].at;
     assert!((held - back - 0.6).abs() < 0.02, "{}", held - back);
     // It goes on where it would have been.
-    rig.act(Action::LetGo { deck: 0, slip: true });
+    rig.act(Action::LetGo {
+        deck: 0,
+        slip: true,
+    });
     run(&mut rig, 0.1);
     let at = rig.state().decks[0].at;
     assert!((at - 6.2).abs() < 0.08, "{at}");
@@ -304,7 +419,10 @@ fn every_way_into_the_next_song_works() {
         }
         let state = rig.state();
         assert!(state.blend.is_none(), "{style:?} never ends");
-        assert!(!state.decks[0].playing && state.decks[1].playing, "{style:?}");
+        assert!(
+            !state.decks[0].playing && state.decks[1].playing,
+            "{style:?}"
+        );
         assert_eq!(state.fader, 1.0);
         if style.overlaps() {
             let off = off_the_pulse(&audio[..audio.len() - 48_000], 124.0);
@@ -313,12 +431,20 @@ fn every_way_into_the_next_song_works() {
         // Never a hole of more than a bar.
         let longest = audio
             .chunks(2400)
-            .map(|part| part.iter().flatten().fold(0.0f32, |peak, x| peak.max(x.abs())))
+            .map(|part| {
+                part.iter()
+                    .flatten()
+                    .fold(0.0f32, |peak, x| peak.max(x.abs()))
+            })
             .fold((0, 0), |(longest, now), peak| {
                 let now = if peak < 0.01 { now + 1 } else { 0 };
                 (longest.max(now), now)
             });
-        assert!(longest.0 < 40, "{style:?}: silent for {} ms", longest.0 * 50);
+        assert!(
+            longest.0 < 40,
+            "{style:?}: silent for {} ms",
+            longest.0 * 50
+        );
         // Everything is back in its place.
         for deck in &state.decks {
             assert_eq!(deck.bands, [1.0; 3], "{style:?}");
@@ -433,6 +559,9 @@ fn it_is_quick_enough() {
     let begin = std::time::Instant::now();
     run(&mut rig, 10.0);
     let share = begin.elapsed().as_secs_f64() / 10.0;
-    println!("both decks with every effect: {:.1} % of a core", share * 100.0);
+    println!(
+        "both decks with every effect: {:.1} % of a core",
+        share * 100.0
+    );
     assert!(share < 0.6);
 }

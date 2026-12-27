@@ -330,7 +330,7 @@ impl<'a> Music<'a> {
                 step: 1.0 / (beat * f64::from(RATE)),
             },
             duck: lane.duck,
-            wide: lane.duck > 0.5,
+            wide: lane.duck > 0.9,
             dips: [1, 2].map(|_| Both::new(Shape::Peak, 1000.0, 1.0, 0.0)),
             voice,
             kick: if bass { kick } else { &[] },

@@ -15,9 +15,9 @@ mod rig;
 mod sampler;
 mod stretch;
 mod tape;
-mod tone;
 #[cfg(test)]
 mod tests;
+mod tone;
 mod track;
 mod vinyl;
 

@@ -200,22 +200,44 @@ fn resting() -> State {
 /// Takes out what uploaders add: `Song [Official Video] | Label` is only called `Song`.
 fn plain_title(title: &str) -> String {
     const EXTRAS: [&str; 16] = [
-        "official", "video", "audio", "lyric", "letra", "visuali", "copyright", "release", "ncs",
-        "remaster", "explicit", "hd", "hq", "4k", "music", "clip",
+        "official",
+        "video",
+        "audio",
+        "lyric",
+        "letra",
+        "visuali",
+        "copyright",
+        "release",
+        "ncs",
+        "remaster",
+        "explicit",
+        "hd",
+        "hq",
+        "4k",
+        "music",
+        "clip",
     ];
     let is_extra = |part: &str| {
         let part = part.to_lowercase();
         let mut words = part.split(|c: char| !c.is_alphanumeric());
         words.any(|word| {
-            EXTRAS.iter().any(|extra| word == *extra || (extra.len() > 3 && word.starts_with(extra)))
+            EXTRAS
+                .iter()
+                .any(|extra| word == *extra || (extra.len() > 3 && word.starts_with(extra)))
         })
     };
     let first = title.split(" | ").next().unwrap_or(title);
     let mut plain = String::new();
     let mut rest = first;
     while let Some(open) = rest.find(['(', '[']) {
-        let close = if rest[open..].starts_with('(') { ')' } else { ']' };
-        let Some(length) = rest[open..].find(close) else { break };
+        let close = if rest[open..].starts_with('(') {
+            ')'
+        } else {
+            ']'
+        };
+        let Some(length) = rest[open..].find(close) else {
+            break;
+        };
         let (inside, after) = (&rest[open..=open + length], &rest[open + length + 1..]);
         plain.push_str(&rest[..open]);
         if !is_extra(inside) {
@@ -276,9 +298,7 @@ impl App {
             let (ears, others) = (self.handle.clone(), self.handle.clone());
             let desk = Desk::new(Outputs {
                 ears: Box::new(move || app::with(&ears, |app| app.engine.feed())),
-                others: Box::new(move |level| {
-                    app::with(&others, |app| app.engine.share(level))
-                }),
+                others: Box::new(move |level| app::with(&others, |app| app.engine.share(level))),
             });
             desk.set_others(self.dj_level());
             desk
@@ -364,7 +384,10 @@ impl App {
             let known = ids.iter().filter_map(|id| library.sound(id));
             let song = |sound: &crate::model::Sound| {
                 let (artist, title) = split_title(&sound.title);
-                let author = sound.source.as_ref().and_then(|source| source.author.clone());
+                let author = sound
+                    .source
+                    .as_ref()
+                    .and_then(|source| source.author.clone());
                 DjSong {
                     id: new_id(),
                     title,
@@ -397,7 +420,10 @@ impl App {
             Place::Own { ext }
         };
         let (artist, title) = split_title(&plain_title(&arrival.title));
-        let author = arrival.source.as_ref().and_then(|source| source.author.clone());
+        let author = arrival
+            .source
+            .as_ref()
+            .and_then(|source| source.author.clone());
         let song = DjSong {
             id,
             title,
@@ -472,7 +498,10 @@ impl App {
     fn next_to_hear(&self) -> Option<Id> {
         let mut waiting = lock(&self.dj.waiting);
         while let Some(id) = waiting.pop() {
-            if self.dj_song(&id).is_ok_and(|song| song.heard != yapdeck_beat::VERSION) {
+            if self
+                .dj_song(&id)
+                .is_ok_and(|song| song.heard != yapdeck_beat::VERSION)
+            {
                 return Some(id);
             }
         }
@@ -486,7 +515,12 @@ impl App {
         self.check_parts();
         let ids = self.with_crate(|songs| {
             let is_new = |song: &&DjSong| song.heard != yapdeck_beat::VERSION && !song.broken;
-            songs.songs.iter().filter(is_new).map(|song| song.id.clone()).collect::<Vec<_>>()
+            songs
+                .songs
+                .iter()
+                .filter(is_new)
+                .map(|song| song.id.clone())
+                .collect::<Vec<_>>()
         });
         if !ids.is_empty() {
             self.listen_to(ids, false);
@@ -499,7 +533,11 @@ impl App {
         {
             let mut busy = lock(&self.dj.busy);
             while busy.contains(id) {
-                busy = self.dj.done.wait(busy).unwrap_or_else(PoisonError::into_inner);
+                busy = self
+                    .dj
+                    .done
+                    .wait(busy)
+                    .unwrap_or_else(PoisonError::into_inner);
             }
             busy.insert(id.to_owned());
         }
@@ -526,7 +564,9 @@ impl App {
                     return Err(AppError::not_found());
                 }
                 self.make_room();
-                store.decode(id, &file, LONGEST, |_| {}).map_err(AppError::unsupported)?
+                store
+                    .decode(id, &file, LONGEST, |_| {})
+                    .map_err(AppError::unsupported)?
             }
         };
         if known.heard == yapdeck_beat::VERSION {
@@ -537,7 +577,11 @@ impl App {
         let song = yapdeck_beat::analyse(pcm.frames(), |at, out| pcm.read(at, out));
         self.write_song(id, &song)?;
         fs::write(self.dj_file(&format!("{id}.wave")), &song.wave)?;
-        let strongest = song.sections.iter().map(|part| part.energy).fold(0.0, f32::max);
+        let strongest = song
+            .sections
+            .iter()
+            .map(|part| part.energy)
+            .fold(0.0, f32::max);
         self.change_song(id, |known| {
             known.heard = song.version;
             known.duration = song.duration;
@@ -726,7 +770,9 @@ impl App {
             desk: self.dj.desk().map_or_else(resting, Desk::state),
             to_others: self.with_crate(|songs| songs.to_others),
             muted: self.is_muted(),
-            recording: recording.as_ref().map(|tape| tape.since.elapsed().as_secs_f64()),
+            recording: recording
+                .as_ref()
+                .map(|tape| tape.since.elapsed().as_secs_f64()),
         }
     }
 
@@ -859,9 +905,15 @@ impl App {
             if !songs.endless {
                 return None;
             }
-            let from = songs.songs.iter().find(|song| Some(&song.id) == current.as_ref());
+            let from = songs
+                .songs
+                .iter()
+                .find(|song| Some(&song.id) == current.as_ref());
             let is_song = |song: &&DjSong| {
-                song.heard > 0 && !song.broken && song.duration > 45.0 && Some(&song.id) != current.as_ref()
+                song.heard > 0
+                    && !song.broken
+                    && song.duration > 45.0
+                    && Some(&song.id) != current.as_ref()
             };
             let rested = |song: &DjSong| {
                 let ago = played.iter().rev().position(|id| *id == song.id);
@@ -869,7 +921,8 @@ impl App {
             };
             let cost = |song: &DjSong| from.map_or(0.0, |from| distance(from, song)) + rested(song);
             let all = songs.songs.iter().filter(is_song);
-            all.min_by(|a, b| cost(a).total_cmp(&cost(b))).map(|song| song.id.clone())
+            all.min_by(|a, b| cost(a).total_cmp(&cost(b)))
+                .map(|song| song.id.clone())
         })
     }
 
@@ -895,9 +948,9 @@ impl App {
         let handle = self.handle.clone();
         let writer = thread::spawn(move || {
             app::with(&handle, |app| {
-                let store = app.dj_store().map_err(|error| {
-                    std::io::Error::other(error.detail.unwrap_or_default())
-                })?;
+                let store = app
+                    .dj_store()
+                    .map_err(|error| std::io::Error::other(error.detail.unwrap_or_default()))?;
                 store.write(&name, |writer| {
                     let most = (LONGEST * 48_000.0) as usize;
                     let mut count = 0;
@@ -1002,13 +1055,21 @@ fn arrange(songs: Vec<DjSong>) -> Vec<Id> {
     let highest = songs.iter().map(|song| song.bpm).fold(1.0, f32::max);
     let arc = |song: usize, place: usize| {
         let at = place as f32 / (count - 1) as f32;
-        let goal = if at < 0.75 { 0.6 + 0.4 * at / 0.75 } else { 1.0 - (at - 0.75) };
+        let goal = if at < 0.75 {
+            0.6 + 0.4 * at / 0.75
+        } else {
+            1.0 - (at - 0.75)
+        };
         let own = songs[song].bpm / highest;
         (own - goal).abs()
     };
     let total = |order: &[usize]| {
         let ways: f32 = order.windows(2).map(|pair| cost[pair[0]][pair[1]]).sum();
-        let shape: f32 = order.iter().enumerate().map(|(place, song)| arc(*song, place)).sum();
+        let shape: f32 = order
+            .iter()
+            .enumerate()
+            .map(|(place, song)| arc(*song, place))
+            .sum();
         ways + shape
     };
     let walk = |start: usize| {
@@ -1061,8 +1122,14 @@ mod tests {
     #[test]
     fn titles_lose_what_uploaders_add() {
         for (title, plain) in [
-            ("Alan Walker - Fade [COPYRIGHTED NCS Release]", "Alan Walker - Fade"),
-            ("Lost Sky - Fearless pt.II (feat. Chris Linton) | Trap | NCS", "Lost Sky - Fearless pt.II (feat. Chris Linton)"),
+            (
+                "Alan Walker - Fade [COPYRIGHTED NCS Release]",
+                "Alan Walker - Fade",
+            ),
+            (
+                "Lost Sky - Fearless pt.II (feat. Chris Linton) | Trap | NCS",
+                "Lost Sky - Fearless pt.II (feat. Chris Linton)",
+            ),
             ("Song (Official Music Video) [4K] (Remix)", "Song (Remix)"),
             ("Broken (bracket", "Broken (bracket"),
             ("(Official Video)", "(Official Video)"),
@@ -1132,6 +1199,9 @@ mod tests {
         let read: Crate = serde_json::from_str(&text).unwrap();
         assert_eq!(read.songs, songs.songs);
         assert_eq!(read.queue, songs.queue);
-        assert!(serde_json::from_str::<Crate>("{}").unwrap().songs.is_empty());
+        assert!(serde_json::from_str::<Crate>("{}")
+            .unwrap()
+            .songs
+            .is_empty());
     }
 }

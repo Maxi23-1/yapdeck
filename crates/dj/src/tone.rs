@@ -97,7 +97,8 @@ impl Bands {
         let step = 1.0 / audio.len() as f32;
         for (n, frame) in audio.iter_mut().enumerate() {
             let t = n as f32 * step;
-            let gain: [f32; 3] = std::array::from_fn(|band| from[band] + (to[band] - from[band]) * t);
+            let gain: [f32; 3] =
+                std::array::from_fn(|band| from[band] + (to[band] - from[band]) * t);
             for (side, sample) in frame.iter_mut().enumerate() {
                 let (low, rest) = self.lower.step(side, *sample);
                 let (mid, high) = self.upper.step(side, rest);
@@ -134,7 +135,9 @@ impl Sweep {
 
     pub fn process(&mut self, audio: &mut [Frame], from: f32, to: f32) {
         if self.wet == 0.0 && from.abs() <= REST / 2.0 && to.abs() <= REST / 2.0 {
-            self.stages.iter_mut().for_each(|stage| stage.z = Default::default());
+            self.stages
+                .iter_mut()
+                .for_each(|stage| stage.z = Default::default());
             return;
         }
         // Finer while it moves, or the steps would be heard.
@@ -142,12 +145,22 @@ impl Sweep {
         let pieces = audio.len().div_ceil(length);
         for (n, piece) in audio.chunks_mut(length).enumerate() {
             let at = from + (to - from) * n as f32 / pieces as f32;
-            let wants_high = if at.abs() < REST / 2.0 { self.is_high } else { at > 0.0 };
+            let wants_high = if at.abs() < REST / 2.0 {
+                self.is_high
+            } else {
+                at > 0.0
+            };
             // The other end has to wait until this one is no longer heard.
-            let is_high = if self.wet == 0.0 { wants_high } else { self.is_high };
+            let is_high = if self.wet == 0.0 {
+                wants_high
+            } else {
+                self.is_high
+            };
             if is_high != self.is_high {
                 self.is_high = is_high;
-                self.stages.iter_mut().for_each(|stage| stage.z = Default::default());
+                self.stages
+                    .iter_mut()
+                    .for_each(|stage| stage.z = Default::default());
             }
             let at = if wants_high == is_high { at } else { 0.0 };
             let way = ((at.abs() - REST) / (1.0 - REST)).clamp(0.0, 1.0);
@@ -206,7 +219,11 @@ impl Ceiling {
         let release = 1.0 - (-1.0 / (0.07 * RATE)).exp();
         for frame in audio {
             let peak = frame[0].abs().max(frame[1].abs());
-            let needed = if peak > Self::TOP { Self::TOP / peak } else { 1.0 };
+            let needed = if peak > Self::TOP {
+                Self::TOP / peak
+            } else {
+                1.0
+            };
             if needed <= self.wanted {
                 self.wanted = needed;
                 self.held = Self::LOOK * 6;
@@ -215,7 +232,11 @@ impl Ceiling {
             } else {
                 self.wanted += (needed - self.wanted) * release;
             }
-            let speed = if self.wanted < self.gain { attack } else { 0.02 };
+            let speed = if self.wanted < self.gain {
+                attack
+            } else {
+                0.02
+            };
             self.gain += (self.wanted - self.gain) * speed;
             let out = std::mem::replace(&mut self.ahead[self.at], *frame);
             self.at = (self.at + 1) % Self::LOOK;

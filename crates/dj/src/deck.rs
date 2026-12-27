@@ -60,7 +60,11 @@ impl Knob {
     pub fn glide(&mut self) -> (f32, f32) {
         let from = self.now;
         let step = (self.set - from) * 0.32;
-        self.now = if (self.set - from).abs() < 1e-3 { self.set } else { from + step };
+        self.now = if (self.set - from).abs() < 1e-3 {
+            self.set
+        } else {
+            from + step
+        };
         (from, self.now)
     }
 
@@ -164,7 +168,9 @@ impl Deck {
 
     /// The moment that is heard, in seconds.
     pub fn at(&self) -> f64 {
-        self.reader.as_ref().map_or(0.0, |reader| reader.at / FRAMES)
+        self.reader
+            .as_ref()
+            .map_or(0.0, |reader| reader.at / FRAMES)
     }
 
     pub fn ghost(&self) -> Option<f64> {
@@ -198,7 +204,10 @@ impl Deck {
         self.rolling = false;
         self.semitones = 0.0;
         self.ended = false;
-        self.reader = Some(Reader::record(Tape::new(track, [1.0; PARTS]), start * FRAMES));
+        self.reader = Some(Reader::record(
+            Tape::new(track, [1.0; PARTS]),
+            start * FRAMES,
+        ));
     }
 
     pub fn unload(&mut self) {
@@ -217,7 +226,9 @@ impl Deck {
 
     /// Lets what plays now fade out while something else begins.
     fn leave(&mut self) {
-        let Some(reader) = self.reader.take() else { return };
+        let Some(reader) = self.reader.take() else {
+            return;
+        };
         if !reader.heard {
             // Replaced before it began. What fades out goes on doing so.
             return self.keep(reader);
@@ -245,7 +256,8 @@ impl Deck {
 
     /// Beats a second that are heard.
     pub fn pace(&self) -> f64 {
-        self.grid().map_or(2.0, |grid| grid.pace_at(self.at()) * self.speed)
+        self.grid()
+            .map_or(2.0, |grid| grid.pace_at(self.at()) * self.speed)
     }
 
     pub fn lead(&self) -> Option<Lead> {
@@ -297,7 +309,10 @@ impl Deck {
         let end = reader.tape.track.pcm.frames() as f64;
         let at = (seconds * FRAMES).clamp(-FRAMES * 4.0, end).round();
         let tape = reader.tape.clone();
-        if self.looped.is_some_and(|l| at < l.from as f64 || at >= l.to as f64) {
+        if self
+            .looped
+            .is_some_and(|l| at < l.from as f64 || at >= l.to as f64)
+        {
             self.looped = None;
             self.rolling = false;
         }
@@ -309,7 +324,9 @@ impl Deck {
 
     /// Goes to a moment, but stays where it is inside of the beat, so the rhythm goes on.
     pub fn jump_in_time(&mut self, seconds: f64, quantized: bool) {
-        let grid = self.grid().filter(|grid| quantized && self.playing && !grid.is_empty());
+        let grid = self
+            .grid()
+            .filter(|grid| quantized && self.playing && !grid.is_empty());
         let Some(grid) = grid else {
             return self.jump(seconds);
         };
@@ -563,7 +580,10 @@ impl Deck {
     fn steer(&mut self, lead: Option<Lead>) -> f64 {
         let motor = if self.playing { self.target(lead) } else { 0.0 };
         if self.playing {
-            self.pulse = self.grid().map_or(2.0, |grid| grid.pace_at(self.at()) * motor).max(0.5);
+            self.pulse = self
+                .grid()
+                .map_or(2.0, |grid| grid.pace_at(self.at()) * motor)
+                .max(0.5);
         }
         let seconds = BLOCK as f64 / FRAMES;
         let Some(grip) = &mut self.grip else {
@@ -645,7 +665,9 @@ impl Deck {
 
     /// Stretches only when that is needed: a record at its own speed sounds best untouched.
     fn pick_mode(&mut self, speed: f64) {
-        let Some(reader) = &mut self.reader else { return };
+        let Some(reader) = &mut self.reader else {
+            return;
+        };
         // Nobody hears a pitch that is off by this little, and it stays as it is around the edge.
         let edge = if reader.is_stretched() { 1e-5 } else { 0.003 };
         let is_plain = (speed - 1.0).abs() < edge && self.semitones == 0.0;
@@ -692,7 +714,9 @@ impl Deck {
             *frame = frame.map(|sample| sample * gain);
         }
         let bands = self.bands.each_mut().map(Knob::glide);
-        self.filter.0.process(block, bands.map(|b| b.0), bands.map(|b| b.1));
+        self.filter
+            .0
+            .process(block, bands.map(|b| b.0), bands.map(|b| b.1));
         let (from, to) = self.sweep.glide();
         self.filter.1.process(block, from, to);
         let beat = self.grid().map_or(0.0, |grid| grid.beat_at(self.at()));

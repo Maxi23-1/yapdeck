@@ -440,7 +440,7 @@ impl<'a> View<'a> {
             let at = self.bar_beat(bar);
             if !self.details.sings {
                 let edge = Some(Edge {
-                    over: 0.0,
+                    over: -0.5,
                     clean: 1.0,
                     line: 0,
                 });

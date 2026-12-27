@@ -139,7 +139,10 @@ fn config(kind: &str, enabled: bool, params: &[(&str, f32)]) -> EffectConfig {
     EffectConfig {
         kind: kind.into(),
         enabled,
-        params: params.iter().map(|(id, value)| ((*id).into(), *value)).collect(),
+        params: params
+            .iter()
+            .map(|(id, value)| ((*id).into(), *value))
+            .collect(),
     }
 }
 
@@ -184,12 +187,21 @@ impl Rack {
             room: Pair::new(&[config(
                 "reverb",
                 true,
-                &[("size", 80.0), ("decay", 4.5), ("damping", 6500.0), ("mix", 100.0)],
+                &[
+                    ("size", 80.0),
+                    ("decay", 4.5),
+                    ("damping", 6500.0),
+                    ("mix", 100.0),
+                ],
             )]),
             room_level: 0.0,
             inserts: Pair::new(&[
                 config("flanger", false, &[("feedback", 70.0), ("mix", 50.0)]),
-                config("phaser", false, &[("feedback", 62.0), ("depth", 90.0), ("mix", 55.0)]),
+                config(
+                    "phaser",
+                    false,
+                    &[("feedback", 62.0), ("depth", 90.0), ("mix", 55.0)],
+                ),
                 config("crusher", false, &[("bits", 7.0), ("rate", 7000.0)]),
             ]),
             fading: 0,
@@ -224,7 +236,8 @@ impl Rack {
             Effect::Phaser => self.inserts.set(at, "feedback", 30.0 + amount * 55.0),
             _ => {
                 self.inserts.set(at, "bits", 12.0 - amount * 8.5);
-                self.inserts.set(at, "rate", 24_000.0 * 0.085f32.powf(amount));
+                self.inserts
+                    .set(at, "rate", 24_000.0 * 0.085f32.powf(amount));
             }
         }
     }
@@ -250,7 +263,11 @@ impl Rack {
             self.inserts.process(audio);
         }
 
-        let wanted = if self.is_on(Effect::Gate) { 0.4 + 0.6 * self.amount(Effect::Gate) } else { 0.0 };
+        let wanted = if self.is_on(Effect::Gate) {
+            0.4 + 0.6 * self.amount(Effect::Gate)
+        } else {
+            0.0
+        };
         if wanted == 0.0 && self.depth < 1e-3 {
             (self.depth, self.gate) = (0.0, 1.0);
             return;
@@ -277,7 +294,11 @@ impl Rack {
             };
             let from = self.sends[at];
             self.sends[at] = wanted;
-            let ringing = if at == 0 { !self.echo.is_silent() } else { self.room_level > FLOOR };
+            let ringing = if at == 0 {
+                !self.echo.is_silent()
+            } else {
+                self.room_level > FLOOR
+            };
             if from == 0.0 && wanted == 0.0 && !ringing {
                 continue;
             }
@@ -339,9 +360,16 @@ mod tests {
         // Two beats a second: a repeat every half second.
         for repeat in [1, 2, 3] {
             let at = BLOCK + repeat * 24_000;
-            let near = heard[at - 200..at + 400].iter().fold(0.0f32, |a, b| a.max(*b));
-            let between = heard[at + 6000..at + 18_000].iter().fold(0.0f32, |a, b| a.max(*b));
-            assert!(near > 0.004 && near > between * 5.0, "{repeat}: {near} {between}");
+            let near = heard[at - 200..at + 400]
+                .iter()
+                .fold(0.0f32, |a, b| a.max(*b));
+            let between = heard[at + 6000..at + 18_000]
+                .iter()
+                .fold(0.0f32, |a, b| a.max(*b));
+            assert!(
+                near > 0.004 && near > between * 5.0,
+                "{repeat}: {near} {between}"
+            );
         }
         assert!(!rack.is_ringing());
     }

@@ -299,6 +299,21 @@ impl Search<'_> {
             cells.sort_by(|a, b| (b.fit + b.luck).total_cmp(&(a.fit + a.luck)));
             return cells;
         };
+        // Better no voice for a while than one that is cut off in the middle of a word.
+        let mut alone: Vec<&(usize, f32)> = under.iter().collect();
+        alone.sort_by(|a, b| b.1.total_cmp(&a.1));
+        cells.extend(alone.into_iter().take(12).map(|(at, fit)| Cell {
+            slot: Slot {
+                voice: None,
+                ..slot
+            },
+            voice: 0,
+            music: *at,
+            backing: Backing::Full,
+            fit: fit - 0.6,
+            harmony: 1.0,
+            luck: 0.0,
+        }));
         let voice = self.views[singer];
         for at in 0..voice.len().saturating_sub(slot.bars - 1) {
             let sung = if voice.details.sings {
@@ -469,8 +484,8 @@ impl Search<'_> {
                 let goes_on = |cell: &Cell| {
                     last.is_some_and(|last| {
                         let end = |from: usize| from + last.slot.bars;
-                        slot.voice.is_some()
-                            && last.slot.voice == slot.voice
+                        cell.slot.voice.is_some()
+                            && last.slot.voice == cell.slot.voice
                             && end(last.voice) == cell.voice
                             || last.slot.music == slot.music && end(last.music) == cell.music
                     })
@@ -486,7 +501,10 @@ impl Search<'_> {
                     };
                     taken += usize::from(!near);
                     let cell = Cell {
-                        slot: *slot,
+                        slot: Slot {
+                            voice: cell.slot.voice,
+                            ..*slot
+                        },
                         ..*cell
                     };
                     next.push((
@@ -510,7 +528,7 @@ impl Search<'_> {
                 }
                 let mut state = states[n].clone();
                 state.score = score;
-                if let Some(song) = slot.voice {
+                if let Some(song) = cell.slot.voice {
                     mark(&mut state.voices[song], cell.voice, slot.bars);
                 }
                 mark(&mut state.music[slot.music], cell.music, slot.bars);

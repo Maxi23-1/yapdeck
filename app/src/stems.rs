@@ -49,7 +49,10 @@ impl App {
         if !is_safe_id(id) {
             return Err(AppError::not_found());
         }
-        let off = lock(&self.stems.busy).entry(id.to_owned()).or_default().clone();
+        let off = lock(&self.stems.busy)
+            .entry(id.to_owned())
+            .or_default()
+            .clone();
         let result = self.split_now(id, &off, &progress);
         lock(&self.stems.busy).remove(id);
         self.announce_split(id, None);
@@ -161,6 +164,8 @@ impl App {
 pub async fn install(handle: &AppHandle) -> Result<()> {
     let sources = app::with(handle, |app| app.sources().clone());
     let progress = |done| app::with(handle, |app| app.announce_stems(done));
-    sources.install_stems(progress, yapdeck_stems::check).await?;
+    sources
+        .install_stems(progress, yapdeck_stems::check)
+        .await?;
     Ok(())
 }

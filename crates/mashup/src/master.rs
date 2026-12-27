@@ -186,7 +186,7 @@ impl Meter {
             level.most = -20.0 * lowest.log10();
             let often = level.limit.iter().filter(|x| **x < 0.891).count() as f32;
             // Rather a little quieter than flat.
-            if level.most <= 5.0 && often <= 0.05 * level.limit.len() as f32 {
+            if level.most <= 6.0 && often <= 0.08 * level.limit.len() as f32 {
                 break;
             }
             wanted -= 1.0;

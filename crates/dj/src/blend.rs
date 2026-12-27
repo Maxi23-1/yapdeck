@@ -126,8 +126,16 @@ impl Style {
         match self {
             Self::Smooth => {
                 now.fader = 0.5 * way(at, 0.0, 0.3) + 0.5 * way(at, 0.68, 1.0);
-                now.old.bands = [1.0 - swap, mix(1.0, 0.75, way(at, 0.5, 0.8)), mix(1.0, 0.35, way(at, 0.45, 0.85))];
-                now.new.bands = [swap, mix(0.75, 1.0, way(at, 0.2, 0.5)), mix(0.5, 1.0, way(at, 0.0, 0.4))];
+                now.old.bands = [
+                    1.0 - swap,
+                    mix(1.0, 0.75, way(at, 0.5, 0.8)),
+                    mix(1.0, 0.35, way(at, 0.45, 0.85)),
+                ];
+                now.new.bands = [
+                    swap,
+                    mix(0.75, 1.0, way(at, 0.2, 0.5)),
+                    mix(0.5, 1.0, way(at, 0.0, 0.4)),
+                ];
             }
             Self::Filter => {
                 now.fader = 0.5 * way(at, 0.0, 0.35) + 0.5 * way(at, 0.55, 1.0);
@@ -196,7 +204,13 @@ pub struct Match {
 
 /// Picks a way that will sound good. `turn` makes sure that it is not always the same.
 pub fn choose(songs: Match, last: Option<Style>, turn: u32) -> Style {
-    let hard = [Style::Echo, Style::Brake, Style::Spin, Style::Echo, Style::Cut];
+    let hard = [
+        Style::Echo,
+        Style::Brake,
+        Style::Spin,
+        Style::Echo,
+        Style::Cut,
+    ];
     let options: &[Style] = if !songs.sure {
         &[Style::Fade, Style::Echo]
     } else if songs.strain.abs() > 0.1 {
@@ -218,7 +232,10 @@ pub fn choose(songs: Match, last: Option<Style>, turn: u32) -> Style {
     if Some(first) != last {
         return first;
     }
-    (1..count).map(|by| pick(turn + by)).find(|style| Some(*style) != last).unwrap_or(first)
+    (1..count)
+        .map(|by| pick(turn + by))
+        .find(|style| Some(*style) != last)
+        .unwrap_or(first)
 }
 
 #[cfg(test)]

@@ -36,9 +36,8 @@ impl PartsWriter {
         for at in 0..parts[0].len() {
             let mut bytes = [0; BYTES];
             for (part, bytes) in parts.iter().zip(bytes.as_chunks_mut::<4>().0) {
-                let [left, right] = part[at].map(|sample| {
-                    ((sample / FULL).clamp(-1.0, 1.0) * 32767.0).round() as i16
-                });
+                let [left, right] = part[at]
+                    .map(|sample| ((sample / FULL).clamp(-1.0, 1.0) * 32767.0).round() as i16);
                 let ([a, b], [c, d]) = (left.to_le_bytes(), right.to_le_bytes());
                 *bytes = [a, b, c, d];
             }
@@ -68,7 +67,11 @@ pub(crate) fn open(path: &Path, song: &Arc<Pcm>) -> Option<[Arc<Pcm>; PARTS]> {
     for part in 0..PARTS {
         let song = song.clone();
         let frames = song.frames();
-        files.push(Arc::new(Pcm::part(file.try_clone().ok()?, frames, Part { song, part })));
+        files.push(Arc::new(Pcm::part(
+            file.try_clone().ok()?,
+            frames,
+            Part { song, part },
+        )));
     }
     files.try_into().ok()
 }
@@ -119,16 +122,36 @@ mod tests {
         let folder = Folder::new("parts");
         let store = Store::new(folder.0.clone()).unwrap();
         let wave = |step: f32, loud: f32| -> Vec<Frame> {
-            (0..3000).map(|i| [(i as f32 * step).sin() * loud, (i as f32 * step).cos() * loud]).collect()
+            (0..3000)
+                .map(|i| {
+                    [
+                        (i as f32 * step).sin() * loud,
+                        (i as f32 * step).cos() * loud,
+                    ]
+                })
+                .collect()
         };
-        let parts = [wave(0.1, 1.3), wave(0.23, 0.4), wave(0.01, 0.6), wave(0.05, 0.2)];
+        let parts = [
+            wave(0.1, 1.3),
+            wave(0.23, 0.4),
+            wave(0.01, 0.6),
+            wave(0.05, 0.2),
+        ];
         let song: Vec<Frame> = (0..3000)
-            .map(|i| parts.iter().fold([0.0; 2], |sum, part| [sum[0] + part[i][0], sum[1] + part[i][1]]))
+            .map(|i| {
+                parts.iter().fold([0.0; 2], |sum, part| {
+                    [sum[0] + part[i][0], sum[1] + part[i][1]]
+                })
+            })
             .collect();
         let pcm = store.write("song", |writer| writer.push(&song)).unwrap();
         assert!(store.parts("song").is_none());
         let kept = store
-            .write_parts("song", |writer| writer.push([0, 1, 2, 3].map(|part| &parts[part][..])).map(|()| true))
+            .write_parts("song", |writer| {
+                writer
+                    .push([0, 1, 2, 3].map(|part| &parts[part][..]))
+                    .map(|()| true)
+            })
             .unwrap()
             .unwrap();
         let mut sum = vec![[0.0f32; 2]; 1500];

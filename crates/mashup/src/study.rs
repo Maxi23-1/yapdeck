@@ -356,7 +356,7 @@ fn strike(beats: &[f64], fine: &[[f32; 2]]) -> (Vec<f64>, f32) {
     apart.sort_by(f64::total_cmp);
     let sway = apart[apart.len() * 9 / 10];
     // Machines keep time better than any measurement.
-    let path = if sway < 3.0 { wide } else { near };
+    let path = if sway < 5.0 { wide } else { near };
     let mut struck: Vec<f64> = beats
         .iter()
         .zip(path)

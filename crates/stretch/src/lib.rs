@@ -184,7 +184,9 @@ pub type Knot = (f64, f64);
 
 /// Where in the source the frame `to` of the result comes from. The line goes on at both ends.
 fn source_of(map: &[Knot], to: f64) -> f64 {
-    let next = map.partition_point(|knot| knot.1 <= to).clamp(1, map.len() - 1);
+    let next = map
+        .partition_point(|knot| knot.1 <= to)
+        .clamp(1, map.len() - 1);
     let (a, b) = (map[next - 1], map[next]);
     a.0 + (to - a.1) * (b.0 - a.0) / (b.1 - a.1)
 }
@@ -253,7 +255,10 @@ mod tests {
 
     fn crossings(samples: &[f32]) -> f32 {
         let left: Vec<f32> = samples.iter().step_by(2).copied().collect();
-        let count = left.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count();
+        let count = left
+            .windows(2)
+            .filter(|w| w[0] <= 0.0 && w[1] > 0.0)
+            .count();
         count as f32 * RATE / left.len() as f32
     }
 
@@ -327,7 +332,9 @@ mod tests {
                 fed = wanted as usize;
             }
             assert!((crossings(&output) - 200.0).abs() < 6.0);
-            let peak = output.iter().fold(0.0f32, |peak, sample| peak.max(sample.abs()));
+            let peak = output
+                .iter()
+                .fold(0.0f32, |peak, sample| peak.max(sample.abs()));
             assert!((0.45..0.56).contains(&peak), "{speed}: {peak}");
             let bend = |w: &[f32]| (w[0] - 2.0 * w[2] + w[4]).abs();
             let sharpest = output.windows(5).map(bend).fold(0.0f32, f32::max);
@@ -349,7 +356,11 @@ mod tests {
                 worst = worst.max(one.elapsed().as_secs_f64());
             }
             let share = begin.elapsed().as_secs_f64() / 10.0;
-            println!("{name}: {:.2} % of a core, worst block {:.2} ms", share * 100.0, worst * 1e3);
+            println!(
+                "{name}: {:.2} % of a core, worst block {:.2} ms",
+                share * 100.0,
+                worst * 1e3
+            );
             assert!(share < 0.5);
         }
     }

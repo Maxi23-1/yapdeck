@@ -29,66 +29,186 @@ pub type Side = usize;
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(tag = "do", rename_all = "camelCase")]
 pub enum Action {
-    Play { deck: Side },
-    Pause { deck: Side },
-    Toggle { deck: Side },
-    Cue { deck: Side, down: bool },
-    Hot { deck: Side, index: usize },
-    ClearHot { deck: Side, index: usize },
+    Play {
+        deck: Side,
+    },
+    Pause {
+        deck: Side,
+    },
+    Toggle {
+        deck: Side,
+    },
+    Cue {
+        deck: Side,
+        down: bool,
+    },
+    Hot {
+        deck: Side,
+        index: usize,
+    },
+    ClearHot {
+        deck: Side,
+        index: usize,
+    },
     /// The marks that were kept from the last time.
-    Cues { deck: Side, cues: Vec<Option<f64>> },
-    Sync { deck: Side, on: bool },
+    Cues {
+        deck: Side,
+        cues: Vec<Option<f64>>,
+    },
+    Sync {
+        deck: Side,
+        on: bool,
+    },
     /// 1 is the song's own speed.
-    Tempo { deck: Side, value: f64 },
-    Lock { deck: Side, on: bool },
-    Pitch { deck: Side, semitones: f32 },
-    MatchKey { deck: Side },
+    Tempo {
+        deck: Side,
+        value: f64,
+    },
+    Lock {
+        deck: Side,
+        on: bool,
+    },
+    Pitch {
+        deck: Side,
+        semitones: f32,
+    },
+    MatchKey {
+        deck: Side,
+    },
     /// 0.04 is four percent faster, for as long as it is not 0.
-    Bend { deck: Side, by: f64 },
-    Seek { deck: Side, at: f64 },
-    Skip { deck: Side, beats: f64 },
+    Bend {
+        deck: Side,
+        by: f64,
+    },
+    Seek {
+        deck: Side,
+        at: f64,
+    },
+    Skip {
+        deck: Side,
+        beats: f64,
+    },
     /// Null ends the loop.
-    Loop { deck: Side, beats: Option<f64> },
-    LoopSize { deck: Side, beats: f64 },
-    Roll { deck: Side, beats: Option<f64> },
-    Touch { deck: Side },
-    Drag { deck: Side, by: f64 },
-    LetGo { deck: Side, slip: bool },
-    Brake { deck: Side },
-    Spin { deck: Side },
-    Effect { deck: Side, effect: Effect, on: Option<bool>, amount: Option<f32> },
-    EffectBeats { deck: Side, beats: f32 },
-    Volume { deck: Side, value: f32 },
+    Loop {
+        deck: Side,
+        beats: Option<f64>,
+    },
+    LoopSize {
+        deck: Side,
+        beats: f64,
+    },
+    Roll {
+        deck: Side,
+        beats: Option<f64>,
+    },
+    Touch {
+        deck: Side,
+    },
+    Drag {
+        deck: Side,
+        by: f64,
+    },
+    LetGo {
+        deck: Side,
+        slip: bool,
+    },
+    Brake {
+        deck: Side,
+    },
+    Spin {
+        deck: Side,
+    },
+    Effect {
+        deck: Side,
+        effect: Effect,
+        on: Option<bool>,
+        amount: Option<f32>,
+    },
+    EffectBeats {
+        deck: Side,
+        beats: f32,
+    },
+    Volume {
+        deck: Side,
+        value: f32,
+    },
     /// 1 is untouched, 2 twice as loud.
-    Band { deck: Side, band: usize, value: f32 },
+    Band {
+        deck: Side,
+        band: usize,
+        value: f32,
+    },
     /// -1 to 1, with nothing in the middle.
-    Sweep { deck: Side, value: f32 },
-    Part { deck: Side, part: usize, value: f32 },
-    Trim { deck: Side, value: f32 },
+    Sweep {
+        deck: Side,
+        value: f32,
+    },
+    Part {
+        deck: Side,
+        part: usize,
+        value: f32,
+    },
+    Trim {
+        deck: Side,
+        value: f32,
+    },
     /// Only in your headphones.
-    Preview { deck: Side, on: bool },
-    Unload { deck: Side },
-    Fader { value: f32 },
+    Preview {
+        deck: Side,
+        on: bool,
+    },
+    Unload {
+        deck: Side,
+    },
+    Fader {
+        value: f32,
+    },
     /// Cuts from one side to the other without a slope, for scratching.
-    Sharp { on: bool },
-    Master { value: f32 },
-    Quantize { on: bool },
+    Sharp {
+        on: bool,
+    },
+    Master {
+        value: f32,
+    },
+    Quantize {
+        on: bool,
+    },
     /// Goes over to the other deck. Without a style it picks one that fits.
-    Mix { style: Option<Style>, beats: Option<f64> },
+    Mix {
+        style: Option<Style>,
+        beats: Option<f64>,
+    },
     CancelMix,
     /// Builds up tension while it is held, and lets the best part go when it is released.
-    Drop { down: bool },
-    Auto { on: bool },
+    Drop {
+        down: bool,
+    },
+    Auto {
+        on: bool,
+    },
     /// Plays only the best parts of each song when it mixes alone.
-    Highlights { on: bool },
+    Highlights {
+        on: bool,
+    },
     /// Always the same way, or null to choose each time.
-    AutoStyle { style: Option<Style> },
+    AutoStyle {
+        style: Option<Style>,
+    },
     StopPads,
     /// The first beat of the bar is `beats` later than was thought.
-    TurnGrid { deck: Side, beats: usize },
-    ShiftGrid { deck: Side, by: f64 },
+    TurnGrid {
+        deck: Side,
+        beats: usize,
+    },
+    ShiftGrid {
+        deck: Side,
+        by: f64,
+    },
     /// Twice as many beats, or half of them.
-    PaceGrid { deck: Side, twice: bool },
+    PaceGrid {
+        deck: Side,
+        twice: bool,
+    },
     /// Everything back to neutral, without stopping the music.
     Calm,
 }
@@ -197,9 +317,16 @@ enum Taken {
 }
 
 enum Tension {
-    Rising { deck: Side, beats: f64 },
+    Rising {
+        deck: Side,
+        beats: f64,
+    },
     /// Silence until the next beat.
-    Falling { deck: Side, left: f64, to: f64 },
+    Falling {
+        deck: Side,
+        left: f64,
+        to: f64,
+    },
 }
 
 struct Plan {
@@ -268,7 +395,11 @@ impl Rig {
     }
 
     pub fn load(&mut self, deck: Side, track: Arc<Track>) {
-        if self.run.as_ref().is_some_and(|run| run.old == deck || run.entered) {
+        if self
+            .run
+            .as_ref()
+            .is_some_and(|run| run.old == deck || run.entered)
+        {
             self.finish_run();
         }
         let Some(target) = self.decks.get_mut(deck) else {
@@ -304,7 +435,9 @@ impl Rig {
     /// The deck that is followed, if it goes round by itself.
     fn lead_for(&self, deck: Side) -> Option<Lead> {
         let leader = &self.decks[self.leader];
-        (deck != self.leader && leader.playing).then(|| leader.lead()).flatten()
+        (deck != self.leader && leader.playing)
+            .then(|| leader.lead())
+            .flatten()
     }
 
     fn play(&mut self, deck: Side) {
@@ -457,16 +590,22 @@ impl Rig {
             Bend { by, .. } => target.bend = by.clamp(-0.5, 0.5),
             Seek { at, .. } => target.jump_in_time(at, quantize),
             Skip { beats, .. } => target.skip(beats),
-            Loop { beats: Some(beats), .. } => target.start_loop(beats, quantize),
+            Loop {
+                beats: Some(beats), ..
+            } => target.start_loop(beats, quantize),
             Loop { beats: None, .. } | Roll { beats: None, .. } => target.end_loop(),
             LoopSize { beats, .. } => target.resize_loop(beats),
-            Roll { beats: Some(beats), .. } => target.roll(beats),
+            Roll {
+                beats: Some(beats), ..
+            } => target.roll(beats),
             Touch { .. } => target.touch(),
             Drag { by, .. } => target.drag(by),
             LetGo { slip, .. } => target.let_go(slip),
             Brake { .. } => target.brake(1.1),
             Spin { .. } => target.spin_back(),
-            Effect { effect, on, amount, .. } => target.rack.set(effect, on, amount),
+            Effect {
+                effect, on, amount, ..
+            } => target.rack.set(effect, on, amount),
             EffectBeats { beats, .. } => target.rack.beats = beats.clamp(0.0625, 4.0),
             Volume { value, .. } => target.volume.set = value.clamp(0.0, 1.0),
             Band { band, value, .. } => {
@@ -534,9 +673,7 @@ impl Rig {
         let lead = self.decks[old].lead()?;
         let speed = self.decks[new].matched(lead);
         let keys_fit = match (a.key, b.key) {
-            (Some(a), Some(b)) => {
-                a.shifted(self.decks[old].semitones.round() as i32).fits(b)
-            }
+            (Some(a), Some(b)) => a.shifted(self.decks[old].semitones.round() as i32).fits(b),
             _ => true,
         };
         let at = self.decks[old].at();
@@ -555,7 +692,10 @@ impl Rig {
     }
 
     fn pick_style(&mut self, old: Side) -> Style {
-        self.turn = self.turn.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        self.turn = self
+            .turn
+            .wrapping_mul(1_664_525)
+            .wrapping_add(1_013_904_223);
         match self.compare(old) {
             Some(songs) => choose(songs, self.last_style, self.turn >> 16),
             None => Style::Echo,
@@ -565,7 +705,9 @@ impl Rig {
     /// Where the new song should come in, so that its best part arrives when the way is done.
     fn find_entry(&self, new: Side, style: Style, beats: f64, highlights: bool) -> f64 {
         let deck = &self.decks[new];
-        let Some(track) = deck.track() else { return 0.0 };
+        let Some(track) = deck.track() else {
+            return 0.0;
+        };
         // The user has already chosen a place.
         if (deck.at() - track.start).abs() > 0.4 {
             return deck.at();
@@ -576,11 +718,17 @@ impl Rig {
         }
         let bar = |beat: f64| (beat / BAR).ceil() * BAR;
         let first = grid.time_of(bar(grid.beat_at(track.start) - 0.1)).max(0.0);
-        let Some(best) = track.best() else { return first };
+        let Some(best) = track.best() else {
+            return first;
+        };
         let best = grid.beat_at(best);
         if !style.overlaps() {
             let showy = matches!(style, Style::Riser | Style::Brake | Style::Spin);
-            return if highlights || showy { grid.time_of(best) } else { first };
+            return if highlights || showy {
+                grid.time_of(best)
+            } else {
+                first
+            };
         }
         let lead = self.decks[1 - new].lead();
         let ratio = lead.map_or(1.0, |lead| fold(grid.pace_at(track.start), lead.pace));
@@ -599,7 +747,11 @@ impl Rig {
             run.wait = 0.0;
             return;
         }
-        let old = if self.decks[self.leader].playing { self.leader } else { 1 - self.leader };
+        let old = if self.decks[self.leader].playing {
+            self.leader
+        } else {
+            1 - self.leader
+        };
         let new = 1 - old;
         if self.decks[new].track().is_none() {
             return;
@@ -611,7 +763,11 @@ impl Rig {
         }
         // Both play already. Then it is from the louder one to the other, which stays where it is.
         let both = self.decks[new].playing;
-        let (old, new) = if both && (self.fader.set > 0.5) != (old == 1) { (new, old) } else { (old, new) };
+        let (old, new) = if both && (self.fader.set > 0.5) != (old == 1) {
+            (new, old)
+        } else {
+            (old, new)
+        };
         let style = match style {
             Some(style) if both && !style.overlaps() => Some(Style::Filter),
             None if both => Some(Style::Filter),
@@ -639,7 +795,11 @@ impl Rig {
             let end = grid.beat_at(track.pcm.duration());
             end - grid.beat_at(self.decks[old].at()) - wait
         });
-        let beats = if beats > left { (left / BAR).floor().max(1.0) * BAR } else { beats };
+        let beats = if beats > left {
+            (left / BAR).floor().max(1.0) * BAR
+        } else {
+            beats
+        };
         self.last_style = Some(style);
         self.leader = old;
         self.decks[old].sync = false;
@@ -670,12 +830,16 @@ impl Rig {
         self.noise.at = 0.0;
         self.decks[old].end_loop();
         self.decks[old].rack.set(Effect::Echo, Some(false), None);
-        self.decks.iter_mut().for_each(|deck| put(deck, Look::PLAIN));
+        self.decks
+            .iter_mut()
+            .for_each(|deck| put(deck, Look::PLAIN));
         self.fader.set = old as f32;
     }
 
     fn step_run(&mut self) {
-        let Some(mut run) = self.run.take() else { return };
+        let Some(mut run) = self.run.take() else {
+            return;
+        };
         let (old, new) = (run.old, 1 - run.old);
         if self.decks[old].track().is_none() || self.decks[new].track().is_none() {
             self.noise.at = 0.0;
@@ -684,7 +848,10 @@ impl Rig {
         // A record that is being stopped is no clock any more.
         let is_slowing = run.before.is_some_and(|before| before.brake || before.spin);
         if !is_slowing && self.decks[old].playing {
-            run.pace = self.decks[old].lead().map_or(run.pace, |lead| lead.pace).max(0.5);
+            run.pace = self.decks[old]
+                .lead()
+                .map_or(run.pace, |lead| lead.pace)
+                .max(0.5);
         }
         let step = run.pace * TICK;
         if run.wait > 0.0 {
@@ -794,7 +961,9 @@ impl Rig {
             deck.tempo = speed;
         }
         self.homing = Some(HOMING);
-        self.decks.iter_mut().for_each(|deck| put(deck, Look::PLAIN));
+        self.decks
+            .iter_mut()
+            .for_each(|deck| put(deck, Look::PLAIN));
     }
 
     /// After it was mixed in, a song returns to its own tempo so slowly that nobody notices.
@@ -855,14 +1024,20 @@ impl Rig {
             self.plan = self.make_plan(old, songs);
         }
         let Some(plan) = &self.plan else { return };
-        let Some(lead) = self.decks[old].lead() else { return };
+        let Some(lead) = self.decks[old].lead() else {
+            return;
+        };
         let grid = self.decks[old].track().map(|track| track.grid());
         self.auto.leaves = grid.map(|grid| grid.time_of(plan.from));
         let left = plan.from - lead.beat;
         if left <= lead.pace * TICK {
             let (style, beats, entry) = (plan.style, plan.beats, plan.entry);
             // Late, because it was switched on near the end: at the next bar then.
-            let wait = if left < -0.5 { BAR - lead.beat.rem_euclid(BAR) } else { left.max(0.0) };
+            let wait = if left < -0.5 {
+                BAR - lead.beat.rem_euclid(BAR)
+            } else {
+                left.max(0.0)
+            };
             self.begin(old, style, beats, wait, entry);
         }
     }
@@ -890,9 +1065,8 @@ impl Rig {
             };
             // It leaves when a strong part is over, or at any change if there is none.
             let mut changes = track.sections.windows(2);
-            let calmer = changes.find(|pair| {
-                fits(&&pair[1]) && pair[1].energy < pair[0].energy * 0.93
-            });
+            let calmer =
+                changes.find(|pair| fits(&&pair[1]) && pair[1].energy < pair[0].energy * 0.93);
             let any = || track.sections.iter().find(fits).map(|section| section.from);
             if let Some(at) = calmer.map(|pair| pair[1].from).or_else(any) {
                 let beat = (grid.beat_at(at) / BAR).round() * BAR;
@@ -937,7 +1111,10 @@ impl Rig {
         // The next strong part of this song, or the best one again.
         let here = grid.time_of(lead.beat);
         let strong = track.sections.iter().map(|s| s.energy).fold(0.0, f32::max) * 0.86;
-        let next = track.sections.iter().find(|s| s.from > here + 1.0 && s.energy >= strong);
+        let next = track
+            .sections
+            .iter()
+            .find(|s| s.from > here + 1.0 && s.energy >= strong);
         let to = next.map(|section| section.from).or_else(|| track.best());
         let to = to.unwrap_or_else(|| grid.time_of(((lead.beat + left) / BAR).round() * BAR));
         self.tension = Some(Tension::Falling {
@@ -948,7 +1125,9 @@ impl Rig {
     }
 
     fn step_tension(&mut self) {
-        let Some(tension) = &mut self.tension else { return };
+        let Some(tension) = &mut self.tension else {
+            return;
+        };
         match tension {
             Tension::Rising { deck, beats } => {
                 let deck = &mut self.decks[*deck];
@@ -990,7 +1169,11 @@ impl Rig {
 
     /// Plays one of the user's sounds, on the next beat if `on_beat` and something plays.
     pub fn play_pad(&mut self, pad: String, pcm: Arc<Pcm>, gain: f32, on_beat: bool) {
-        let lead = self.decks.iter().filter(|deck| deck.playing).find_map(Deck::lead);
+        let lead = self
+            .decks
+            .iter()
+            .filter(|deck| deck.playing)
+            .find_map(Deck::lead);
         let wait = match lead.filter(|_| on_beat) {
             Some(lead) => {
                 // Half beats are close enough to feel direct.
@@ -1064,7 +1247,10 @@ impl Rig {
             *frame = frame.map(|sample| sample * gain);
         }
         self.ceiling.process(main);
-        let peak = main.iter().flatten().fold(0.0f32, |peak, x| peak.max(x.abs()));
+        let peak = main
+            .iter()
+            .flatten()
+            .fold(0.0f32, |peak, x| peak.max(x.abs()));
         self.level = self.level.max(peak);
         // What is previewed stands out from what everybody hears.
         let (under, over) = if any_preview { (0.4, 0.85) } else { (1.0, 0.0) };
@@ -1133,7 +1319,11 @@ fn describe(deck: &mut Deck, grid: u32) -> DeckState {
         ghost: deck.ghost(),
         playing: deck.playing,
         touched: deck.is_touched(),
-        speed: if deck.playing || deck.is_touched() { deck.speed() } else { 0.0 },
+        speed: if deck.playing || deck.is_touched() {
+            deck.speed()
+        } else {
+            0.0
+        },
         tempo: deck.tempo,
         bpm: beats.as_ref().map_or(0.0, Grid::bpm),
         beat: beats.as_ref().map_or(0.0, |grid| grid.beat_at(at)),
@@ -1142,7 +1332,9 @@ fn describe(deck: &mut Deck, grid: u32) -> DeckState {
         semitones: deck.semitones,
         cue: deck.cue,
         cues: deck.cues,
-        looped: deck.looped.map(|looped| (seconds(looped.from), seconds(looped.to))),
+        looped: deck
+            .looped
+            .map(|looped| (seconds(looped.from), seconds(looped.to))),
         loop_beats: deck.loop_beats,
         volume: deck.volume.set,
         bands: deck.bands.map(|band| band.set),
@@ -1153,7 +1345,9 @@ fn describe(deck: &mut Deck, grid: u32) -> DeckState {
         effects: EFFECTS.map(|effect| (deck.rack.is_on(effect), deck.rack.amount(effect))),
         effect_beats: deck.rack.beats,
         level: std::mem::take(&mut deck.peak),
-        split: track.as_ref().is_some_and(|track| track.stems.get().is_some()),
+        split: track
+            .as_ref()
+            .is_some_and(|track| track.stems.get().is_some()),
         track: track.map(|track| track.id.clone()),
         grid,
     }

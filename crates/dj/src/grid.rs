@@ -18,7 +18,11 @@ impl Grid {
     /// Without beats, or with a tempo that makes no sense, everything counts at 120.
     pub fn new(beats: &[f32], downbeat: usize, bpm: f32) -> Self {
         let bpm = f64::from(bpm);
-        let bpm = if (30.0..=400.0).contains(&bpm) { bpm } else { 120.0 };
+        let bpm = if (30.0..=400.0).contains(&bpm) {
+            bpm
+        } else {
+            120.0
+        };
         let mut rising: Vec<f64> = Vec::with_capacity(beats.len());
         for &beat in beats {
             let beat = f64::from(beat);

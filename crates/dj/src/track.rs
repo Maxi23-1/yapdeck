@@ -2,7 +2,7 @@
 
 use crate::{grid::Grid, tape::PARTS};
 use std::sync::{Arc, OnceLock, PoisonError, RwLock};
-use yapdeck_beat::{Key, Section, Song};
+use yapdeck_beat::{Key, Label, Section, Song};
 use yapdeck_studio::Pcm;
 
 pub struct Track {
@@ -58,7 +58,10 @@ impl Track {
     }
 
     pub fn grid(&self) -> Grid {
-        self.grid.read().unwrap_or_else(PoisonError::into_inner).clone()
+        self.grid
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     pub fn set_grid(&self, grid: Grid) {
@@ -67,6 +70,14 @@ impl Track {
 
     /// The part to save for the big moment: the first strong one that follows a weaker one.
     pub fn best(&self) -> Option<f64> {
+        let peaks = |part: &Section| part.label == Label::Peak;
+        let labelled = self
+            .sections
+            .windows(2)
+            .find(|pair| !peaks(&pair[0]) && peaks(&pair[1]));
+        if let Some(pair) = labelled {
+            return Some(pair[1].from);
+        }
         let strong = self.sections.iter().map(|s| s.energy).fold(0.0, f32::max) * 0.86;
         let after_a_rise = self
             .sections
@@ -74,7 +85,10 @@ impl Track {
             .find(|pair| pair[1].energy >= strong && pair[1].energy > pair[0].energy * 1.12)
             .map(|pair| pair[1].from);
         after_a_rise.or_else(|| {
-            let first = self.sections.iter().find(|section| section.energy >= strong)?;
+            let first = self
+                .sections
+                .iter()
+                .find(|section| section.energy >= strong)?;
             Some(first.from)
         })
     }

@@ -17,7 +17,9 @@ use std::{
     },
 };
 use yapdeck_engine::{Play, Stream, RATE};
-use yapdeck_mashup::{plan, project, render, Error, Kind, Plan, Reason, Rendered, Source, Warning, Words};
+use yapdeck_mashup::{
+    plan, project, render, Error, Kind, Plan, Reason, Rendered, Source, Warning, Words,
+};
 use yapdeck_studio::{Pcm, Project, Tempo};
 
 /// What playback calls it.
@@ -186,7 +188,9 @@ impl App {
                 parts = Some(self.split_song(id, progress)?.ok_or_else(cancelled)?);
             }
             let same = |old: &Source| {
-                old.id == *id && old.song.beats == song.beats && old.stems.is_some() == parts.is_some()
+                old.id == *id
+                    && old.song.beats == song.beats
+                    && old.stems.is_some() == parts.is_some()
             };
             sources.push(match bench.sources.iter().position(same) {
                 Some(old) => bench.sources.swap_remove(old),
@@ -209,10 +213,16 @@ impl App {
             seed: wish.seed,
             chaos: wish.chaos.clamp(0.0, 1.0),
             first_voice: wish.first_voice.filter(|who| *who < 2),
-            avoid: if is_new { bench.seeds.clone() } else { Vec::new() },
+            avoid: if is_new {
+                bench.seeds.clone()
+            } else {
+                Vec::new()
+            },
             ..Default::default()
         };
-        let plan = plan(&bench.sources, &wanted, |done| tell(Step::Plan, 0.8 + done * 0.2));
+        let plan = plan(&bench.sources, &wanted, |done| {
+            tell(Step::Plan, 0.8 + done * 0.2)
+        });
         let plan = plan.map_err(cannot)?;
 
         let id = new_id();
@@ -253,10 +263,7 @@ impl App {
             wish,
         };
         self.stop_sound(MASHUP);
-        *lock(&self.lab.made) = Some(Arc::new(Made {
-            plan,
-            rendered,
-        }));
+        *lock(&self.lab.made) = Some(Arc::new(Made { plan, rendered }));
         self.sweep_mashups(Some(&name));
         self.make_room();
         Ok(mashup)
@@ -316,7 +323,10 @@ impl App {
         let made = self.last_mashup()?;
         let kind = |kind: Kind| {
             let key = serde_json::to_value(kind).ok();
-            let key = key.as_ref().and_then(|key| key.as_str()).unwrap_or_default();
+            let key = key
+                .as_ref()
+                .and_then(|key| key.as_str())
+                .unwrap_or_default();
             names.kinds.get(key).cloned().unwrap_or_default()
         };
         let parts = names.parts.each_ref().map(String::as_str);
@@ -328,7 +338,9 @@ impl App {
             start: 0.0,
         });
         let pcms = made.rendered.tracks.iter();
-        let pcms = pcms.map(|track| (track.name.clone(), track.pcm.clone())).collect();
+        let pcms = pcms
+            .map(|track| (track.name.clone(), track.pcm.clone()))
+            .collect();
         self.stop_sound(MASHUP);
         self.adopt_project(project, pcms)
     }

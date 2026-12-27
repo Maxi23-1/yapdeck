@@ -563,7 +563,7 @@ fn write_down(pair: [&Source; 2], pairing: &Pairing, draft: Draft, wish: &Wish) 
                 kind: first.slot.kind,
                 from: starts[*from] * beat,
                 to: starts[*to] * beat,
-                voice: first.slot.voice,
+                voice: cells.iter().find_map(|cell| cell.slot.voice),
                 drums: (!bare).then_some(first.slot.music),
                 music: Some(match (first.backing, first.slot.voice) {
                     (Backing::Own, Some(voice)) => voice,
@@ -873,7 +873,7 @@ impl Lanes<'_> {
             high_cut,
             duck: match part {
                 REST => 1.0,
-                DRUMS => 0.4,
+                DRUMS => 0.8,
                 _ => 0.0,
             },
         })
@@ -900,7 +900,7 @@ impl Lanes<'_> {
                 for part in [REST, DRUMS] {
                     if let Some((song, from)) = self.source(cell, part) {
                         let view = &self.views[song];
-                        let share = if part == REST { 1.0 } else { 0.6 };
+                        let share = if part == REST { 1.0 } else { 0.8 };
                         let own = 10f32.powf((LEVEL - view.loud + gain) / 10.0);
                         chords += view.bars[from + n].band[part][2] * own * share;
                     }
@@ -910,8 +910,8 @@ impl Lanes<'_> {
         // What the voice will have there once it is as loud as wanted, against ducked chords.
         let presence = db(voice / loud) + wanted + 0.691;
         let short = db(chords) - 4.5 + 4.0 - presence;
-        wanted += short.clamp(-3.5, 3.5);
-        (wanted, (short - 3.5).clamp(0.0, 4.0))
+        wanted += short.clamp(-3.5, 4.5);
+        (wanted, (short - 4.5).clamp(0.0, 4.0))
     }
 
     fn voice(&self, song: usize) -> Option<Lane> {

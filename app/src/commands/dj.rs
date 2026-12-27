@@ -133,7 +133,10 @@ pub async fn dj_install_stems(handle: AppHandle) -> Result<()> {
 /// False if it was cancelled.
 #[command]
 pub async fn dj_split(handle: AppHandle, id: Id) -> Result<bool> {
-    slowly(handle, move |app| Ok(app.split_song(&id, |_| {})?.is_some())).await
+    slowly(handle, move |app| {
+        Ok(app.split_song(&id, |_| {})?.is_some())
+    })
+    .await
 }
 
 #[command]
