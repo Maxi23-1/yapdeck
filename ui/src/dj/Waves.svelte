@@ -86,10 +86,10 @@
         ctx.fillText(String(index + 1), x + 5.5, top + lane - 8);
       });
       ctx.restore();
+      // The needle.
+      ctx.fillStyle = paint.text;
+      ctx.fillRect(middle - 1, side * (lane + GAP), 2, side ? lane : lane + GAP);
     }
-    // The needle.
-    ctx.fillStyle = looks[0].text;
-    ctx.fillRect(middle - 1, 0, 2, height);
   }
 
   onMount(() => {
@@ -143,7 +143,7 @@
   <canvas bind:this={canvas} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onwheel={wheel}></canvas>
   {#each SIDES as side (side)}
     {const deck = $derived(decks.state.decks[side])}
-    <div class="lane" data-deck={side} style:--color={COLORS[side]} class:over={decks.dragged?.over === side}>
+    <div class={["lane", { over: decks.dragged?.over === side }]} data-deck={side} style:--color={COLORS[side]}>
       {#if decks.loading[side] || (deck.track && !decks.pictures.has(deck.track))}
         <p><span class="spin"><Icon name="reset" size={16} /></span>{t("dj.listening")}</p>
       {:else if !deck.track}

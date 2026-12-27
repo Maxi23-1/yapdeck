@@ -133,6 +133,8 @@
           oncontextmenu={(event) => (event.preventDefault(), act({ do: "clearHot", deck: side, index }))}
         ><b>{index + 1}</b>{#if cue !== null}{clock(cue)}{/if}{@render cap(`hot${side}${index}`)}</button>
       {/each}
+      <button class="pad" disabled={!deck.playing} title={t("dj.brakeAbout")} onclick={() => act({ do: "brake", deck: side })}>{t("dj.style.brake")}{@render cap(`brake${side}`)}</button>
+      <button class="pad" disabled={!deck.playing} title={t("dj.spinAbout")} onclick={() => act({ do: "spin", deck: side })}>{t("dj.style.spin")}{@render cap(`spin${side}`)}</button>
     </div>
     <div class="line loops">
       <button class="pad" disabled={!deck.track} aria-label={t("dj.back4")} title={t("dj.back4")} onclick={() => act({ do: "skip", deck: side, beats: -4 })}><Icon name="back" size={16} />4</button>
@@ -175,8 +177,6 @@
           {t(`dj.effect.${name}` as Key)}{#if name === "echo"}{@render cap(`echo${side}`)}{/if}
         </button>
       {/each}
-      <button class="pad" disabled={!deck.playing} title={t("dj.brakeAbout")} onclick={() => act({ do: "brake", deck: side })}>{t("dj.style.brake")}{@render cap(`brake${side}`)}</button>
-      <button class="pad" disabled={!deck.playing} title={t("dj.spinAbout")} onclick={() => act({ do: "spin", deck: side })}>{t("dj.style.spin")}{@render cap(`spin${side}`)}</button>
       <Knob value={amount} rest={0.55} size={34} color="var(--color)" label={t("dj.amount")} onsend={setAmount} />
     </div>
   {/if}
@@ -357,7 +357,7 @@
     background: var(--color);
     color: var(--ink);
   }
-  .cues .pad,
+  .cues .num,
   .loops .joined {
     flex: 1;
   }
@@ -384,9 +384,6 @@
   }
   .ahead :global(svg) {
     transform: scaleX(-1);
-  }
-  .pads {
-    gap: 5px;
   }
   .pads .pad {
     flex: 1 1 auto;

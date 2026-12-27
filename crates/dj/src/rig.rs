@@ -601,7 +601,7 @@ impl Rig {
         }
         let old = if self.decks[self.leader].playing { self.leader } else { 1 - self.leader };
         let new = 1 - old;
-        if self.decks[new].track().is_none() || self.decks[new].playing {
+        if self.decks[new].track().is_none() {
             return;
         }
         if !self.decks[old].playing {
@@ -609,6 +609,14 @@ impl Rig {
             self.fader.set = new as f32;
             return self.play(new);
         }
+        // Both play already. Then it is from the louder one to the other, which stays where it is.
+        let both = self.decks[new].playing;
+        let (old, new) = if both && (self.fader.set > 0.5) != (old == 1) { (new, old) } else { (old, new) };
+        let style = match style {
+            Some(style) if both && !style.overlaps() => Some(Style::Filter),
+            None if both => Some(Style::Filter),
+            style => style,
+        };
         let style = style.unwrap_or_else(|| self.pick_style(old));
         let beats = beats.unwrap_or(style.beats()).clamp(1.0, 64.0);
         let entry = self.find_entry(new, style, beats, self.auto.highlights);
@@ -619,6 +627,9 @@ impl Rig {
             wait += BAR;
         }
         self.begin(old, style, beats, wait, entry);
+        if let (true, Some(run)) = (both, &mut self.run) {
+            run.entered = true;
+        }
     }
 
     fn begin(&mut self, old: Side, style: Style, beats: f64, wait: f64, entry: f64) {

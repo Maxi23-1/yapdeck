@@ -146,7 +146,8 @@
     gap: 9px;
     min-width: 0;
     min-height: 0;
-    padding: 0 12px 10px;
+    padding: 0 12px 12px;
+    overflow: hidden auto;
     --waves: clamp(120px, 23vh, 300px);
   }
   .full {
@@ -238,7 +239,7 @@
     display: flex;
     gap: 8px;
     flex: 1;
-    min-height: 118px;
+    min-height: 128px;
   }
   nav {
     display: flex;

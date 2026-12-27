@@ -11,7 +11,7 @@
   const state = $derived(decks.state);
   const blend = $derived(state.blend);
   const other = $derived<Side>(decks.front === 0 ? 1 : 0);
-  const canMix = $derived(!!blend || (!!state.decks[other].track && !state.decks[other].playing) || (!state.decks[0].playing && !state.decks[1].playing && !!(state.decks[0].track || state.decks[1].track)));
+  const canMix = $derived(!!blend || (!!state.decks[other].track && (decks.playing || !!state.decks[decks.front].track)));
   const share = (side: Side) => (side ? Math.sin((state.fader * Math.PI) / 2) : Math.cos((state.fader * Math.PI) / 2));
 
   const styleMenu = () => [
@@ -62,6 +62,7 @@
     <button aria-label={t("dj.onlyDeck", { deck: LETTERS[1] })} title={t("dj.onlyDeck", { deck: LETTERS[1] })} style:background={COLORS[1]} style:opacity={0.35 + 0.65 * share(1)} onclick={() => act({ do: "fader", value: 1 })}>B</button>
   </div>
 
+  <div class="big">
   <div class="mix" data-tour="dj.mix">
     <button
       class={["go", { going: blend && blend.wait <= 0, waiting: blend && blend.wait > 0 }]}
@@ -99,6 +100,7 @@
     <i></i><span>{t("dj.drop")}</span><small>{state.tension !== null ? t("dj.dropLetGo") : t("dj.dropHold")}</small>
     {#if hint("drop")}<kbd>{hint("drop")}</kbd>{/if}
   </button>
+  </div>
 </section>
 
 <style>
@@ -232,9 +234,25 @@
     opacity: 0;
     touch-action: none;
   }
+  .big {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 152px;
+  }
+  .full .big {
+    flex: none;
+    flex-direction: row;
+    gap: 8px;
+    height: 62px;
+    min-height: 0;
+  }
   .mix {
     display: flex;
+    flex: 1;
     gap: 3px;
+    min-width: 0;
   }
   .go {
     position: relative;
@@ -242,7 +260,7 @@
     display: grid;
     place-content: center;
     justify-items: center;
-    height: 88px;
+    min-height: 88px;
     border-radius: 24px 6px 6px 24px;
     /* It fills with the colour of the song that comes in. */
     background: linear-gradient(90deg, var(--to) calc(var(--at) * 100%), var(--from) calc(var(--at) * 100%));
@@ -340,14 +358,23 @@
     pointer-events: none;
   }
   .full .go {
-    height: 62px;
+    min-height: 0;
+    border-radius: 18px 5px 5px 18px;
+  }
+  .full .side {
+    width: 34px;
+    border-radius: 5px 18px 18px 5px;
   }
   .full .go span {
     font-size: 23px;
     line-height: 25px;
   }
   .full .drop {
-    height: 42px;
+    flex: 0 0 104px;
+    flex-direction: column;
+    gap: 0;
+    height: auto;
+    line-height: 20px;
   }
   .full {
     gap: 8px;

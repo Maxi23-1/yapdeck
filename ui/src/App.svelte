@@ -50,7 +50,7 @@
       {#if app.page === "sounds"}<Sounds />
       {:else}{#await PAGES[app.page]() then { default: Page }}<Page />{/await}{/if}
     </main>
-    <Dock />
+    {#if app.page !== "dj"}<Dock />{/if}
   </div>
   {#key app.page}<Tour page={app.page} />{/key}
 {/if}
