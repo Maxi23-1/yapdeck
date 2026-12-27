@@ -64,7 +64,7 @@ export function take(state: MashupState) {
 
 const tick = () => (news.left = countdown.at(performance.now()));
 
-export function goThere() {
+function goThere() {
   news.show(true);
   app.page = "dj";
 }

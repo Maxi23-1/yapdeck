@@ -12,7 +12,7 @@ const params = new URLSearchParams(location.search);
 
 const settings: Settings = {
   onboarded: !params.has("welcome"),
-  seen: params.has("tips") ? [] : ["voices", "mixer", "discover", "dj"],
+  seen: params.has("tips") ? [] : ["voices", "mixer", "discover", ...(params.has("newer") ? [] : ["decks", "mashup"]), "dj"],
   language: params.get("lang") ?? "en",
   input: null, output: null, route: "direct", virtualOutput: null,
   monitorVolume: 0.7, micVolume: 1, voiceVolume: 1, matchLoudness: true, targetLoudness: -16,

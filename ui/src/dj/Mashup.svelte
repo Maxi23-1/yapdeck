@@ -41,7 +41,7 @@
 </script>
 
 <section class="mash" aria-label={t("dj.mashup")}>
-  <div class="slots" dir="ltr">
+  <div class="slots" dir="ltr" data-tour="mashup.songs">
     {#each { length: places } as _, place (place)}
       {const song = $derived(songs[place])}
       <div class={["slot", { filled: song, more: !song && place >= 2, over: decks.dragged?.over === place }]} data-deck={place} style:--color={COLORS[place]}>
@@ -49,7 +49,7 @@
           <span class={["face", { dances: making, sings: singing.includes(place) }]} style:--turn={place}><Yapper look={SINGERS[place]} color={COLORS[place]} open={mouth(place)} lively /></span>
           <div class="grow">
             <strong class="clip" dir="auto">{song.title}</strong>
-            <span class="clip" dir="auto">{[song.bpm ? `${number(song.bpm)} BPM` : null, song.artist].filter(Boolean).join("  ·  ")}</span>
+            <span class="clip" dir="auto">{song.bpm ? `${number(song.bpm)} BPM` : ""}{#if song.artist}<small>{song.bpm ? "  ·  " : ""}{song.artist}</small>{/if}</span>
           </div>
           <button aria-label={t("dj.mash.takeOut", { title: song.title })} title={t("dj.mash.takeOut", { title: song.title })} onclick={() => out(song.id)}><Icon name="close" /></button>
         {:else}
@@ -99,6 +99,7 @@
     gap: 6px;
   }
   .slot {
+    container: slot / inline-size;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -151,18 +152,22 @@
     display: block;
   }
   .slot strong {
-    font-size: 18px;
+    font-size: clamp(18px, 2.2vh, 26px);
     font-weight: 740;
     letter-spacing: -0.015em;
-    line-height: 23px;
+    line-height: 1.28;
   }
   .slot .grow span {
-    font-size: 13px;
+    font-size: clamp(13px, 1.5vh, 16px);
     font-weight: 580;
+  }
+  small {
+    font: inherit;
+    white-space: pre;
   }
   .face {
     flex: none;
-    width: min(64px, 9vh);
+    width: clamp(48px, 8.4vh, 96px);
     aspect-ratio: 1;
   }
   .sings {
@@ -236,15 +241,8 @@
   }
   @media (max-width: 900px) {
     .slot {
-      gap: 8px;
-      padding: 0 8px 0 10px;
-    }
-    .slot strong {
-      font-size: 15px;
-      line-height: 19px;
-    }
-    .slots:has(.slot:nth-child(4)) .face {
-      width: 40px;
+      gap: 6px;
+      padding: 0 6px 0 8px;
     }
     .slots:has(.slot:nth-child(3)) .slot p {
       font-size: 12.5px;
@@ -255,6 +253,27 @@
       flex-direction: column;
       gap: 3px;
       text-align: center;
+    }
+  }
+  /* Four side by side in a small window: the whole name matters more than who sings it. */
+  @container slot (max-width: 240px) {
+    .face {
+      width: 36px;
+    }
+    .slot button {
+      width: 26px;
+    }
+    .slot strong {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      -webkit-box-orient: vertical;
+      font-size: 14.5px;
+      line-height: 17px;
+      white-space: normal;
+    }
+    small {
+      display: none;
     }
   }
 </style>

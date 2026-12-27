@@ -141,7 +141,7 @@
     >
       {#each mashup.parts as part (part.from)}
         <div class={["part", { now: desk && at >= part.from && at < part.to }]} style:flex-grow={part.to - part.from}>
-          <span class="clip">{t(`dj.mash.part.${part.kind}` as Key)}</span>
+          <span><small>{t(`dj.mash.part.${part.kind}` as Key)}</small></span>
           {#each rows as row (row.name)}
             <i>{#each row.of(part) as who (who)}<b style:background={COLORS[who as Side]}></b>{/each}</i>
           {/each}
@@ -242,11 +242,22 @@
     flex: 1 1 0;
     min-width: 0;
   }
+  /* A name that is too long wraps out of sight: no name is better than half of one. */
   .part span {
+    height: 18px;
+    color: var(--dim);
+    line-height: 18px;
+    overflow: hidden;
+  }
+  .part span::before {
+    content: "";
+    display: inline-block;
+  }
+  .part small {
+    display: inline-block;
     font-size: 12px;
     font-weight: 620;
-    line-height: 16px;
-    color: var(--dim);
+    white-space: nowrap;
   }
   .now span {
     color: var(--text);

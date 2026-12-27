@@ -106,6 +106,7 @@
     font-weight: 560;
   }
   .slim {
+    flex: 1.9;
     flex-direction: row;
     padding: 5px;
     border-radius: 18px;
@@ -116,13 +117,19 @@
   }
   .slim li {
     min-height: 0;
-    padding: 0 9px;
+    padding: 0 7px;
     border-radius: 9px;
   }
-  .slim .part,
-  .slim b {
-    font-size: 13px;
+  .slim .part {
+    grid-column: 1 / -1;
+    font-size: 12.5px;
     line-height: 16px;
+    text-align: center;
+  }
+  /* The colour has to be enough here, and the letter is still read out. */
+  .slim b {
+    position: absolute;
+    clip-path: inset(50%);
   }
   .slim footer {
     padding: 0;
@@ -131,7 +138,7 @@
     display: none;
   }
   .slim footer .btn {
-    width: 38px;
+    width: 34px;
     height: 100%;
     padding: 0;
     border-radius: 13px;

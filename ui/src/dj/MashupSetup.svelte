@@ -49,7 +49,7 @@
 {/snippet}
 
 <div class="setup">
-  <div class="cards" role="radiogroup" aria-label={t("dj.mash.presets")} data-tour="dj.presets">
+  <div class="cards" role="radiogroup" aria-label={t("dj.mash.presets")} data-tour="mashup.presets">
     {#each PRESETS as preset (preset)}
       {const { color, look } = CHARACTERS[preset]}
       <button role="radio" aria-checked={mash.preset === preset} style:--color={color} onclick={() => (mash.preset = preset)}>
