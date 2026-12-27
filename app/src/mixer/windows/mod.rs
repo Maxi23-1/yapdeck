@@ -538,7 +538,10 @@ impl Worker {
         });
         if was_own {
             self.set_system_volume(id, volume.min(1.0));
-            self.ledger.clear(id);
+            // One that has closed gets its volume back when it returns.
+            if self.sessions_of(id).next().is_some() {
+                self.ledger.clear(id);
+            }
         }
         if self.taps.get(id).is_some_and(|tap| tap.shared.is_none()) {
             self.taps.remove(id);
@@ -583,10 +586,11 @@ impl Worker {
                 continue;
             }
             // Tried again a second later, so a failure needs no message.
-            let _ = self.follow(&id);
-            if self.taps[&id].own.is_some() {
-                // It may have opened another session, with a volume of its own.
-                self.set_system_volume(&id, HIDDEN);
+            let plays = self.follow(&id).is_ok();
+            if let Some(volume) = self.taps[&id].own {
+                // It may have opened another session, with a volume of its own. And while Yapdeck
+                // cannot play it, for lack of a device for example, the program does it again.
+                self.set_system_volume(&id, if plays { HIDDEN } else { volume.min(1.0) });
                 self.tell_volumes(&id);
             }
         }
