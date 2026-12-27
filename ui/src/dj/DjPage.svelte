@@ -1,0 +1,276 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import Icon from "../components/Icon.svelte";
+  import Modal from "../components/Modal.svelte";
+  import { call, pickSavePath } from "../lib/bridge";
+  import { clock, number, t } from "../lib/i18n.svelte";
+  import { app, attempt, toast } from "../lib/state.svelte";
+  import Center from "./Center.svelte";
+  import Deck from "./Deck.svelte";
+  import { act, decks, watch } from "./decks.svelte";
+  import { areKeysShown, listenToKeys, showKeys } from "./keys.svelte";
+  import Pads from "./Pads.svelte";
+  import Songs from "./Songs.svelte";
+  import { installStems, stems } from "./split.svelte";
+  import Waves from "./Waves.svelte";
+
+  let songs = $state<ReturnType<typeof Songs>>();
+  let raised = $state(false);
+  let below = $state<"songs" | "pads">("songs");
+  /** Seconds of the recording that has just ended. */
+  let taped = $state<number | null>(null);
+  let saving = $state(false);
+
+  onMount(() => {
+    const undo = [watch(), listenToKeys()];
+    app.dropper = (event) => {
+      if (event.type === "drop") {
+        below = "songs";
+        songs?.take(event.paths);
+      }
+    };
+    return () => {
+      app.dropper = null;
+      undo.forEach((off) => off());
+    };
+  });
+
+  const state = $derived(decks.state);
+  const unheard = $derived(app.settings.route === "off" || (app.settings.route === "direct" && !app.mic.attached));
+
+  async function others() {
+    if (!state.toOthers && unheard) {
+      app.settingsSection = "audio";
+      app.page = "settings";
+      return;
+    }
+    await attempt(call("dj_to_others", { on: !state.toOthers }));
+    if (!state.toOthers) toast(t("dj.othersHear"));
+  }
+
+  async function record() {
+    if (state.recording === null) return void attempt(call("dj_record"));
+    const length = await attempt(call("dj_stop_recording"));
+    if (length) taped = length;
+  }
+
+  const name = () => t("dj.mixName", { date: new Date().toLocaleDateString() });
+
+  async function saveFile(extension: "mp3" | "wav") {
+    const path = await pickSavePath(`${name().replace(/[\\/:*?"<>|]/g, "-")}.${extension}`, extension);
+    if (!path) return;
+    saving = true;
+    if ((await attempt(call("dj_export", { path }).then(() => true))) === true) {
+      toast(t("dj.saved"));
+      taped = null;
+    }
+    saving = false;
+  }
+
+  async function keep() {
+    saving = true;
+    const draft = await attempt(call("dj_draft", { title: name() }));
+    saving = false;
+    if (!draft) return;
+    taped = null;
+    app.sheet = { type: "draft", draft };
+  }
+</script>
+
+<div class={["page", { full: decks.full, raised }]}>
+  <div class="top">
+    <div class="tabs" role="tablist">
+      <button class="chip" role="tab" aria-selected={!decks.full} title={t("dj.easyAbout")} onclick={() => decks.setFull(false)}>{t("dj.easy")}</button>
+      <button class="chip" role="tab" aria-selected={decks.full} title={t("dj.fullAbout")} onclick={() => decks.setFull(true)}>{t("dj.full")}</button>
+    </div>
+    <span class="grow"></span>
+    <button class="btn small bare" aria-pressed={areKeysShown()} title={t("dj.keysAbout")} onclick={() => showKeys(!areKeysShown())}><Icon name="keyboard" />{t("dj.keys")}</button>
+    <button class={["btn small", { rec: state.recording !== null }]} aria-pressed={state.recording !== null} onclick={record}>
+      <Icon name={state.recording === null ? "record" : "stop"} size={16} />{state.recording === null ? t("dj.record") : clock(state.recording)}
+    </button>
+    <button class={["btn small", { live: state.toOthers && !unheard && !state.muted }]} aria-pressed={state.toOthers} title={t("dj.othersAbout")} onclick={others}>
+      <Icon name="people" size={17} />{state.toOthers && !unheard && !state.muted ? t("dj.othersOn") : t("dj.others")}
+    </button>
+    <label class="master" title={t("dj.master")}>
+      <Icon name="speaker" size={18} />
+      <span><i style:transform="scaleX({Math.min(1, state.level)})"></i>
+      <input type="range" min="0" max="1.4" step="0.01" value={state.master} aria-label={t("dj.master")} oninput={(event) => act({ do: "master", value: event.currentTarget.valueAsNumber })} ondblclick={() => act({ do: "master", value: 1 })} /></span>
+    </label>
+  </div>
+
+  <Waves />
+
+  <div class="decks">
+    <Deck side={0} />
+    <Center />
+    <Deck side={1} />
+  </div>
+
+  <div class="below">
+    <nav>
+      <button class="chip" aria-pressed={below === "songs"} onclick={() => (below = "songs")}>{t("dj.songs")}</button>
+      <button class="chip" aria-pressed={below === "pads"} onclick={() => (below = "pads")}>{t("tab.sounds")}</button>
+    </nav>
+    {#if below === "songs"}<Songs bind:this={songs} bind:raised />{:else}<Pads />{/if}
+  </div>
+</div>
+
+{#if stems.asking}
+  <Modal title={t("dj.stemsTitle")} width={480} onclose={() => stems.progress === null && (stems.asking = null)}>
+    <p>{t("dj.stemsAbout")}</p>
+    <p class="dim note">{t("dj.stemsSize")}</p>
+    {#if stems.progress !== null}<div class="progress"><i style:width="{stems.progress * 100}%"></i></div>{/if}
+    {#snippet footer()}
+      <button class="btn bare" disabled={stems.progress !== null} onclick={() => (stems.asking = null)}>{t("action.cancel")}</button>
+      <button class="btn main" disabled={stems.progress !== null} onclick={installStems}><Icon name="download" />{stems.progress === null ? t("dj.stemsGet") : `${number(stems.progress * 100)}%`}</button>
+    {/snippet}
+  </Modal>
+{/if}
+
+{#if taped !== null}
+  <Modal title={t("dj.taped", { time: clock(taped) })} width={480} onclose={() => !saving && (taped = null)}>
+    <p class="dim">{t("dj.tapedAbout")}</p>
+    <div class="ways">
+      <button class="btn main" disabled={saving} onclick={() => saveFile("mp3")}><Icon name="download" />{t("dj.saveFile")}</button>
+      <button class="btn" disabled={saving} onclick={() => saveFile("wav")}>WAV</button>
+      <button class="btn" disabled={saving || taped > 1800} onclick={keep}><Icon name="plus" />{t("dj.toSounds")}</button>
+    </div>
+  </Modal>
+{/if}
+
+<style>
+  .page {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    min-width: 0;
+    min-height: 0;
+    padding: 0 12px 10px;
+    --waves: clamp(120px, 23vh, 300px);
+  }
+  .full {
+    --waves: clamp(104px, 17vh, 260px);
+  }
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex: none;
+  }
+  .tabs {
+    display: flex;
+    gap: 2px;
+  }
+  .tabs .chip,
+  nav .chip {
+    height: 32px;
+  }
+  .top [aria-pressed="true"].bare {
+    background: var(--raised);
+    color: var(--text);
+  }
+  .rec {
+    background: #ff7d68;
+    color: var(--ink);
+  }
+  .rec:hover {
+    background: #ff7d68;
+  }
+  .live {
+    background: var(--accent);
+    color: var(--ink);
+  }
+  .live:hover {
+    background: var(--accent);
+  }
+  .master {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-inline-start: 6px;
+    color: var(--dim);
+  }
+  .master span {
+    position: relative;
+    width: 116px;
+    height: 22px;
+  }
+  .master span::before,
+  .master i {
+    content: "";
+    position: absolute;
+    inset: 7px 0;
+    border-radius: 9px;
+    background: var(--hover);
+  }
+  .master i {
+    background: var(--good);
+    transform-origin: left;
+  }
+  .master input {
+    position: relative;
+    width: 100%;
+    height: 22px;
+    margin: 0;
+    background: none;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  .master input::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px;
+    height: 20px;
+    border-radius: 6px;
+    background: var(--solid);
+    box-shadow: 0 0 0 3px var(--bg);
+  }
+  .decks {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(250px, 320px) minmax(0, 1fr);
+    gap: 10px;
+    flex: none;
+  }
+  .raised .decks {
+    display: none;
+  }
+  .below {
+    display: flex;
+    gap: 8px;
+    flex: 1;
+    min-height: 118px;
+  }
+  nav {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  nav .chip {
+    writing-mode: vertical-rl;
+    height: auto;
+    padding: 12px 6px;
+    transform: rotate(180deg);
+  }
+  .note {
+    margin-top: 10px;
+  }
+  .progress {
+    height: 8px;
+    margin-top: 18px;
+    border-radius: 9px;
+    background: var(--hover);
+    overflow: hidden;
+  }
+  .progress i {
+    display: block;
+    height: 100%;
+    border-radius: 9px;
+    background: var(--accent);
+    transition: width 0.3s;
+  }
+  .ways {
+    display: flex;
+    gap: 8px;
+    margin-top: 18px;
+  }
+</style>
