@@ -1,0 +1,10 @@
+[package]
+name = "yapdeck-stretch"
+description = "Changes the speed of sound without changing its pitch, and the other way round"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[build-dependencies]
+cc = "1"

@@ -23,7 +23,7 @@ pub use feed::Feed;
 pub use live::LiveOutput;
 pub use noise::{NoiseFilter, NoiseMode, NoiseSettings};
 pub use player::Stream;
-pub use priority::lower as work_quietly;
+pub use priority::{lower as work_quietly, raise as work_in_time};
 pub use strong::{check_strong_filter, set_strong_filter};
 
 use limiter::Limiter;

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/dsp", "crates/sources", "crates/bus", "crates/apo", "crates/mic-setup", "crates/engine", "crates/studio", "crates/strong", "app"]
+members = ["crates/dsp", "crates/sources", "crates/bus", "crates/apo", "crates/mic-setup", "crates/engine", "crates/studio", "crates/strong", "crates/stretch", "crates/dj", "app"]
 
 [workspace.package]
 version = "0.3.0"
@@ -16,6 +16,9 @@ serde_json = "1"
 [profile.dev.package."*"]
 opt-level = 2
 [profile.dev.package.yapdeck-dsp]
+opt-level = 3
+
+[profile.dev.package.yapdeck-dj]
 opt-level = 3
 
 [profile.release]
