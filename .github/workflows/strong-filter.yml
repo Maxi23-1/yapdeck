@@ -42,24 +42,21 @@ jobs:
           case "${{ matrix.system }}" in
             windows)
               cargo build --release --locked -p yapdeck-strong
-              cp target/release/yapdeck_strong.dll out/ ;;
+              7z a -mx=9 out/yapdeck-strong-filter-windows.zip ./target/release/yapdeck_strong.dll ;;
             macos)
               for target in aarch64-apple-darwin x86_64-apple-darwin; do
                 cargo build --release --locked -p yapdeck-strong --target $target
+                zip -9j out/yapdeck-strong-filter-macos-${target%%-*}.zip target/$target/release/libyapdeck_strong.dylib
               done
-              lipo -create target/*-apple-darwin/release/libyapdeck_strong.dylib -output out/libyapdeck_strong.dylib
-              codesign --force --sign - out/libyapdeck_strong.dylib ;;
+              ;;
             linux)
               cargo build --release --locked -p yapdeck-strong
-              cp target/release/libyapdeck_strong.so out/ ;;
+              zip -9j out/yapdeck-strong-filter-linux.zip target/release/libyapdeck_strong.so ;;
           esac
-      - name: Pack
+      - name: Checksums
         run: |
-          cd out
-          file=yapdeck-strong-filter-${{ matrix.system }}.zip
-          if [ "${{ matrix.system }}" = windows ]; then 7z a -mx=9 $file *.dll; else zip -9 $file lib*; fi
-          (sha256sum $file || shasum -a 256 $file) 2>/dev/null
-          ls -l
+          cd out && ls -l
+          if command -v sha256sum; then sha256sum *; else shasum -a 256 *; fi
       - uses: actions/upload-artifact@v4
         with:
           name: strong-filter-${{ matrix.system }}
