@@ -70,14 +70,17 @@
 <section class={["center", { full: decks.full, slim }]} aria-label={t("tab.mixer")}>
   {#if decks.full}
     <div class="channels">
-      {#each channels as side (side)}
+      {#each channels as side, at (side)}
+        {#if slim && at === 2}
+          <div class="names" aria-hidden="true">{#each [...BANDS.map(([, name]) => name), "dj.filter" as const] as name (name)}<span>{t(name)}</span>{/each}</div>
+        {/if}
         {const deck = $derived(desk.decks[side])}
         <div class={["channel", { flip: isRight(side) }]} style:--color={COLORS[side]}>
           <div class="knobs">
             {#each BANDS as [band, name] (band)}
-              <Knob value={deck.bands[band]} max={2} rest={1} size={slim ? 27 : 36} color="var(--color)" label="{t(name)} {LETTERS[side]}" name={t(name)} text={db} killed={deck.bands[band] < 0.02} onsend={(value) => act({ do: "band", deck: side, band, value })} onkill={() => kill(side, band)} />
+              <Knob value={deck.bands[band]} max={2} rest={1} size={slim ? 32 : 36} color="var(--color)" label="{t(name)} {LETTERS[side]}" name={t(name)} text={db} killed={deck.bands[band] < 0.02} onsend={(value) => act({ do: "band", deck: side, band, value })} onkill={() => kill(side, band)} />
             {/each}
-            <Knob value={deck.sweep} min={-1} max={1} size={slim ? 27 : 36} color="var(--color)" label="{t('dj.filter')} {LETTERS[side]}" name={t("dj.filter")} text={(value) => (value ? `${value > 0 ? "↑" : "↓"} ${number(Math.abs(value) * 100)}%` : t("dj.off"))} onsend={(value) => act({ do: "sweep", deck: side, value })} />
+            <Knob value={deck.sweep} min={-1} max={1} size={slim ? 32 : 36} color="var(--color)" label="{t('dj.filter')} {LETTERS[side]}" name={t("dj.filter")} text={(value) => (value ? `${value > 0 ? "↑" : "↓"} ${number(Math.abs(value) * 100)}%` : t("dj.off"))} onsend={(value) => act({ do: "sweep", deck: side, value })} />
           </div>
           <label class="volume">
             <i class="level" style:transform="scaleY({Math.min(1, Math.sqrt(deck.level))})"></i>
@@ -155,7 +158,7 @@
     </div>
 
     {#if !desk.weave}
-      <button class="all" data-tour="dj.weave" disabled={loaded < 2} title={t("dj.weaveAbout")} onclick={() => act({ do: "weave", on: true })}>
+      <button class="all" data-tour="decks.weave" disabled={loaded < 2} title={t("dj.weaveAbout")} onclick={() => act({ do: "weave", on: true })}>
         <svg viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true">
           {#each COLORS as color, at (color)}<path style:--turn={at} stroke={color} d="M-60 20 q15 -26 30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0" />{/each}
         </svg>
@@ -353,10 +356,10 @@
     transform: scale(0.98);
   }
   .go > span {
-    font-size: 32px;
+    font-size: clamp(30px, 4.3vh, 64px);
     font-weight: 780;
     letter-spacing: -0.02em;
-    line-height: 34px;
+    line-height: 1.08;
   }
   .go small {
     display: flex;
@@ -417,7 +420,7 @@
     display: flex;
     flex: none;
     gap: 3px;
-    height: 56px;
+    height: clamp(56px, 7.4vh, 104px);
   }
   .dropper .side {
     border-radius: 6px 18px 18px 6px;
@@ -447,14 +450,14 @@
   }
   .tension > i {
     opacity: 1;
-    clip-path: inset(0 calc(50% - var(--at) * 50%) round 14px);
+    clip-path: inset(0 calc(24% - var(--at) * 24%) round 14px);
   }
   .hit > i {
     opacity: 1;
     animation: boom 0.42s var(--ease);
   }
   .landing > i {
-    opacity: calc(1 - var(--back));
+    opacity: calc(0.4 - var(--back) * 0.4);
   }
   @keyframes boom {
     from {
@@ -477,21 +480,15 @@
     font-weight: 600;
   }
   .tension > span,
-  .tension small {
-    color: color-mix(in srgb, var(--ink) calc(var(--at) * 100%), var(--text));
-  }
+  .tension small,
   .hit > span,
   .hit small {
     color: var(--ink);
   }
-  .landing > span,
-  .landing small {
-    color: color-mix(in srgb, var(--text) calc(var(--back) * 100%), var(--ink));
-  }
   /* Tension, drop, landing. */
   .drop em {
     position: absolute;
-    inset: auto 16px 7px;
+    inset: auto 27% 7px;
     display: grid;
     grid-template-columns: 1.6fr 0.5fr 1fr;
     gap: 3px;
@@ -502,13 +499,13 @@
     opacity: 1;
   }
   .drop em b {
+    --mark: var(--ink);
     height: 4px;
     border-radius: 4px;
-    background: linear-gradient(90deg, var(--text) calc(var(--done, 0) * 100%), color-mix(in srgb, var(--text) 26%, transparent) calc(var(--done, 0) * 100%));
+    background: linear-gradient(90deg, var(--mark) calc(var(--done, 0) * 100%), color-mix(in srgb, var(--mark) 26%, transparent) calc(var(--done, 0) * 100%));
   }
-  .hit em b,
   .landing em b {
-    background: linear-gradient(90deg, var(--ink) calc(var(--done, 0) * 100%), color-mix(in srgb, var(--ink) 26%, transparent) calc(var(--done, 0) * 100%));
+    --mark: var(--text);
   }
   .tension em b:first-child {
     --done: var(--at);
@@ -537,7 +534,7 @@
     display: grid;
     align-items: center;
     flex: none;
-    height: 60px;
+    height: clamp(60px, 7.9vh, 112px);
     border-radius: 18px;
     background: var(--pane);
     overflow: hidden;
@@ -716,15 +713,31 @@
     width: 25px;
     border-radius: 9px;
   }
+  /* The names stand in the middle, once for all four. */
   .slim.full .channels {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto repeat(2, minmax(0, 1fr));
+    gap: 5px;
   }
-  .slim .knobs :global(small),
-  .slim .knobs :global(.knob > button) {
-    padding: 0;
-    font-size: 11px;
-    line-height: 13px;
+  .names {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 7px 0 6px;
+    color: var(--dim);
+    font-size: 11.5px;
+    font-weight: 600;
+    text-align: center;
+  }
+  .names span {
+    display: grid;
+    place-items: center;
+    height: 32px;
+  }
+  @media (min-width: 1061px) {
+    .slim .knobs :global(small),
+    .slim .knobs :global(.knob > button) {
+      display: none;
+    }
   }
 
   kbd {
@@ -739,6 +752,13 @@
     font: 700 11px/16px inherit;
     font-family: inherit;
     text-align: center;
+  }
+  .go kbd {
+    top: -11px;
+  }
+  .all kbd {
+    top: 5px;
+    right: 6px;
   }
   /* Below the decks instead of between them. */
   @media (max-width: 1060px) {
@@ -777,6 +797,18 @@
     }
     .channel {
       height: 76px;
+    }
+    .slim.full .channels {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .slim.full .channel:nth-child(2) {
+      order: 1;
+    }
+    .slim.full .channel:last-child {
+      order: 2;
+    }
+    .names {
+      display: none;
     }
     .knobs {
       flex-direction: row;

@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import Icon from "../components/Icon.svelte";
   import Modal from "../components/Modal.svelte";
+  import Tour from "../components/Tour.svelte";
   import { call, pickSavePath } from "../lib/bridge";
   import { clock, number, t } from "../lib/i18n.svelte";
   import { app, attempt, toast } from "../lib/state.svelte";
@@ -23,6 +24,10 @@
   /** Seconds of the recording that has just ended. */
   let taped = $state<number | null>(null);
   let saving = $state(false);
+
+  /** One thing after the other: what is newer is explained the next time the page is opened. */
+  const known = app.settings.seen.includes("dj");
+  const tour = $derived(decks.mashing ? "mashup" : known ? "decks" : "dj");
 
   onMount(() => {
     const undo = [watch(), listenToKeys()];
@@ -90,7 +95,7 @@
       <button class="chip" role="tab" aria-selected={decks.full && !decks.mashing} title={t("dj.fullAbout")} onclick={() => decks.setFull(true)}>{t("dj.full")}</button>
       <button class="chip" role="tab" aria-selected={decks.mashing} title={t("dj.mashupAbout")} onclick={() => news.show(true)}>{t("dj.mashup")}{#if news.fresh || news.state.making}<i class={["news", { busy: news.state.making }]}></i>{/if}</button>
     </div>
-    {#if !decks.mashing}<div class="count" role="radiogroup" aria-label={t("dj.count")} title={t("dj.count")} data-tour="dj.count">
+    {#if !decks.mashing}<div class="count" role="radiogroup" aria-label={t("dj.count")} title={t("dj.count")} data-tour="decks.count">
       {#each [2, 4] as const as count (count)}
         <button role="radio" aria-checked={mix.count === count} onclick={() => decks.setCount(count)}><span class="num">{number(count)}</span><Icon name="disc" size={16} /></button>
       {/each}
@@ -102,8 +107,8 @@
       <button class="btn small also" onclick={() => decks.sides.forEach((deck) => act({ do: "pause", deck }))}><Icon name="pause" size={16} />{t("dj.decks")}</button>
     {/if}
     {#if !decks.mashing}<button class="btn small bare" aria-pressed={areKeysShown()} title={t("dj.keysAbout")} onclick={() => showKeys(!areKeysShown())}><Icon name="keyboard" /><span class="words">{t("dj.keys")}</span></button>{/if}
-    <button class={["btn small", { rec: mix.recording !== null }]} aria-pressed={mix.recording !== null} onclick={record}>
-      <Icon name={mix.recording === null ? "record" : "stop"} size={16} />{mix.recording === null ? t("dj.record") : clock(mix.recording)}
+    <button class={["btn small", { rec: mix.recording !== null }]} aria-pressed={mix.recording !== null} title={t("dj.record")} onclick={record}>
+      <Icon name={mix.recording === null ? "record" : "stop"} size={16} />{#if mix.recording === null}<span class="record">{t("dj.record")}</span>{:else}{clock(mix.recording)}{/if}
     </button>
     <button class={["btn small", { live: mix.toOthers && !unheard && !mix.muted }]} aria-pressed={mix.toOthers} title={t("dj.othersAbout")} onclick={others}>
       <Icon name="people" size={17} />{mix.toOthers && !unheard && !mix.muted ? t("dj.othersOn") : t("dj.others")}
@@ -134,6 +139,8 @@
     {#if below === "songs" || decks.mashing}<Songs bind:this={songs} bind:raised />{:else}<Pads />{/if}
   </div>
 </div>
+
+{#key tour}<Tour page={tour} />{/key}
 
 {#if stems.asking}
   <Modal title={t("dj.stemsTitle")} width={480} onclose={() => stems.progress === null && (stems.asking = null)}>
@@ -335,6 +342,11 @@
     }
     .master span {
       width: 84px;
+    }
+  }
+  @media (max-width: 820px) {
+    .record {
+      display: none;
     }
   }
   .raised .decks {

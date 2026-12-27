@@ -62,7 +62,7 @@
 
 {#snippet cap(key: string)}{#if key}<kbd>{key}</kbd>{/if}{/snippet}
 
-<div class={["rack", open, { slim }]} style:--color={COLORS[side]}>
+<div class={["rack", open, { slim }]} style:--color={COLORS[side]} onwheel={open === "effects" || open === "tricks" ? sideways : undefined}>
   {#if open === "parts" && deck.split}
     {#each PARTS as part, at (part)}
       {const on = $derived(weave ? weave.parts[at] === side : deck.parts[at] > 0.02)}
@@ -71,7 +71,7 @@
       </button>
     {/each}
   {:else if open === "parts"}
-    <button class="split" disabled={!deck.track || splitting !== undefined} onclick={() => deck.track && splitSong(deck.track)}>
+    <button class={["split", { busy: splitting !== undefined }]} disabled={!deck.track || splitting !== undefined} onclick={() => deck.track && splitSong(deck.track)}>
       {#if splitting !== undefined}<i style:width="{splitting * 100}%"></i>{/if}
       <Icon name="scissors" size={16} /><span class="clip">{splitting !== undefined ? t("dj.splitting", { percent: number(splitting * 100) }) : t("dj.split")}</span>
     </button>
@@ -138,7 +138,7 @@
 
 <style>
   .rack {
-    --tall: 40px;
+    --tall: clamp(40px, 4.6vh, 58px);
     display: flex;
     align-items: center;
     gap: 6px;
@@ -147,8 +147,14 @@
     min-width: 0;
   }
   .slim {
-    --tall: 34px;
+    --tall: clamp(34px, 3.8vh, 50px);
     gap: 4px;
+  }
+  /* Long words push the last ones out of sight, where they can be scrolled to. */
+  .effects,
+  .tricks {
+    overflow-x: auto;
+    scrollbar-width: none;
   }
   .pad {
     position: relative;
@@ -171,6 +177,11 @@
     padding: 0 6px;
     border-radius: 9px;
     font-size: 12.5px;
+  }
+  .effects .pad,
+  .tricks .pad {
+    flex-shrink: 0;
+    padding: 0 6px;
   }
   .pad:hover {
     background: var(--hover);
@@ -239,7 +250,7 @@
     background: var(--hover);
     color: var(--text);
   }
-  .split:disabled {
+  .split.busy {
     opacity: 1;
   }
   .split i {
@@ -351,8 +362,8 @@
   }
   kbd {
     position: absolute;
-    top: -5px;
-    right: -4px;
+    top: 0;
+    right: 0;
     min-width: 19px;
     padding: 1px 5px;
     border-radius: 6px;
@@ -362,5 +373,20 @@
     font-family: inherit;
     text-align: center;
     z-index: 2;
+  }
+  /* Decks this narrow are on a page that scrolls, so there is room for a second row. */
+  @container deck (max-width: 372px) {
+    .rack:not(.slim):is(.effects, .tricks) {
+      flex-wrap: wrap;
+      height: auto;
+      overflow: visible;
+    }
+    .rack:not(.slim):is(.effects, .tricks) .pad {
+      flex-basis: 22%;
+      height: var(--tall);
+    }
+    .rack.tricks:not(.slim) .pad {
+      flex-basis: 30%;
+    }
   }
 </style>

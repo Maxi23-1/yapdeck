@@ -80,10 +80,10 @@
 {/snippet}
 
 {#snippet tabs()}
-  <div class="tabs" role="tablist" aria-label={t("dj.drawers")} data-tour={side ? undefined : "dj.drawers"}>
+  <div class="tabs" role="tablist" aria-label={t("dj.drawers")} data-tour={side ? undefined : "decks.drawers"}>
     {#each drawers as drawer (drawer)}
       <button role="tab" aria-selected={open === drawer} aria-label={t(`dj.drawer.${drawer}`)} title={slim ? t(`dj.drawer.${drawer}`) : undefined} onclick={() => (wanted = drawer)}>
-        <Icon name={ICONS[drawer]} size={slim ? 17 : 16} />{#if !slim}<span class="clip">{t(`dj.drawer.${drawer}`)}</span>{/if}
+        <span class="clip">{t(`dj.drawer.${drawer}`)}</span><Icon name={ICONS[drawer]} size={slim ? 17 : 16} />
         {#if touched[drawer]}<i></i>{/if}
       </button>
     {/each}
@@ -173,7 +173,7 @@
 
 <style>
   .deck {
-    --disc: clamp(112px, 19.2vh, 260px);
+    --disc: clamp(104px, min(19.2vh, 15vw), 330px);
     --overview: clamp(34px, 5.2vh, 64px);
     container: deck / inline-size;
     position: relative;
@@ -191,13 +191,13 @@
     grid-template: "head head" auto "main disc" auto "rows rows" auto / minmax(0, 1fr) auto;
   }
   .full {
-    --disc: clamp(108px, 17.6vh, 240px);
+    --disc: clamp(104px, min(17.6vh, 15vw), 300px);
     --overview: clamp(26px, 4vh, 54px);
     gap: 8px 12px;
     padding: 10px 12px 12px;
   }
   .slim {
-    --disc: clamp(84px, 13vh, 190px);
+    --disc: clamp(80px, min(13vh, 10.5vw), 230px);
     --overview: clamp(18px, 3vh, 44px);
     grid-template: "disc head" auto "disc main" minmax(0, 1fr) "rows rows" auto / auto minmax(0, 1fr);
     gap: 5px 11px;
@@ -247,7 +247,7 @@
     min-width: 0;
   }
   .full:not(.slim) .rows :global(.rack) {
-    --tall: 32px;
+    --tall: clamp(32px, 3.6vh, 48px);
   }
   .slim .rows {
     margin-top: 3px;
@@ -356,6 +356,7 @@
     place-items: center;
     flex: 1 1 64px;
     min-width: 56px;
+    max-width: 340px;
     border-radius: 22px;
     background: var(--color);
     color: var(--ink);
@@ -366,7 +367,7 @@
     border-radius: 17px;
   }
   .slim .play {
-    flex: 0 0 56px;
+    flex: 0 0 clamp(46px, 14cqw, 130px);
     border-radius: 12px;
   }
   .play:hover {
@@ -387,7 +388,7 @@
   }
   .slim .square {
     flex: 0 0 auto;
-    min-width: 38px;
+    min-width: clamp(38px, 9cqw, 84px);
     padding: 0 8px;
     border-radius: 12px;
     font-size: 13px;
@@ -409,7 +410,7 @@
   }
   .easy {
     display: grid;
-    flex: 0 1 auto;
+    flex: 1 1 auto;
     gap: 8px;
     min-width: 0;
   }
@@ -454,9 +455,12 @@
     gap: 2px;
     min-width: 0;
   }
+  /* Where the words are too long for the row, the pictures wrap out of sight. */
   .tabs button {
     position: relative;
     display: flex;
+    flex-flow: row-reverse wrap;
+    align-content: flex-start;
     align-items: center;
     justify-content: center;
     flex: 1 1 auto;
@@ -468,7 +472,12 @@
     color: var(--dim);
     font-size: 13px;
     font-weight: 600;
+    overflow: hidden;
     transition: background 0.12s, color 0.12s;
+  }
+  .tabs span {
+    max-width: 100%;
+    line-height: 28px;
   }
   .tabs button:hover {
     color: var(--text);
@@ -478,11 +487,16 @@
     color: var(--text);
   }
   .tabs i {
-    flex: none;
+    position: absolute;
+    top: 3px;
+    right: 3px;
     width: 7px;
     height: 7px;
     border-radius: 50%;
     background: var(--color);
+  }
+  .slim .tabs span {
+    display: none;
   }
   .slim .tabs {
     flex: 1;
@@ -493,11 +507,7 @@
     height: 100%;
     max-height: 40px;
     padding: 0;
-  }
-  .slim .tabs i {
-    position: absolute;
-    top: 3px;
-    right: 3px;
+    flex-wrap: nowrap;
   }
   kbd {
     position: absolute;
@@ -513,16 +523,19 @@
     text-align: center;
     z-index: 2;
   }
+  .letter kbd {
+    top: auto;
+    right: -8px;
+    bottom: -9px;
+  }
+  @container deck (min-width: 720px) {
+    .slim .tabs span {
+      display: block;
+    }
+  }
   @container deck (max-width: 372px) {
-    .left,
-    .deck:not(.slim) .tabs :global(svg) {
+    .left {
       display: none;
-    }
-    .slim .disc {
-      --disc: 78px;
-    }
-    .slim .play {
-      flex-basis: 46px;
     }
     .square {
       font-size: 13px;

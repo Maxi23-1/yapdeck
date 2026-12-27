@@ -128,7 +128,7 @@ export function drawSections(ctx: CanvasRenderingContext2D, sections: Section[],
   });
 }
 
-export function lowerBound(sorted: number[], value: number): number {
+function lowerBound(sorted: number[], value: number): number {
   let [low, high] = [0, sorted.length];
   while (low < high) {
     const middle = (low + high) >> 1;

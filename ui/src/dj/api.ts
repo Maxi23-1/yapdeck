@@ -177,7 +177,7 @@ export type Action =
 
 export const PRESETS = ["auto", "vocal", "duel", "party", "festival", "chill", "medley", "short"] as const;
 export type Preset = (typeof PRESETS)[number];
-export const VOICES = ["one", "turns", "together", "none"] as const;
+const VOICES = ["one", "turns", "together", "none"] as const;
 export const PACES = ["slow", "middle", "fast"] as const;
 
 /** What a mashup should be like. Null means what the preset says. Songs are places in the list. */

@@ -53,7 +53,7 @@ add("calm", "Escape", once(() => act({ do: "calm" })));
 add("load", "Enter", once(() => decks.picked && load(freeSide(decks.state), decks.picked)));
 
 const byCode = new Map(Object.entries(actions).map(([name, action]) => [action.code, { name, ...action }]));
-const SYMBOLS: Record<string, string> = { Space: "␣", ArrowLeft: "←", ArrowRight: "→", Escape: "Esc", Enter: "↵", Comma: ",", Period: "." };
+const SYMBOLS: Record<string, string> = { Space: "Space", ArrowLeft: "←", ArrowRight: "→", Escape: "Esc", Enter: "↵", Comma: ",", Period: "." };
 
 let printed = $state.raw<Map<string, string>>(new Map());
 let shown = $state(false);

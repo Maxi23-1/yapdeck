@@ -11,8 +11,12 @@ import { lose, mash, out, put } from "./maker.svelte";
 import { LETTERS } from "./rules";
 import { splitSong, stems } from "./split.svelte";
 
+type Dialog = { type: "edit" | "rename"; id: Id } | { type: "delete"; ids: Id[] };
 /** The dialog that is open, if any. */
-export const dialog = $state<{ open: { type: "edit" | "rename"; id: Id } | { type: "delete"; ids: Id[] } | null }>({ open: null });
+export const dialog = $state<{ open: Dialog | null }>({ open: null });
+function ask(what: Dialog) {
+  dialog.open = what;
+}
 
 const now = (work: Promise<DjSong>) => attempt(work).then((song) => song && replace(song));
 
@@ -37,27 +41,27 @@ export function songMenu(ids: Id[]): MenuItem[] {
     { label: t("dj.playNext"), icon: "playNext", run: () => enqueue(ids, true) },
     { label: t("dj.addToQueue"), icon: "queueAdd", run: () => enqueue(ids) },
   ];
-  const deleting: MenuItem = { label: t("action.delete"), icon: "trash", danger: true, divided: true, run: () => void (dialog.open = { type: "delete", ids }) };
+  const deleting: MenuItem = { label: t("action.delete"), icon: "trash", danger: true, divided: true, run: () => ask({ type: "delete", ids }) };
   if (!song) return [...queueing, { label: t("dj.useForMashup"), icon: "weave", run: () => useForMashup(ids) }, deleting];
   const { id } = song;
   const onDecks: MenuItem[] = decks.sides.map((side) => ({ label: t("dj.loadOn", { deck: LETTERS[side] }), dot: COLORS[side], run: () => load(side, id) }));
   const used = mash.songs.includes(id);
   return [
-    { label: t("dj.edit"), note: t("dj.editNote"), icon: "scissors", run: () => void (dialog.open = { type: "edit", id }) },
-    { label: t("action.rename"), icon: "pencil", run: () => void (dialog.open = { type: "rename", id }) },
-    ...onDecks.map((item, at) => ({ ...item, divided: !at })),
-    { label: t(used ? "dj.notForMashup" : "dj.useForMashup"), icon: "weave", divided: true, run: () => (used ? out(id) : useForMashup([id])) },
-    ...queueing,
-    ...(song.split || id in stems.busy ? [] : [{ label: t("dj.splitShort"), icon: "people" as const, divided: true, run: () => splitSong(id) }]),
+    { label: t("dj.edit"), note: t("dj.editNote"), icon: "scissors", run: () => ask({ type: "edit", id }) },
+    { label: t("action.rename"), icon: "pencil", run: () => ask({ type: "rename", id }) },
     {
-      label: t("dj.grid.title"), icon: "metronome", divided: song.split,
+      label: t("dj.grid.title"), icon: "metronome",
       items: [
         { label: t("dj.grid.half"), run: () => now(call("dj_song_pace", { id, twice: false })) },
         { label: t("dj.grid.double"), run: () => now(call("dj_song_pace", { id, twice: true })) },
       ],
     },
-    ...(song.place.type === "sound" && !song.edit ? [] : [{ label: t("dj.toSounds"), icon: "plus" as const, divided: true, run: () => toSounds(id) }]),
-    { label: t("dj.toEditor"), icon: "tracks", divided: song.place.type === "sound" && !song.edit, run: () => toEditor(song) },
+    ...(onDecks.length > 2 ? [{ label: t("dj.onDeck"), icon: "disc" as const, divided: true, items: onDecks }] : onDecks.map((item, at) => ({ ...item, divided: !at }))),
+    { label: t(used ? "dj.notForMashup" : "dj.useForMashup"), icon: "weave", run: () => (used ? out(id) : useForMashup([id])) },
+    ...queueing,
+    { label: t("dj.toEditor"), icon: "tracks", divided: true, run: () => toEditor(song) },
+    ...(song.place.type === "sound" && !song.edit ? [] : [{ label: t("dj.toSounds"), icon: "plus" as const, run: () => toSounds(id) }]),
+    ...(song.split || id in stems.busy ? [] : [{ label: t("dj.splitShort"), icon: "people" as const, run: () => splitSong(id) }]),
     deleting,
   ];
 }

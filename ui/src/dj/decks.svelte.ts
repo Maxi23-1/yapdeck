@@ -23,7 +23,7 @@ const deck = (): DeckState => ({
   split: false, grid: 0, look: null, chain: false,
 });
 
-export const emptyState = (): DjState => ({
+const emptyState = (): DjState => ({
   decks: [deck(), deck(), deck(), deck()], count: 2, late: 0, fader: 0.5, sharp: false, master: 1, level: 0, quantize: true, blend: null,
   auto: { on: false, highlights: false, style: null, wants: null, leaves: null }, tension: null, landing: null, dropKind: "riser", weave: null, mashup: null, pads: [], toOthers: false,
   muted: false, recording: null,
