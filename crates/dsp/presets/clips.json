@@ -59,6 +59,102 @@
     }
   },
   {
+    "id": "autotune",
+    "name": "Autotune",
+    "about": "Any clip, now a single.",
+    "edit": {
+      "effects": [
+        { "kind": "autotune", "params": { "key": 9, "scale": 2, "speed": 0, "amount": 100, "transpose": 0, "formant": 0 } },
+        { "kind": "compressor", "params": { "threshold": -26, "ratio": 4, "attack": 5, "release": 120, "makeup": 3 } },
+        { "kind": "exciter", "params": { "amount": 20, "freq": 3200 } },
+        { "kind": "reverb", "params": { "size": 40, "decay": 1.6, "damping": 7000, "predelay": 12, "mix": 16 } }
+      ]
+    }
+  },
+  {
+    "id": "autotune-hard",
+    "name": "Hard Autotune",
+    "about": "Every note is a step on the stairs.",
+    "edit": {
+      "effects": [
+        { "kind": "autotune", "params": { "key": 0, "scale": 3, "speed": 0, "amount": 100, "transpose": 0, "formant": 0 } },
+        { "kind": "compressor", "params": { "threshold": -26, "ratio": 4, "attack": 5, "release": 120, "makeup": 5 } },
+        { "kind": "exciter", "params": { "amount": 30, "freq": 3200 } }
+      ]
+    }
+  },
+  {
+    "id": "autotune-slowed",
+    "name": "Autotune at 3 a.m.",
+    "about": "Slow, sad and perfectly in tune.",
+    "edit": {
+      "speed": 0.85,
+      "pitch": -2,
+      "effects": [
+        { "kind": "autotune", "params": { "key": 6, "scale": 3, "speed": 0, "amount": 100, "transpose": 0, "formant": 0 } },
+        { "kind": "eq", "params": { "bass": 3, "treble": -3 } },
+        { "kind": "reverb", "params": { "size": 70, "decay": 3, "damping": 5000, "predelay": 12, "mix": 32 } }
+      ]
+    }
+  },
+  {
+    "id": "autotune-choir",
+    "name": "Autotune Choir",
+    "about": "One clip, five singers.",
+    "edit": {
+      "effects": [
+        { "kind": "autotune", "params": { "key": 7, "scale": 3, "speed": 0, "amount": 100, "transpose": 0, "formant": 0 } },
+        { "kind": "harmonizer", "params": { "voices": 4, "voice1": 7, "voice2": 12, "voice3": -5, "voice4": -12, "formant": 0.5, "drift": 35, "dry": 100, "wet": 60 } },
+        { "kind": "reverb", "params": { "size": 75, "decay": 3, "damping": 7000, "predelay": 12, "mix": 28 } }
+      ]
+    }
+  },
+  {
+    "id": "make-it-sing",
+    "name": "Make It Sing",
+    "about": "Speech goes in, a song comes out.",
+    "edit": {
+      "effects": [
+        { "kind": "melody", "params": { "tune": 0, "key": 0, "tempo": 112, "glide": 20, "vibrato": 25, "transpose": 0, "formant": 0 } },
+        { "kind": "compressor", "params": { "threshold": -26, "ratio": 4, "attack": 5, "release": 120, "makeup": 3 } },
+        { "kind": "reverb", "params": { "size": 45, "decay": 1.8, "damping": 7000, "predelay": 12, "mix": 18 } }
+      ]
+    }
+  },
+  {
+    "id": "make-it-cry",
+    "name": "Sad Song",
+    "about": "Turns a complaint into a ballad.",
+    "edit": {
+      "effects": [
+        { "kind": "melody", "params": { "tune": 1, "key": 9, "tempo": 78, "glide": 60, "vibrato": 45, "transpose": 0, "formant": 0 } },
+        { "kind": "reverb", "params": { "size": 80, "decay": 3.4, "damping": 5500, "predelay": 25, "mix": 30 } }
+      ]
+    }
+  },
+  {
+    "id": "make-it-opera",
+    "name": "Opera",
+    "about": "For voice messages that deserve a stage.",
+    "edit": {
+      "effects": [
+        { "kind": "melody", "params": { "tune": 6, "key": 2, "tempo": 84, "glide": 45, "vibrato": 85, "transpose": 0, "formant": -1 } },
+        { "kind": "reverb", "params": { "size": 92, "decay": 4.2, "damping": 5500, "predelay": 30, "mix": 32 } }
+      ]
+    }
+  },
+  {
+    "id": "make-it-play",
+    "name": "Game Music",
+    "about": "The clip plays its own level.",
+    "edit": {
+      "effects": [
+        { "kind": "melody", "params": { "tune": 5, "key": 0, "tempo": 150, "glide": 0, "vibrato": 0, "transpose": 0, "formant": 0 } },
+        { "kind": "crusher", "params": { "bits": 7, "rate": 14000, "mix": 70 } }
+      ]
+    }
+  },
+  {
     "id": "deep-fried",
     "name": "Deep Fried",
     "about": "Extra crispy, no nutritional value.",

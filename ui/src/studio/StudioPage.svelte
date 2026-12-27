@@ -621,6 +621,9 @@
     display: flex;
     min-height: 0;
   }
+  .tab > :global(*) {
+    min-width: 0;
+  }
   .tab[hidden] {
     display: none;
   }

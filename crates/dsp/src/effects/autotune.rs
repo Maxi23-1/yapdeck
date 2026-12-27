@@ -18,7 +18,7 @@ pub(super) const SPEC: EffectSpec = EffectSpec {
     ],
 };
 
-const KEYS: &[&str] = &["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+pub(super) const KEYS: &[&str] = &["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const SCALES: &[&str] = &["Chromatic", "Major", "Minor", "Pentatonic", "Blues", "Octaves"];
 /// Allowed semitones above the key, one bit each, in the order of `SCALES`.
 const SCALE_NOTES: [u16; 6] = [

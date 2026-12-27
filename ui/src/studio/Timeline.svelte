@@ -1,6 +1,6 @@
 <script lang="ts">
   // The tracks and everything that is done on them with the pointer.
-  import { onMount } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import type { Clip, Id, Track } from "../lib/api";
   import { call } from "../lib/bridge";
   import { dragOut, isOutside } from "../lib/drag";
@@ -54,6 +54,23 @@
   });
   const theme = $derived.by(() => (void themeVersion, readTheme()));
 
+  /** Paints once a frame, however much changes. What came last wins. */
+  function painter() {
+    let latest = () => {};
+    let frame = 0;
+    onDestroy(() => cancelAnimationFrame(frame));
+    return (paint: () => void) => {
+      latest = paint;
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        latest();
+      });
+    };
+  }
+  const paintClips = painter();
+  const paintOver = painter();
+  const paintMini = painter();
+
   $effect(() => {
     const { tracks, clips, from, scale, width, height, lines } = studio;
     void waves.version;
@@ -97,8 +114,7 @@
       context.restore();
       drawRuler(context, currentTheme, from, scale, width);
     };
-    const frame = requestAnimationFrame(paintAll);
-    return () => cancelAnimationFrame(frame);
+    paintClips(paintAll);
   });
 
   /** The cursor while playing: between two reports it goes on by the clock. */
@@ -215,8 +231,7 @@
         context.fill();
       }
     };
-    const frame = requestAnimationFrame(paintAll);
-    return () => cancelAnimationFrame(frame);
+    paintOver(paintAll);
   });
 
   // While recording, the picture grows by itself.
@@ -234,8 +249,7 @@
     const tracks = studio.tracks.map((track) => ({ color: paint(track.color), clips: track.clips }));
     const [width, length] = [miniWidth, whole];
     if (!node) return;
-    const frame = requestAnimationFrame(() => drawOverview(prepare(node, width, MINI), tracks, length, width, MINI));
-    return () => cancelAnimationFrame(frame);
+    paintMini(() => drawOverview(prepare(node, width, MINI), tracks, length, width, MINI));
   });
 
   // Pointer
@@ -674,7 +688,7 @@
     <div class="corner"></div>
     <div class="strip" role="scrollbar" aria-controls="lanes" aria-valuenow={Math.round(studio.from)} aria-label={t("studio.overview")} tabindex="-1" bind:clientWidth={miniWidth} onpointerdown={scrub}>
       <canvas bind:this={mini} aria-hidden="true"></canvas>
-      <span class="window" style:left="{(studio.from / whole) * 100}%" style:width="{Math.min(100, (studio.width / studio.scale / whole) * 100)}%"></span>
+      <span class={["window", { all: studio.from < 0.001 && studio.width / studio.scale >= whole - 0.001 }]} style:left="{(studio.from / whole) * 100}%" style:width="{Math.min(100, (studio.width / studio.scale / whole) * 100)}%"></span>
       <i style:left="{(shownAt / whole) * 100}%"></i>
     </div>
   </div>
@@ -691,7 +705,7 @@
     </div>
     <div class="lanes" id="lanes" {@attach size}>
       <canvas bind:this={canvas} aria-hidden="true"></canvas>
-      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
       <canvas
         bind:this={over}
         role="application"
@@ -719,7 +733,7 @@
   .mini {
     display: flex;
     flex: none;
-    margin-bottom: 8px;
+    margin: 0 14px 8px 0;
   }
   .corner {
     flex: none;
@@ -745,6 +759,9 @@
     border-radius: 9px;
     background: color-mix(in srgb, var(--text) 9%, transparent);
     box-shadow: inset 0 0 0 1.5px var(--faint);
+  }
+  .window.all {
+    display: none;
   }
   .strip i {
     position: absolute;

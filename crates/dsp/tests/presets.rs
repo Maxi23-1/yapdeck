@@ -9,7 +9,7 @@ use yapdeck_dsp::{
     catalog, clip_presets, voice_presets, Chain, ClipEdit, EffectConfig, VoicePreset,
 };
 
-const CATEGORIES: [&str; 10] = [
+const CATEGORIES: [&str; 12] = [
     "Funny",
     "Dark",
     "Robots",
@@ -20,6 +20,8 @@ const CATEGORIES: [&str; 10] = [
     "Everyday",
     "Studio",
     "Weird",
+    "Autotune",
+    "Effects",
 ];
 const BODIES: &str = "blob round square tall wide spiky ghost bot drop cloud bean hex";
 const EYES: &str = "dot big sleepy angry cyclops visor wink spiral star cross three tired";
@@ -98,12 +100,21 @@ fn voices_are_as_loud_as_clean_speech() {
     let rate = 48_000.0;
     let input = speech(rate, 6.0);
     let reference = loudness(&input, rate);
-    for voice in voice_presets() {
+    let change = |voice: &VoicePreset| {
         let mut audio = input.clone();
         Chain::new(rate, &voice.chain).process(&mut audio);
         let change = loudness(&audio, rate) - reference;
-        assert!(change.abs() < 3.5, "{}: {change:+.1} dB", voice.id);
-    }
+        println!("loudness {} {change:+.1}", voice.id);
+        change
+    };
+    // All of them at once, so that they can be put right in one go.
+    let wrong: Vec<String> = voice_presets()
+        .iter()
+        .map(|voice| (voice, change(voice)))
+        .filter(|(_, change)| change.abs() >= 3.5)
+        .map(|(voice, change)| format!("{}: {change:+.1}", voice.id))
+        .collect();
+    assert!(wrong.is_empty(), "dB from clean speech: {wrong:?}");
 }
 
 #[test]

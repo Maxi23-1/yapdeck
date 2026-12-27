@@ -51,6 +51,19 @@ fn autotune_lands_on_the_scale() {
 }
 
 #[test]
+fn melody_sings_the_tune() {
+    let plain = [("vibrato", 0.0), ("glide", 0.0), ("tempo", 40.0)];
+    // Tunes that begin on the key, on its fifth, and on another key.
+    for (tune, key, expected) in [(0.0, 0.0, 130.81), (4.0, 0.0, 196.0), (0.0, 7.0, 98.0)] {
+        let params = [&plain[..], &[("tune", tune), ("key", key)]].concat();
+        // The second note of each tune is the first one again.
+        let output = apply(&hum(134.0), "melody", &params);
+        let error = cents_from(&output, expected);
+        assert!(error.abs() < 6.0, "tune {tune} in key {key}: {error} cents from {expected} Hz");
+    }
+}
+
+#[test]
 fn robot_ignores_the_melody() {
     let glide = vowel(RATE, 1.2, VOWELS[0], |t| 110.0 + 60.0 * t);
     let output = apply(&glide, "robot", &[("note", 140.0)]);

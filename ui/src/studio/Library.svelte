@@ -85,9 +85,9 @@
     if (start.button !== 0 || (start.target as HTMLElement).closest("[data-still]")) return;
     const node = start.currentTarget as HTMLElement;
     const end = () => {
-      node.removeEventListener("pointermove", move);
-      node.removeEventListener("pointerup", drop);
-      node.removeEventListener("pointercancel", end);
+      removeEventListener("pointermove", move);
+      removeEventListener("pointerup", drop);
+      removeEventListener("pointercancel", end);
       removeEventListener("keydown", key, true);
       studio.carried = null;
     };
@@ -112,9 +112,9 @@
       event.stopPropagation();
       end();
     };
-    node.addEventListener("pointermove", move);
-    node.addEventListener("pointerup", drop);
-    node.addEventListener("pointercancel", end);
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", drop);
+    addEventListener("pointercancel", end);
     addEventListener("keydown", key, true);
   }
 </script>
@@ -213,14 +213,13 @@
   }
   .places {
     display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    padding: 0 12px;
+    justify-content: space-between;
+    padding: 0 10px;
   }
   .places button {
     display: grid;
     place-items: center;
-    width: 34px;
+    flex: 0 1 34px;
     height: 34px;
     border-radius: 11px;
     transition: background 0.12s;

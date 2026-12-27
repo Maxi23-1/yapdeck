@@ -34,7 +34,7 @@ macro_rules! register {
 
 register! {
     denoise, gate, compressor, gain,
-    pitch, autotune, harmonizer, octaver, robot, vibrato,
+    pitch, autotune, melody, harmonizer, octaver, robot, vibrato,
     vocoder, whisper, growl,
     eq, radio, exciter, wah, resonator,
     distortion, crusher, ringmod, dropout,
