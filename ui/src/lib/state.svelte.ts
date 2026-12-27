@@ -15,7 +15,10 @@ import { call, listen } from "./bridge";
 import { setLanguage, t, type Key } from "./i18n.svelte";
 import { PALETTE, hashColor, paint } from "./palette";
 
-export type Page = "sounds" | "voices" | "mixer" | "discover" | "settings";
+export type Page = "sounds" | "editor" | "voices" | "mixer" | "discover" | "settings";
+
+/** What playback calls the project in the sound editor. */
+export const STUDIO = "studio";
 
 const SILENT: Levels = {
   mic: 0,
@@ -319,6 +322,12 @@ export function effectiveMode(sound: Sound) {
 /** Press and release are both sent, so "hold" works from the mouse as it does from a hotkey. */
 export function press(sound: Sound) {
   attempt(call("play", { sound: sound.id })).then(wake);
+}
+
+/** What to call something that is playing: not everything is in the library. */
+export function playingTitle(item: Playing): string {
+  if (item.sound === STUDIO) return t("tab.editor");
+  return app.byId.get(item.sound)?.title ?? t("sound.preview");
 }
 
 /** Every copy of a sound that is playing. */

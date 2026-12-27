@@ -33,10 +33,12 @@
 </script>
 
 <Modal title={t("mixer.effectFor", { name })} width={720} tall {onclose}>
-  <div class="top">
-    <input class="field" placeholder={t("voices.search")} aria-label={t("voices.search")} spellcheck="false" bind:value={query} />
-    <p class="dim small-text">{t("mixer.effectAbout")}</p>
-  </div>
+  {#snippet top()}
+    <div class="top">
+      <input class="field" placeholder={t("voices.search")} aria-label={t("voices.search")} spellcheck="false" bind:value={query} />
+      <p class="dim small-text">{t("mixer.effectAbout")}</p>
+    </div>
+  {/snippet}
   <div class="grid" role="radiogroup" aria-label={t("mixer.effect")}>
     {#if !query.trim()}
       <button class="none" role="radio" aria-checked={value === null} onclick={() => onchange(null)}><strong>{t("mixer.noEffect")}</strong><span><Icon name="close" size={24} /></span></button>
@@ -52,14 +54,8 @@
 
 <style>
   .top {
-    position: sticky;
-    top: -4px;
-    z-index: 1;
     display: grid;
     gap: 8px;
-    margin-top: -4px;
-    padding: 4px 0 14px;
-    background: var(--pane);
   }
   .grid {
     display: grid;

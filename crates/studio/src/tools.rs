@@ -34,8 +34,8 @@ pub fn keep_voice(
         quiet_pauses: false,
     };
     let mut filters = [NoiseFilter::new(mode), NoiseFilter::new(mode)];
-    // The filters need a moment to get used to the noise, and answer a little late.
-    let settling = frames(0.6);
+    // The filters need a while to get used to the noise, and answer a little late.
+    let settling = frames(2.0);
     let skip = settling as usize + filters[0].latency();
     let total = stretch.frames() + skip;
     let mut audio = vec![[0.0; 2]; READ];
@@ -44,7 +44,7 @@ pub fn keep_voice(
     let first = frames(stretch.from) - settling;
     while done < total {
         let count = READ.min(total - done);
-        pcm.read(first + done as i64, &mut audio[..count]);
+        read_mirrored(pcm, first + done as i64, &mut audio[..count]);
         for (side, (filter, samples)) in filters.iter_mut().zip(&mut sides).enumerate() {
             for (sample, frame) in samples.iter_mut().zip(&audio[..count]) {
                 *sample = frame[side];
@@ -57,6 +57,17 @@ pub fn keep_voice(
         done += count;
     }
     Ok(())
+}
+
+/// What would come before the start is its own beginning backwards, which has the same noise.
+fn read_mirrored(pcm: &Pcm, from: i64, out: &mut [Frame]) {
+    pcm.read(from, out);
+    let before = ((-from).max(0) as usize).min(out.len());
+    if before > 0 {
+        let mirrored = &mut out[..before];
+        pcm.read(-from - before as i64, mirrored);
+        mirrored.reverse();
+    }
 }
 
 /// Takes steady noise out of anything: hum, hiss, a fan behind music. `sample` is a stretch with

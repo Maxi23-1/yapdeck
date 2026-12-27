@@ -1,0 +1,782 @@
+// The open project: what is selected, every change with its undo, and playback. The window owns the
+// project and sends it whole after each change; the Rust side plays and saves it.
+
+import type { AddMedia, Clip, EffectConfig, Id, Media, Project, Sound, Tool, Track } from "../lib/api";
+import { call, listen } from "../lib/bridge";
+import { t, tn, type Key } from "../lib/i18n.svelte";
+import { PALETTE } from "../lib/palette";
+import { STUDIO, app, attempt, describe, toast } from "../lib/state.svelte";
+import * as edit from "./edit";
+import { waves } from "./waves.svelte";
+
+export interface Range {
+  from: number;
+  to: number;
+  tracks: Set<Id>;
+}
+
+/** Something on its way from the side panel to the timeline. */
+export interface Carried {
+  title: string;
+  color: string;
+  duration: number | null;
+  x: number;
+  y: number;
+  drop: (at: number | null, track: Id | null) => void;
+}
+
+/** Everything a volume, speed, effect or fade is changed on. */
+export type Scope = "clips" | "track" | "all";
+
+/** What the adjustments of a clip are made of. */
+export type Shape = Pick<Clip, "speed" | "pitch" | "reverse" | "effects">;
+
+const MOST_STEPS = 300;
+
+class Studio {
+  project = $state.raw<Project | null>(null);
+  loaded = $state(false);
+  /** Selected clips. Never at the same time as a range. */
+  clips = $state.raw<Set<Id>>(new Set());
+  range = $state.raw<Range | null>(null);
+  /** The track in use, where things are pasted. */
+  track = $state<Id | null>(null);
+  /** Seconds. Where playing starts and pasting goes. */
+  cursor = $state(0);
+  looping = $state(false);
+  toOthers = $state(false);
+  /** Shows the volume line of every clip. */
+  lines = $state(false);
+  panel = $state<"sounds" | "adjust">("sounds");
+  scope = $state<Scope>("clips");
+  /** What is being worked on, to say so. */
+  busy = $state<Key | null>(null);
+  /** Recordings that are still being added. */
+  adding = $state(0);
+  carried = $state.raw<Carried | null>(null);
+  recording = $state.raw<{ at: number; since: number } | null>(null);
+
+  /** First second on screen, seconds to pixels, and size of the lanes. */
+  from = $state(0);
+  scale = $state(60);
+  width = $state(800);
+  height = $state(300);
+
+  #past = $state.raw<Project[]>([]);
+  #future = $state.raw<Project[]>([]);
+  /** Before the drag or slider that is still going on. */
+  #before: Project | null = null;
+  #timer: ReturnType<typeof setTimeout> | undefined;
+  #sent: Promise<unknown> = Promise.resolve();
+  #unsent = false;
+  #held: { project: Id; tracks: Track[]; length: number } | null = null;
+  #copying: Promise<unknown> = Promise.resolve();
+  /** Where to go back to when playing ends by itself. */
+  #started: number | null = null;
+  #unlisten: (() => void) | null = null;
+
+  tracks = $derived(this.project?.tracks ?? []);
+  length = $derived(edit.lengthOf(this.tracks));
+  empty = $derived(this.tracks.every((track) => !track.clips.length));
+  canUndo = $derived(this.#past.length > 0);
+  canRedo = $derived(this.#future.length > 0);
+  playing = $derived(app.playing.find((item) => item.sound === STUDIO) ?? null);
+  /** The library sound that saving changes. */
+  sound = $derived(this.project?.sound ? (app.byId.get(this.project.sound) ?? null) : null);
+  media = $derived(new Map(this.project?.media.map((media) => [media.id, media])));
+  /** Selected clips, or those that the range touches. */
+  chosen = $derived.by(() => {
+    const { range, clips } = this;
+    return this.tracks.flatMap((track) =>
+      track.clips.filter((clip) => (range ? range.tracks.has(track.id) && clip.start < range.to - 1e-4 && edit.endOf(clip) > range.from + 1e-4 : clips.has(clip.id))),
+    );
+  });
+  current = $derived(this.tracks.find((track) => track.id === this.track) ?? this.tracks[0] ?? null);
+
+  // Opening
+
+  async load() {
+    this.#unlisten ??= await listen("media", ({ name, ready }) => {
+      if (ready) waves.arrived(name);
+      else if (this.media.has(name)) toast(t("error.unsupported"), { tone: "bad" });
+    });
+    if (!this.loaded) {
+      const project = await attempt(call("studio_current"));
+      if (!this.project) this.#enter(project ?? null);
+      this.loaded = true;
+    }
+  }
+
+  /** Opens another project, or none, once `work` has it. */
+  async #switch(work: () => Promise<Project>) {
+    await this.flush();
+    const project = await attempt(work());
+    if (project) this.#enter(project);
+    this.loaded = true;
+    return !!project;
+  }
+
+  #enter(project: Project | null) {
+    waves.forget();
+    this.project = project;
+    this.#past = this.#future = [];
+    this.#before = null;
+    this.clips = new Set();
+    this.range = null;
+    this.track = project?.tracks[0]?.id ?? null;
+    this.cursor = 0;
+    this.#started = null;
+    this.panel = project?.tracks.length ? this.panel : "sounds";
+    this.fit();
+  }
+
+  start = (sound: Id | null = null) => this.#switch(() => call("studio_new", { sound }));
+  open = (id: Id) => this.#switch(() => call("studio_open", { id }));
+
+  async remove(id: Id) {
+    const open = this.project?.id === id;
+    if (!(await attempt(call("studio_delete", { id }).then(() => true)))) return;
+    if (open) this.#enter(null);
+  }
+
+  // Changes
+
+  /** One step that can be undone. */
+  commit(project: Project) {
+    const before = this.#before ?? this.project;
+    this.#before = null;
+    if (!before) return;
+    if (project !== before) {
+      this.#past = [...this.#past.slice(-MOST_STEPS), before];
+      this.#future = [];
+    }
+    this.#take(project);
+    this.send();
+  }
+
+  setTracks(tracks: Track[]) {
+    if (this.project) this.commit({ ...this.project, tracks });
+  }
+
+  /** Shown while something is still being dragged. `heard` for what can change while it plays. */
+  preview(project: Project, heard = false) {
+    this.#before ??= this.project;
+    this.#take(project);
+    if (heard) this.send();
+  }
+
+  /** Ends what `preview` began: as one step, or not at all. */
+  settle(keep = true) {
+    if (!this.#before) return;
+    if (keep) this.commit(this.project!);
+    else {
+      this.#take(this.#before);
+      this.#before = null;
+      this.send();
+    }
+  }
+
+  /** What the project was before the drag that is going on. */
+  get base(): Project {
+    return this.#before ?? this.project!;
+  }
+
+  #take(project: Project) {
+    this.project = project;
+    const ids = new Set(project.tracks.flatMap((track) => track.clips.map((clip) => clip.id)));
+    if ([...this.clips].some((id) => !ids.has(id))) this.clips = new Set([...this.clips].filter((id) => ids.has(id)));
+    if (!project.tracks.some((track) => track.id === this.track)) this.track = project.tracks[0]?.id ?? null;
+  }
+
+  #step(from: Project[], project: Project): [Project[], Project] | null {
+    const next = from.at(-1);
+    // Recordings that were added since stay known, so that every step has what it needs.
+    return next ? [from.slice(0, -1), { ...next, media: project.media, sound: project.sound }] : null;
+  }
+
+  undo() {
+    this.settle();
+    const step = this.project && this.#step(this.#past, this.project);
+    if (!step) return;
+    this.#future = [...this.#future, this.project!];
+    this.#past = step[0];
+    this.#take(step[1]);
+    this.range = null;
+    this.send();
+  }
+
+  redo() {
+    const step = this.project && this.#step(this.#future, this.project);
+    if (!step) return;
+    this.#past = [...this.#past, this.project!];
+    this.#future = step[0];
+    this.#take(step[1]);
+    this.range = null;
+    this.send();
+  }
+
+  /** Soon, so that a slider does not send a hundred of them. */
+  send() {
+    this.#unsent = true;
+    this.#timer ??= setTimeout(() => this.flush(), 60);
+  }
+
+  /** At once, for whoever is about to use the project on the other side. */
+  flush(): Promise<unknown> {
+    clearTimeout(this.#timer);
+    this.#timer = undefined;
+    if (this.#unsent && this.project) {
+      this.#unsent = false;
+      const project = this.project;
+      this.#sent = this.#sent.then(() => attempt(call("studio_set", { project })));
+    }
+    return this.#sent;
+  }
+
+  // Selecting
+
+  select(ids: Iterable<Id>) {
+    this.range = null;
+    this.clips = new Set(ids);
+    if (this.clips.size) this.scope = "clips";
+    const track = this.tracks.find((track) => track.clips.some((clip) => this.clips.has(clip.id)));
+    if (track) this.track = track.id;
+  }
+
+  setRange(range: Range | null) {
+    this.clips = new Set();
+    this.range = range && range.to - range.from >= edit.LEAST ? range : null;
+    if (this.range) this.scope = "clips";
+  }
+
+  selectAll() {
+    this.select(this.tracks.flatMap((track) => track.clips.map((clip) => clip.id)));
+  }
+
+  /**
+   * The clips that a change is meant for. A selected stretch is cut free first, so that only it
+   * changes.
+   */
+  #free(tracks: Track[]): { tracks: Track[]; ids: Set<Id> } {
+    const { range } = this;
+    if (!range) return { tracks, ids: new Set(this.clips) };
+    const ids = new Set<Id>();
+    const next = tracks.map((track) => {
+      if (!range.tracks.has(track.id)) return track;
+      const { inside, outside } = edit.divide(track.clips, range.from, range.to);
+      inside.forEach((clip) => ids.add(clip.id));
+      return inside.length ? { ...track, clips: [...outside, ...inside] } : track;
+    });
+    return { tracks: next, ids };
+  }
+
+  /** Changes the chosen clips. While a slider moves, `done` is false. */
+  change(change: (clip: Clip) => Clip, done = true) {
+    if (!this.project) return;
+    const { tracks, ids } = this.#free(this.project.tracks);
+    if (!ids.size) return;
+    const project = { ...this.project, tracks: edit.mapClips(tracks, ids, change) };
+    if (this.range) this.select(ids);
+    done ? this.commit(project) : this.preview(project, true);
+  }
+
+  /** Another speed, tone, direction or set of effects. */
+  reshape(shape: Partial<Shape>, done = true) {
+    if (!this.project) return;
+    const free = this.#free(this.project.tracks);
+    if (!free.ids.size) return;
+    let tracks = free.tracks;
+    const { speed, ...rest } = shape;
+    if (speed !== undefined) tracks = tracks.map((track) => (track.clips.some((clip) => free.ids.has(clip.id)) ? edit.withSpeed(track, free.ids, () => speed) : track));
+    tracks = edit.mapClips(tracks, free.ids, (clip) => ({ ...clip, ...rest }));
+    if (this.range) this.select(free.ids);
+    const project = { ...this.project, tracks };
+    // Another speed or tone has to be made first, so it is not worth sending while it still changes.
+    done ? this.commit(project) : this.preview(project, speed === undefined && shape.pitch === undefined);
+  }
+
+  patchTrack(id: Id, patch: Partial<Track>, done = true) {
+    if (!this.project) return;
+    const project = { ...this.project, tracks: this.project.tracks.map((track) => (track.id === id ? { ...track, ...patch } : track)) };
+    done ? this.commit(project) : this.preview(project, true);
+  }
+
+  patchProject(patch: Partial<Pick<Project, "name" | "volume" | "effects">>, done = true) {
+    if (!this.project) return;
+    const project = { ...this.project, ...patch };
+    done ? this.commit(project) : this.preview(project, true);
+  }
+
+  makeTrack = (): Track => {
+    const used = new Set(this.tracks.map((track) => track.color));
+    const free = [9, 6, 2, 4, 1, 8, 5, 0, 7, 3, 10, 11].find((color) => !used.has(color));
+    return edit.newTrack(free ?? this.tracks.length % PALETTE.length);
+  };
+
+  addTrack() {
+    const track = this.makeTrack();
+    this.setTracks([...this.tracks, track]);
+    this.track = track.id;
+  }
+
+  removeTrack(id: Id) {
+    this.range = null;
+    this.setTracks(this.tracks.filter((track) => track.id !== id));
+  }
+
+  duplicateTrack(id: Id) {
+    const at = this.tracks.findIndex((track) => track.id === id);
+    if (at < 0) return;
+    const { color } = this.makeTrack();
+    const copy = { ...this.tracks[at], id: edit.newId(), color, clips: this.tracks[at].clips.map((clip) => ({ ...clip, id: edit.newId() })) };
+    this.setTracks(this.tracks.toSpliced(at + 1, 0, copy));
+    this.track = copy.id;
+  }
+
+  moveTrack(id: Id, by: number) {
+    const at = this.tracks.findIndex((track) => track.id === id);
+    const to = at + by;
+    if (at < 0 || to < 0 || to >= this.tracks.length) return;
+    this.setTracks(this.tracks.toSpliced(at, 1).toSpliced(to, 0, this.tracks[at]));
+  }
+
+  // Cutting
+
+  split() {
+    if (!this.project) return;
+    const { range } = this;
+    const only = range?.tracks ?? (this.clips.size ? null : new Set(this.tracks.map((track) => track.id)));
+    const moments = range ? [range.from, range.to] : [this.cursor];
+    const tracks = this.tracks.map((track) => {
+      if (only ? !only.has(track.id) : !track.clips.some((clip) => this.clips.has(clip.id))) return track;
+      const clips = moments.reduce((clips, at) => edit.splitAt(clips, at), track.clips);
+      return clips.length === track.clips.length ? track : { ...track, clips };
+    });
+    if (tracks.every((track, at) => track === this.tracks[at])) return;
+    this.setTracks(tracks);
+    // The part after the cut, ready to be moved or deleted.
+    if (!range) this.select(tracks.flatMap((track) => track.clips.filter((clip) => Math.abs(clip.start - this.cursor) < 1e-4 && (!only || only.has(track.id)))).map((clip) => clip.id));
+  }
+
+  /** `close` pulls the rest together after a stretch was taken out. */
+  delete(close = !!this.range) {
+    if (!this.project) return;
+    const { range, clips } = this;
+    if (range) {
+      const tracks = this.tracks.map((track) => (range.tracks.has(track.id) ? { ...track, clips: edit.cutOut(track.clips, range.from, range.to, close) } : track));
+      this.setTracks(tracks);
+      this.go(range.from);
+      this.range = null;
+    } else if (clips.size) {
+      const tracks = this.tracks.map((track) => {
+        if (!track.clips.some((clip) => clips.has(clip.id))) return track;
+        if (!close) return { ...track, clips: track.clips.filter((clip) => !clips.has(clip.id)) };
+        const gone = track.clips.filter((clip) => clips.has(clip.id)).sort((a, b) => b.start - a.start);
+        return { ...track, clips: gone.reduce((rest, clip) => edit.cutOut(rest, clip.start, edit.endOf(clip), true), track.clips) };
+      });
+      this.setTracks(tracks);
+    }
+  }
+
+  /** Leaves only the chosen stretch. */
+  keepOnly() {
+    const { range } = this;
+    if (!this.project || (!range && !this.clips.size)) return;
+    const { tracks, ids } = this.#free(this.tracks);
+    const kept = tracks.map((track) => (range && !range.tracks.has(track.id) ? track : { ...track, clips: track.clips.filter((clip) => ids.has(clip.id)) }));
+    const first = Math.min(...kept.flatMap((track) => track.clips.filter((clip) => ids.has(clip.id)).map((clip) => clip.start)));
+    if (!Number.isFinite(first)) return;
+    this.setTracks(kept.map((track) => (range && !range.tracks.has(track.id) ? track : { ...track, clips: edit.shift(track.clips, -first) })));
+    this.select(ids);
+    this.go(0);
+    this.fit();
+  }
+
+  silence() {
+    this.delete(false);
+  }
+
+  joinPieces() {
+    const ids = new Set(this.chosen.map((clip) => clip.id));
+    this.setTracks(this.tracks.map((track) => (track.clips.some((clip) => ids.has(clip.id)) ? { ...track, clips: edit.join(track.clips, ids) } : track)));
+  }
+
+  // Copying
+
+  /** The chosen pieces, each on its track. */
+  #pieces(): Track[] {
+    const { tracks, ids } = this.#free(this.tracks);
+    return tracks.map((track) => ({ ...track, clips: track.clips.filter((clip) => ids.has(clip.id)) })).filter((track) => track.clips.length);
+  }
+
+  /** The chosen pieces as a small project of their own. */
+  piece(): Project | null {
+    const tracks = this.#pieces();
+    if (!this.project || !tracks.length) return null;
+    const clips = tracks.flatMap((track) => track.clips);
+    return edit.extract(this.project, tracks, clips.length === 1 ? clips[0].name : this.project.name || clips[0].name);
+  }
+
+  copy(): boolean {
+    const clips = this.piece();
+    if (!clips || !this.project) return false;
+    const length = this.range ? this.range.to - this.range.from : edit.lengthOf(clips.tracks);
+    // A stretch keeps the silence at its start.
+    const lead = this.range ? Math.min(...this.#pieces().flatMap((track) => track.clips.map((clip) => clip.start))) - this.range.from : 0;
+    this.#held = { project: this.project.id, tracks: clips.tracks.map((track) => ({ ...track, clips: edit.shift(track.clips, lead) })), length };
+    this.#copying = this.flush().then(() => call("studio_copy", { clips })).catch(() => {});
+    return true;
+  }
+
+  cut() {
+    if (this.copy()) this.delete();
+  }
+
+  /** What was copied here, or files that were copied in any other program. */
+  async paste() {
+    await this.#copying;
+    const { own, files } = await call("studio_clipboard").catch(() => ({ own: false, files: [] as string[] }));
+    if (this.#held && (own || !files.length) && this.#held.project === this.project?.id) return this.insert(this.#held.tracks, this.#held.length);
+    if (files.length) await this.addFiles(files, { paste: true });
+    else toast(t("studio.nothingToPaste"));
+  }
+
+  /** Puts pieces at the cursor or in place of the selected stretch, and makes room for them. */
+  insert(pieces: Track[], length: number) {
+    if (!this.project) return;
+    const { range } = this;
+    const at = edit.whole(range?.from ?? this.cursor);
+    let tracks = this.tracks;
+    if (range) tracks = tracks.map((track) => (range.tracks.has(track.id) ? { ...track, clips: edit.cutOut(track.clips, range.from, range.to, true) } : track));
+    const ids = new Set<Id>();
+    const first = Math.max(0, tracks.findIndex((track) => track.id === (range ? [...range.tracks][0] : this.track)));
+    pieces.forEach((piece, index) => {
+      const clips = piece.clips.map((clip) => ({ ...clip, id: edit.newId(), start: edit.whole(clip.start + at) }));
+      clips.forEach((clip) => ids.add(clip.id));
+      const to = first + index;
+      const track = tracks[to];
+      if (!track) tracks = [...tracks, { ...this.makeTrack(), clips }];
+      else {
+        const rest = edit.isFree(track.clips, at, at + length) ? track.clips : edit.makeRoom(track.clips, at, length);
+        tracks = tracks.with(to, { ...track, clips: [...rest, ...clips] });
+      }
+    });
+    this.setTracks(tracks);
+    this.select(ids);
+    this.go(at + length);
+  }
+
+  duplicate() {
+    const pieces = this.#pieces();
+    if (!pieces.length) return;
+    const clips = pieces.flatMap((track) => track.clips);
+    const [from, to] = this.range ? [this.range.from, this.range.to] : [Math.min(...clips.map((clip) => clip.start)), Math.max(...clips.map(edit.endOf))];
+    let tracks = this.tracks;
+    const ids = new Set<Id>();
+    for (const piece of pieces) {
+      const at = tracks.findIndex((track) => track.id === piece.id);
+      const copies = edit.shift(piece.clips, to - from).map((clip) => ({ ...clip, id: edit.newId() }));
+      copies.forEach((clip) => ids.add(clip.id));
+      const rest = edit.isFree(tracks[at].clips, to, to + to - from) ? tracks[at].clips : edit.makeRoom(tracks[at].clips, to, to - from);
+      tracks = tracks.with(at, { ...tracks[at], clips: [...rest, ...copies] });
+    }
+    this.setTracks(tracks);
+    this.select(ids);
+  }
+
+  // Adding
+
+  /** Brings a recording in. Without a place it goes to the cursor, on a track with room. */
+  async add(from: AddMedia, place: { at?: number | null; track?: Id | null; paste?: boolean; color?: number } = {}): Promise<Clip | null> {
+    if (!this.project && !(await this.start())) return null;
+    const { id } = this.project!;
+    this.adding++;
+    const media = await attempt(call("studio_add", { from }));
+    this.adding--;
+    if (!media || this.project?.id !== id) return null;
+    return this.place(media, place);
+  }
+
+  place(media: Media, { at, track, paste, color }: { at?: number | null; track?: Id | null; paste?: boolean; color?: number } = {}): Clip {
+    const project = this.project!;
+    const first = this.empty;
+    const clip = edit.newClip(media, first && at == null ? 0 : Math.max(0, at ?? this.cursor));
+    this.project = { ...project, media: [...project.media, media], name: project.name || media.name };
+    if (paste && !first) {
+      this.insert([{ ...this.makeTrack(), clips: [{ ...clip, start: 0 }] }], clip.length);
+      return clip;
+    }
+    const make = () => ({ ...this.makeTrack(), ...(color === undefined ? {} : { color }) });
+    const wanted = this.tracks.findIndex((item) => item.id === (track ?? this.track));
+    const free = (item: Track) => edit.isFree(item.clips, clip.start, edit.endOf(clip));
+    const to = track || (wanted >= 0 && free(this.tracks[wanted])) ? wanted : this.tracks.findIndex(free);
+    const tracks = to >= 0 ? this.tracks.with(to, { ...this.tracks[to], clips: [...this.tracks[to].clips, clip] }) : [...this.tracks, { ...make(), clips: [clip] }];
+    this.setTracks(edit.settle(tracks, new Set([clip.id]), make));
+    this.select([clip.id]);
+    if (first) this.fit();
+    else this.show(clip.start, edit.endOf(clip));
+    return clip;
+  }
+
+  async addFiles(paths: string[], place: { at?: number | null; track?: Id | null; paste?: boolean } = {}) {
+    const files = await attempt(call("scan_paths", { paths }));
+    if (!files) return;
+    if (!files.length) return void toast(t("add.nothingFound"), { tone: "bad" });
+    let { at } = place;
+    for (const file of files) {
+      const clip = await this.add({ type: "file", path: file.path }, { ...place, at });
+      // One after the other, in the order they came in.
+      if (clip && at != null) at = clip.start + clip.length;
+      else if (clip && !place.paste) this.go(clip.start + clip.length);
+    }
+  }
+
+  async record() {
+    if (this.recording) {
+      const { at } = this.recording;
+      this.recording = null;
+      this.stop();
+      const draft = await attempt(call("stop_recording"));
+      if (!draft) return;
+      const media = await this.add({ type: "draft", id: draft.id }, { at });
+      call("drop_draft", { id: draft.id }).catch(() => {});
+      if (media) this.change((clip) => ({ ...clip, name: t("studio.recording") }));
+      return;
+    }
+    if (!this.project && !(await this.start())) return;
+    if (!(await attempt(call("start_recording").then(() => true)))) return;
+    this.recording = { at: this.empty ? 0 : this.cursor, since: performance.now() };
+    // The rest plays along, but only for whoever records.
+    if (!this.empty && this.cursor < this.length) this.play({ quiet: true });
+  }
+
+  // Tools
+
+  /** Runs a tool on the recordings behind the chosen clips, or behind all of them. */
+  async run(tool: Tool, label: Key, all = false) {
+    if (!this.project || this.busy) return;
+    const everything = new Set(this.tracks.flatMap((track) => track.clips.map((clip) => clip.id)));
+    const free = all ? { tracks: this.tracks, ids: everything } : this.#free(this.tracks);
+    const clips = free.tracks.flatMap((track) => track.clips.filter((clip) => free.ids.has(clip.id)));
+    if (!clips.length) return;
+    // Pieces of one recording are worked on together, so that they still fit each other.
+    const stretches = new Map<Id, [number, number]>();
+    for (const clip of clips) {
+      const [from, to] = edit.stretchOf(clip);
+      const known = stretches.get(clip.media) ?? [from, to];
+      stretches.set(clip.media, [Math.min(from, known[0]), Math.max(to, known[1])]);
+    }
+    const { id } = this.project;
+    this.busy = label;
+    await this.flush();
+    const made = new Map<Id, { media: Media; from: number }>();
+    let failure: unknown = null;
+    for (const [media, [from, to]] of stretches) {
+      try {
+        made.set(media, { media: await call("studio_tool", { media, from, to, tool }), from });
+      } catch (error) {
+        failure = error;
+      }
+    }
+    this.busy = null;
+    if (failure) toast((failure as { kind?: string }).kind === "mono" ? t("studio.mono") : describe(failure), { tone: "bad" });
+    if (!made.size || this.project?.id !== id) return;
+    const swap = (clip: Clip) => {
+      const next = made.get(clip.media);
+      return next ? { ...clip, media: next.media.id, from: Math.max(0, clip.from - next.from) } : clip;
+    };
+    this.project = { ...this.project, media: [...this.project.media, ...[...made.values()].map((item) => item.media)] };
+    this.setTracks(edit.mapClips(free.tracks, free.ids, swap));
+    if (this.range) this.select(free.ids);
+  }
+
+  /** Learns the noise from the selected stretch and takes it out of the whole recording. */
+  async learnNoise(strength: number) {
+    const { range } = this;
+    const clip = this.chosen[0];
+    if (!range || !clip) return;
+    const [a, b] = [Math.max(range.from, clip.start), Math.min(range.to, edit.endOf(clip))].map((at) => edit.sourceAt(clip, at - clip.start));
+    const sample: [number, number] = [Math.min(a, b), Math.max(a, b)];
+    this.select(this.tracks.flatMap((track) => track.clips.filter((other) => other.media === clip.media).map((other) => other.id)));
+    await this.run({ type: "noise", strength, sample }, "studio.removingNoise");
+  }
+
+  /** Cuts the pauses out of the chosen clips and pulls the rest together. */
+  async cutSilences() {
+    if (!this.project || this.busy) return;
+    const { tracks, ids } = this.#free(this.tracks);
+    this.busy = "studio.cuttingSilences";
+    await this.flush();
+    let count = 0;
+    const next: Track[] = [];
+    for (const track of tracks) {
+      let clips = track.clips;
+      for (const clip of track.clips.filter((clip) => ids.has(clip.id)).sort((a, b) => b.start - a.start)) {
+        const [from, to] = edit.stretchOf(clip);
+        const quiet = (await attempt(call("studio_silences", { media: clip.media, from, to, below: 40, shortest: 0.35 }))) ?? [];
+        const heard = quiet.map(([a, b]) => [a, b].map((at) => clip.start + (clip.reverse ? to - at : at - from) / clip.speed).sort((x, y) => x - y)).sort((x, y) => y[0] - x[0]);
+        for (const [a, b] of heard) {
+          clips = edit.cutOut(clips, edit.whole(a), edit.whole(b), true);
+          count++;
+        }
+      }
+      next.push(clips === track.clips ? track : { ...track, clips });
+    }
+    this.busy = null;
+    if (count) {
+      this.range = null;
+      this.setTracks(next);
+    }
+    toast(count ? tn("studio.silencesCut", count) : t("studio.noSilences"));
+  }
+
+  /** Brings the chosen clips to the same loudness. */
+  async evenOut() {
+    if (!this.project || this.busy) return;
+    const TARGET = -16;
+    const { tracks, ids } = this.#free(this.tracks);
+    this.busy = "studio.evening";
+    await this.flush();
+    const gains = new Map<Id, number>();
+    for (const clip of tracks.flatMap((track) => track.clips)) {
+      if (!ids.has(clip.id)) continue;
+      const [from, to] = edit.stretchOf(clip);
+      const found = await attempt(call("studio_loudness", { media: clip.media, from, to }));
+      if (!found || found.peak < 1e-4) continue;
+      gains.set(clip.id, Math.min(5, 0.98 / found.peak, 10 ** ((TARGET - found.loudness) / 20)));
+    }
+    this.busy = null;
+    if (this.range) this.select(ids);
+    this.setTracks(edit.mapClips(tracks, ids, (clip) => ({ ...clip, gain: gains.get(clip.id) ?? clip.gain })));
+  }
+
+  /** The television beep over a word. */
+  async censor() {
+    const { range } = this;
+    if (!range || !this.project || this.busy) return;
+    this.busy = "studio.censoring";
+    const media = await attempt(call("studio_make", { what: "beep", seconds: range.to - range.from, hertz: 1000 }));
+    this.busy = null;
+    if (!media || !this.project) return;
+    this.project = { ...this.project, media: [...this.project.media, media] };
+    const ids = new Set<Id>();
+    this.setTracks(this.tracks.map((track) => {
+      if (!range.tracks.has(track.id)) return track;
+      const { inside, outside } = edit.divide(track.clips, range.from, range.to);
+      if (!inside.length) return track;
+      const clip = { ...edit.newClip({ ...media, name: t("studio.beep") }, range.from), length: Math.min(media.duration, range.to - range.from), gain: 0.5 };
+      ids.add(clip.id);
+      return { ...track, clips: [...outside, clip] };
+    }));
+    this.select(ids);
+  }
+
+  // Saving
+
+  async save(sound: Id | null, title?: string, collections: Id[] = []): Promise<Sound | undefined> {
+    if (!this.project || this.busy) return;
+    this.busy = "studio.saving";
+    await this.flush();
+    const saved = await attempt(call("studio_save", { sound, options: sound ? {} : { title, collections } }));
+    this.busy = null;
+    if (!saved || !this.project) return;
+    if (!sound) {
+      this.project = { ...this.project, sound: saved.id, name: title || this.project.name };
+      this.send();
+    }
+    toast(t("studio.saved", { title: saved.title }), {
+      action: { label: t("studio.showSound"), run: () => ((app.shelf = "all"), (app.page = "sounds")) },
+    });
+    return saved;
+  }
+
+  async export(path: string) {
+    if (!this.project || this.busy) return;
+    this.busy = "studio.exporting";
+    await this.flush();
+    const { range } = this;
+    const done = await attempt(call("studio_export", { from: range?.from ?? null, to: range?.to ?? null, path }).then(() => true));
+    this.busy = null;
+    if (done) toast(t("studio.exported"));
+  }
+
+  // Playing
+
+  async play({ at, quiet = false }: { at?: number; quiet?: boolean } = {}) {
+    if (this.empty) return;
+    const { range } = this;
+    let from = at ?? this.cursor;
+    if (range && (from < range.from || from >= range.to - 0.02)) from = range.from;
+    if (!range && from >= this.length - 0.02) from = 0;
+    const region = range ?? (this.looping ? { from: 0, to: this.length } : null);
+    this.#started = range ? range.from : from;
+    this.cursor = from;
+    await this.flush();
+    await attempt(call("studio_play", { at: from, from: region?.from ?? null, to: region?.to ?? null, looped: this.looping, toOthers: this.toOthers && !quiet }));
+  }
+
+  stop() {
+    const { playing } = this;
+    if (!playing) return;
+    this.#started = null;
+    this.cursor = Math.min(playing.position, this.length);
+    call("stop", { id: playing.id }).catch(() => {});
+  }
+
+  toggle() {
+    const { playing } = this;
+    if (!playing) return void this.play();
+    if (playing.paused) return void attempt(call("pause", { id: playing.id, paused: false }));
+    this.stop();
+  }
+
+  /** Playing ended by itself: back to where it began, to hear it again. */
+  ended() {
+    if (this.#started !== null) this.cursor = this.#started;
+    this.#started = null;
+  }
+
+  /** Moves the cursor, and what plays with it. */
+  go(at: number) {
+    this.cursor = Math.max(0, edit.whole(at));
+    if (this.playing && !this.recording) this.play({ at: this.cursor });
+  }
+
+  // View
+
+  get least() {
+    return this.width / Math.max(4, this.length * 1.5 + 4);
+  }
+
+  /** Everything on screen, with some room to add more. */
+  fit() {
+    this.from = 0;
+    this.scale = this.width / Math.max(2, this.length * 1.06);
+  }
+
+  /** Zooms by a factor and keeps the moment at `x` where it is. */
+  zoom(by: number, x = (this.cursor - this.from) * this.scale) {
+    const anchor = x >= 0 && x <= this.width ? x : this.width / 2;
+    const moment = this.from + anchor / this.scale;
+    this.scale = Math.min(24000, Math.max(this.least, this.scale * by));
+    this.scroll(moment - anchor / this.scale);
+  }
+
+  scroll(to: number) {
+    const last = Math.max(0, this.length + (this.width / this.scale) * 0.6 - this.width / this.scale);
+    this.from = Math.min(Math.max(0, to), Math.max(last, 0));
+  }
+
+  /** Brings a stretch into view if it is not. */
+  show(from: number, to = from) {
+    const seen = this.width / this.scale;
+    if (from >= this.from && to <= this.from + seen) return;
+    if (to - from > seen) this.scale = Math.max(this.least, this.width / ((to - from) * 1.15));
+    this.scroll(from - (this.width / this.scale) * 0.1);
+  }
+}
+
+export const studio = new Studio();
+/** Presets leave out what is usual. */
+export const complete = (effects: Partial<EffectConfig>[]): EffectConfig[] =>
+  effects.map((effect) => ({ kind: effect.kind!, enabled: effect.enabled ?? true, params: { ...effect.params } }));

@@ -8,6 +8,7 @@
     width = 560,
     tall = false,
     onclose,
+    top,
     children,
     footer,
   }: {
@@ -16,6 +17,8 @@
     /** Fills the height, for lists that scroll inside. */
     tall?: boolean;
     onclose: () => void;
+    /** Stays in place while the rest scrolls. */
+    top?: Snippet;
     children: Snippet;
     footer?: Snippet;
   } = $props();
@@ -44,6 +47,7 @@
       <h2 class="grow clip">{title}</h2>
       <button class="btn icon small bare" aria-label={t("action.close")} onclick={onclose}><Icon name="close" /></button>
     </header>
+    {#if top}<div class="top">{@render top()}</div>{/if}
     <div class="body">{@render children()}</div>
     {#if footer}<footer>{@render footer()}</footer>{/if}
   </div>
@@ -86,6 +90,13 @@
     min-height: 0;
     overflow: auto;
     padding: 4px 24px 24px;
+  }
+  .top {
+    padding: 0 24px 12px;
+    box-shadow: 0 1px 0 var(--line);
+  }
+  .top + .body {
+    padding-top: 16px;
   }
   footer {
     display: flex;

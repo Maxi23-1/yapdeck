@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Sound } from "../lib/api";
-  import { clock, t } from "../lib/i18n.svelte";
+  import { clock, t, tn } from "../lib/i18n.svelte";
   import { keyLabel } from "../lib/keys";
   import { app, effectiveMode, pauseSound, press, release, soundColor, stopSound } from "../lib/state.svelte";
   import Bars from "./Bars.svelte";
@@ -30,6 +30,8 @@
   } = $props();
 
   const playing = $derived(app.playingBySound.get(sound.id));
+  /** How many times it is playing over itself. */
+  const copies = $derived(playing ? app.playing.filter((item) => item.sound === sound.id).length : 0);
   const progress = $derived(
     playing ? Math.min(1, playing.position / Math.max(0.05, playing.duration)) : null,
   );
@@ -53,12 +55,14 @@
   function onclick(event: MouseEvent) {
     if (selecting || event.ctrlKey || event.metaKey || event.shiftKey) return onselect(event);
     // A click that came from the keyboard has no pointer press before it.
-    if (!hold || event.detail === 0) press(sound);
+    if (hold && event.detail !== 0) return;
+    if (playing?.paused) pauseSound(sound.id, false);
+    else press(sound);
   }
 </script>
 
 <div
-  class={[`pad ${look} ${size}`, { selected, selecting, opened, playing: !!playing, controls }]}
+  class={[`pad ${look} ${size}`, { selected, selecting, opened, playing: !!playing, paused: playing?.paused, controls }]}
   data-sound={sound.id}
   style:--color={soundColor(sound)}
   style:--progress={progress ?? 0}
@@ -87,6 +91,7 @@
   </button>
   {#if controls && playing}
     <div class="transport">
+      {#if copies > 1}<span class="copies num" title={tn("sound.copies", copies)}>×{copies}</span>{/if}
       <button aria-label="{playing.paused ? t('action.resume') : t('action.pause')}: {sound.title}" title={playing.paused ? t("action.resume") : t("action.pause")} onclick={() => pauseSound(sound.id, !playing.paused)}>
         <Icon name={playing.paused ? "play" : "pause"} size={18} />
       </button>
@@ -230,6 +235,25 @@
     background: var(--ink);
     color: #fff;
     transition: transform 0.12s var(--ease);
+  }
+  .copies {
+    align-self: center;
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+  /* Asks to be let go on. */
+  .paused .transport button:first-of-type {
+    background: #fff;
+    color: var(--ink);
+    animation: wait 1.1s ease-in-out infinite alternate;
+  }
+  .paused .flood {
+    background-image: repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.16) 0 7px, transparent 7px 14px);
+  }
+  @keyframes wait {
+    to {
+      transform: scale(1.12);
+    }
   }
   .pad.wave .transport button,
   .pad.list .transport button {

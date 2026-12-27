@@ -9,6 +9,8 @@ export type SourceId =
   | "myinstants"
   | "voicemod"
   | "youtubemusic"
+  | "spotify"
+  | "tidal"
   | "deezer"
   | "link";
 
@@ -51,6 +53,10 @@ export interface Sound {
   hotkey: string | null;
   edit: ClipEdit | null;
   source: { id: SourceId; url: string; author: string | null; license: string | null } | null;
+  /** The project it was last saved from in the sound editor. */
+  project: Id | null;
+  /** Extension of the file from before the sound editor changed it, which can be brought back. */
+  before: string | null;
   /** Milliseconds since 1970. */
   added: number;
   plays: number;
@@ -423,6 +429,82 @@ export interface ImportProgress {
   finished: boolean;
 }
 
+// The sound editor. Times are in seconds.
+
+export interface Project {
+  id: Id;
+  name: string;
+  /** The library sound that is being edited, if it is one. */
+  sound: Id | null;
+  tracks: Track[];
+  media: Media[];
+  volume: number;
+  effects: EffectConfig[];
+}
+
+export interface Track {
+  id: Id;
+  name: string;
+  /** Palette index */
+  color: number;
+  volume: number;
+  /** -1 is left, 1 is right. */
+  pan: number;
+  muted: boolean;
+  solo: boolean;
+  effects: EffectConfig[];
+  clips: Clip[];
+}
+
+/** A stretch of a recording, placed on a track. */
+export interface Clip {
+  id: Id;
+  name: string;
+  media: Id;
+  start: number;
+  /** As heard, so after the change of speed. */
+  length: number;
+  /** Where the stretch begins in the recording, at the recording's own speed. */
+  from: number;
+  speed: number;
+  /** Semitones */
+  pitch: number;
+  reverse: boolean;
+  gain: number;
+  fadeIn: number;
+  fadeOut: number;
+  /** The volume line: moments after the start of the clip, and the level at each. */
+  points: [number, number][];
+  effects: EffectConfig[];
+}
+
+/** A recording that clips are cut from. */
+export interface Media {
+  id: Id;
+  name: string;
+  ext: string;
+  duration: number;
+}
+
+export interface ProjectInfo {
+  id: Id;
+  name: string;
+  sound: Id | null;
+  duration: number;
+  /** Milliseconds since 1970. */
+  changed: number;
+}
+
+export type AddMedia = { type: "file"; path: string } | { type: "sound"; id: Id } | { type: "draft"; id: Id };
+
+/** Works on a stretch of a recording and leaves the result in a new one. */
+export type Tool =
+  | { type: "voice"; filter: "light" | "balanced" | "strong"; strength: number }
+  /** `sample` is where only the noise is heard. */
+  | { type: "noise"; strength: number; sample: [number, number] | null }
+  | { type: "karaoke"; strength: number }
+  | { type: "singer"; strength: number };
+
 /** Command name: [arguments, result]. Argument names are exactly the ones Tauri receives. */
 export interface Commands {
   boot: [{}, Boot];
@@ -461,11 +543,50 @@ export interface Commands {
   apply_edit: [{ id: Id; edit: ClipEdit | null }, Sound];
   export_sounds: [{ ids: Id[]; path: string }, void];
   reveal_sound: [{ id: Id }, void];
+  /** Files with the sounds' own names, for other programs. */
+  share_files: [{ ids: Id[] }, string[]];
+  /** Carries files from `share_files` or `studio_share` out of the window. True if a program took them. */
+  drag_files: [{ files: string[] }, boolean];
+  /** Puts the sounds on the system's clipboard as files. */
+  copy_sounds: [{ ids: Id[] }, void];
+  /** Takes back what the sound editor did. */
+  restore_original: [{ id: Id }, Sound];
   /** Writes a .yappack file with a whole collection, or with `ids` if it is null. */
   share_sounds: [{ ids: Id[]; collection: Id | null; path: string }, void];
   read_pack: [{ path: string }, Pack];
   /** Adds what is not there yet to the collection of the same name. Progress arrives as "import" events. */
   add_pack: [{ path: string }, { collection: Id; adding: number; job: Id | null }];
+
+  // The sound editor
+  /** The open project, or the last one. */
+  studio_current: [{}, Project | null];
+  studio_new: [{ sound: Id | null }, Project];
+  studio_open: [{ id: Id }, Project];
+  /** Takes over what was changed. Heard at once, and saved soon after. */
+  studio_set: [{ project: Project }, void];
+  studio_projects: [{}, ProjectInfo[]];
+  studio_delete: [{ id: Id }, void];
+  studio_add: [{ from: AddMedia }, Media];
+  /** Three bytes for every 256 samples: lowest, highest (both signed) and average level. */
+  studio_overview: [{ media: Id }, ArrayBuffer];
+  /** `count` pairs of 16-bit numbers: lowest and highest. */
+  studio_detail: [{ media: Id; from: number; to: number; count: number }, ArrayBuffer];
+  /** Plays as the sound "studio". Ends at `to`, or starts over at `from`. */
+  studio_play: [{ at: number; from: number | null; to: number | null; looped: boolean; toOthers: boolean }, void];
+  studio_tool: [{ media: Id; from: number; to: number; tool: Tool }, Media];
+  studio_make: [{ what: "beep" | "noise"; seconds: number; hertz: number }, Media];
+  studio_silences: [{ media: Id; from: number; to: number; below: number; shortest: number }, [number, number][]];
+  studio_loudness: [{ media: Id; from: number; to: number }, { loudness: number; peak: number }];
+  /** The extension decides the format: mp3 or wav. */
+  studio_export: [{ from: number | null; to: number | null; path: string }, void];
+  /** Into a sound of the library, or as a new one. */
+  studio_save: [{ sound: Id | null; options: AddOptions }, Sound];
+  /** Renders some clips to a file for `drag_files`. */
+  studio_share: [{ clips: Project }, string];
+  /** The same, onto the clipboard. */
+  studio_copy: [{ clips: Project }, void];
+  /** Files on the clipboard. `own` if `studio_copy` put them there. */
+  studio_clipboard: [{}, { own: boolean; files: string[] }];
 
   // Finding and adding
   sources: [{}, SourceInfo[]];
@@ -568,6 +689,8 @@ export interface Events {
   mic: MicStatus;
   mixer: MixerState;
   import: ImportProgress;
+  /** A recording of the open project was decoded, or could not be. */
+  media: { name: string; ready: boolean };
   opened: null;
   tools: number;
   /** A sound could not be played, a hotkey could not be registered, and so on. */

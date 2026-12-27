@@ -184,7 +184,8 @@ fn backwards_and_other_speeds() {
         let heard = run(project(vec![fast()]), store, None);
         let level = rms(&heard[2000..RATE / 2 - 2000]);
         assert!((level - 0.0707).abs() < 0.012, "{level}, ready: {ready}");
-        assert!(rms(&heard[RATE / 2 + 100..]) < 0.01);
+        let rest = heard.get(RATE / 2 + 100..).unwrap_or_default();
+        assert!(rest.iter().all(|frame| frame[0].abs() < 0.01));
     }
 }
 
@@ -338,12 +339,14 @@ fn pauses_are_found() {
 fn voices_are_kept_at_their_place() {
     let folder = Folder::new("voice");
     let store = folder.store();
-    let pcm = keep(&store, "a", &noise(0.02, 1.5));
-    let whole = Stretch { from: 0.0, to: 1.5 };
+    let pcm = keep(&store, "a", &noise(0.02, 2.0));
+    let whole = Stretch { from: 0.0, to: 2.0 };
     let mode = yapdeck_engine::NoiseMode::Balanced;
     let clean = store
         .write("b", |out| tools::keep_voice(&pcm, whole, mode, 1.0, out))
         .unwrap();
     assert_eq!(clean.frames(), pcm.frames());
-    assert!(rms(&all(&clean)) < 0.005);
+    // From the first moment on.
+    let levels = [&all(&clean)[..RATE], &all(&clean)[RATE..]].map(rms);
+    assert!(levels.iter().all(|level| *level < 0.004), "{levels:?}");
 }

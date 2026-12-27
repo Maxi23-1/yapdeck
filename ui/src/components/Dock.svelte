@@ -1,9 +1,10 @@
 <script lang="ts">
   import { call } from "../lib/bridge";
   import { clock, language, maybe, number, t, tn } from "../lib/i18n.svelte";
-  import { app, attempt, saveSettings, soundColor, toggleHearSelf, toggleVoice, trySettings } from "../lib/state.svelte";
+  import { app, attempt, playingTitle, saveSettings, soundColor, toggleHearSelf, toggleVoice, trySettings } from "../lib/state.svelte";
   import Bars from "./Bars.svelte";
   import Icon from "./Icon.svelte";
+  import NowPlaying from "./NowPlaying.svelte";
   import Slider from "./Slider.svelte";
   import Toggle from "./Toggle.svelte";
   import Yapper from "./Yapper.svelte";
@@ -26,6 +27,12 @@
     return app.mic.live
       ? { text: t("mic.live"), live: true }
       : { text: t("mic.waiting") };
+  });
+
+  /** The list of everything that plays. */
+  let listing = $state(false);
+  $effect(() => {
+    if (!app.playing.length) listing = false;
   });
 
   let monitor = $state<number | null>(null);
@@ -60,22 +67,26 @@
   </div>
 
   <div class="now">
+    {#if listing && app.playing.length}<NowPlaying onclose={() => (listing = false)} />{/if}
     {#if latest}
       <button class="btn icon small" aria-label={latest.paused ? t("action.resume") : t("action.pause")} onclick={() => attempt(call("pause", { id: latest.id, paused: !latest.paused }))}>
         <Icon name={latest.paused ? "play" : "pause"} size={17} />
       </button>
       <div class="grow">
         <div class="row line">
-          <strong class="clip" dir="auto">{sound?.title ?? t("sound.preview")}</strong>
-          {#if app.playing.length > 1}<span class="dim small-text">{tn("dock.more", app.playing.length - 1)}</span>{/if}
-          <span class="grow"></span>
-          <span class="dim small-text num">{clock(latest.position)} / {clock(latest.duration)}</span>
+          <strong class="clip grow" dir="auto">{playingTitle(latest)}</strong>
+          <span class="dim small-text num time">{clock(latest.position)} / {clock(latest.duration)}</span>
         </div>
         <button class="track" aria-label={t("action.seek")} onclick={seek} style:color={sound ? soundColor(sound) : "var(--accent)"}>
           <Bars bars={sound?.bars ?? new Array(96).fill(90)} count={84} played={latest.position / Math.max(0.05, latest.duration)} />
         </button>
       </div>
-      <button class="btn small" onclick={() => attempt(call("stop_all"))}><Icon name="stop" size={16} />{t("action.stopAll")}</button>
+      <button class="btn icon small" aria-label={t("action.stop")} title={t("action.stop")} onclick={() => attempt(call("stop", { id: latest.id }))}><Icon name="stop" size={17} /></button>
+      {#if app.playing.length > 1}
+        <button class={["btn small many", { main: listing }]} data-now aria-expanded={listing} title={t("dock.playing")} onclick={() => (listing = !listing)}>
+          <span class="num">{app.playing.length}</span><Icon name="list" size={16} />
+        </button>
+      {/if}
     {:else}
       {#if status.muted || status.sharing}
         <span class={["sign", { muted: status.muted }]}><Icon name={status.muted ? "micOff" : "people"} /></span>
@@ -167,8 +178,19 @@
     background: var(--accent);
     color: var(--ink);
   }
+  .now {
+    position: relative;
+  }
   .line {
-    gap: 8px;
+    gap: 12px;
+  }
+  .time {
+    flex: none;
+    white-space: nowrap;
+  }
+  .many {
+    padding: 0 10px;
+    gap: 6px;
   }
   .track {
     display: block;
