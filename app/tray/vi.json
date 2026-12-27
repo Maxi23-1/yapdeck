@@ -3,5 +3,8 @@
   "stop": "Dừng mọi âm thanh",
   "voice": "Hiệu ứng giọng nói",
   "hotkeys": "Phím tắt",
-  "quit": "Thoát"
+  "quit": "Thoát",
+  "unwritable": "Yapdeck không thể lưu bất cứ thứ gì ở đây:",
+  "moveIt": "Hãy chuyển thư mục Yapdeck đến nơi khác, chẳng hạn màn hình nền, rồi mở lại.",
+  "needsWebview": "Yapdeck cần WebView2, một phần miễn phí của Windows mà máy này đang thiếu. Nhấn OK để tải từ Microsoft, rồi mở lại Yapdeck."
 }
