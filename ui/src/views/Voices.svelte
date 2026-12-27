@@ -342,6 +342,13 @@
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     place-items: center;
     padding: min(34px, 4vh) 40px 14px;
+    container-type: size;
+  }
+  /* Rather no creature than a speck. */
+  @container (max-height: 36px) {
+    .creature :global(svg) {
+      display: none;
+    }
   }
   .creature :global(svg) {
     width: 100%;
