@@ -485,6 +485,13 @@ pub fn study(source: &Source, keep_on: &(dyn Fn(f32) -> bool + Sync)) -> Option<
         }
     }
 
+    // Without drums, the beat is in whatever is plucked and struck.
+    let level = |part: usize| curves[part].loud.iter().sum::<f32>();
+    if split && level(DRUMS) < 0.01 * (level(BASS) + level(REST)) {
+        let all = listen(&source.pcm, DRUMS, song.tuning);
+        curves[DRUMS].fine = all.fine;
+    }
+
     let given: Vec<f64> = song.beats.iter().map(|beat| f64::from(*beat)).collect();
     let (beats, sway) = strike(&given, &curves[DRUMS].fine);
     let snare = snare(&beats, &curves[DRUMS].fine);

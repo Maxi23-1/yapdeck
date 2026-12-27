@@ -800,7 +800,10 @@ impl Lanes<'_> {
         for (section, (from, to)) in self.parts.iter().enumerate() {
             let (start, end) = (self.starts[*from], self.starts[*to]);
             let kind = self.cells[*from].slot.kind;
-            let level = own + self.level(section).0;
+            let mut level = own + self.level(section).0;
+            if let (REST, Some(singer)) = (part, self.cells[*from].slot.voice) {
+                level -= self.balance(section, singer).1;
+            }
             let set = |curve: &mut Curve, at: f64, value: f32| {
                 let last = curve.last().map_or(value, |x| x.1);
                 curve.push(((at - quick * 1.5).max(0.0), last));
@@ -876,8 +879,9 @@ impl Lanes<'_> {
         })
     }
 
-    /// How loud the voice has to be over the music of a section, in LUFS.
-    fn voice_level(&self, section: usize, song: usize) -> f32 {
+    /// How loud the voice has to be over the music of a section, in LUFS, and how many decibels the
+    /// chords have to give in so that words are heard.
+    fn balance(&self, section: usize, song: usize) -> (f32, f32) {
         let (gain, level) = self.level(section);
         let cells = &self.cells[self.parts[section].0..self.parts[section].1];
         let above = match cells[0].slot.kind {
@@ -896,7 +900,7 @@ impl Lanes<'_> {
                 for part in [REST, DRUMS] {
                     if let Some((song, from)) = self.source(cell, part) {
                         let view = &self.views[song];
-                        let share = if part == REST { 1.0 } else { 0.35 };
+                        let share = if part == REST { 1.0 } else { 0.6 };
                         let own = 10f32.powf((LEVEL - view.loud + gain) / 10.0);
                         chords += view.bars[from + n].band[part][2] * own * share;
                     }
@@ -907,7 +911,7 @@ impl Lanes<'_> {
         let presence = db(voice / loud) + wanted + 0.691;
         let short = db(chords) - 4.5 + 4.0 - presence;
         wanted += short.clamp(-3.5, 3.5);
-        wanted
+        (wanted, (short - 3.5).clamp(0.0, 4.0))
     }
 
     fn voice(&self, song: usize) -> Option<Lane> {
@@ -936,8 +940,8 @@ impl Lanes<'_> {
                 // An instrument takes the place of the singer.
                 low_cut = vec![(0.0, 180.0)];
                 let join = self.beats.of(JOIN);
-                let level = self.voice_level(section_at(at), song)
-                    - view.loudness(bar..bar + bars, &[REST]);
+                let level =
+                    self.balance(section_at(at), song).0 - view.loudness(bar..bar + bars, &[REST]);
                 clips.push(Clip {
                     from: view.bar_beat(bar) - join,
                     at: at - join,
@@ -971,7 +975,7 @@ impl Lanes<'_> {
                 // A little air before and after each line, but never into its neighbours.
                 let before = index.checked_sub(1).map_or(0.0, |i| lines[i].to);
                 let after = lines.get(index + 1).map_or(f64::MAX, |line| line.from);
-                let wanted = self.voice_level(section_at(to_beat(line.from)), song);
+                let wanted = self.balance(section_at(to_beat(line.from)), song).0;
                 // Quiet lines come up most of the way, not all of it.
                 let level = wanted - usual - 0.75 * (line.loud - usual).clamp(-10.0, 10.0);
                 let level = level.clamp(-24.0, 24.0);

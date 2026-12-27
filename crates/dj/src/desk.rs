@@ -158,8 +158,8 @@ impl Work {
         let mut quiet_since = Instant::now();
         let mut shown = Instant::now();
         loop {
-            // Asleep until somebody wants something.
-            if self.ears.is_none() {
+            // Asleep until somebody wants something. While it lay down, it may have begun to play.
+            if self.ears.is_none() && !self.rig.is_busy() {
                 match self.messages.recv() {
                     Ok(message) => self.receive(message),
                     Err(_) => return,

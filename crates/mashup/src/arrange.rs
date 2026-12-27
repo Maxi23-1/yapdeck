@@ -97,11 +97,13 @@ pub fn sections(bpm: f64, seconds: f64, final_too: bool, hook_first: bool) -> Ve
         }
         parts[at].1 = parts[at].1.min(bars);
     }
-    for (at, bars) in [(7, 24), (1, 24), (5, 24), (7, 32), (1, 32)] {
+    for (at, bars) in [(1, 8), (7, 24), (1, 24), (5, 24), (7, 32), (1, 32)] {
         if long(&parts) >= seconds * 0.9 {
             break;
         }
-        parts[at].1 = parts[at].1.max(bars);
+        if parts[at].1 > 0 {
+            parts[at].1 = parts[at].1.max(bars);
+        }
     }
     if hook_first {
         // The best moment first, as an appetiser.

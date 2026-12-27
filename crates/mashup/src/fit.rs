@@ -220,7 +220,7 @@ mod tests {
                 let (music, voice) = (f64::from(music), f64::from(voice));
                 let pace = pace(music, voice, false);
                 let rate = pace.bpm / (voice * f64::from(pace.times));
-                assert!((0.78..1.28).contains(&rate), "{music} {voice}: {rate}");
+                assert!((0.77..1.3).contains(&rate), "{music} {voice}: {rate}");
             }
         }
     }

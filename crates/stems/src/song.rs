@@ -10,8 +10,8 @@ use std::io;
 
 /// From one piece to the next. They overlap by a quarter and are cross-faded there.
 const STRIDE: usize = SIZE / 4 * 3;
-/// Average level that the network gets. It fails on sounds that are almost silent.
-const LEVEL: f32 = 0.1;
+/// Average level that the network gets. It does best from 0.3 to 0.6 and fails on quiet sounds.
+const LEVEL: f32 = 0.4;
 /// Below this there is nothing to separate: -120 dB.
 const SILENCE: f32 = 1e-6;
 /// Energy of all the voices together, compared to the song. Outside of this the graphics card
