@@ -4,6 +4,8 @@ use std::f64::consts::PI;
 
 const TAPS: usize = 32;
 const PHASES: usize = 256;
+/// Sums kept side by side: added up in order, the compiler could not use vector instructions.
+const LANES: usize = 8;
 
 /// `C` interleaved channels. Feed it with [`Self::push`] and read with [`Self::pop`].
 pub struct Resampler<const C: usize> {
@@ -51,16 +53,21 @@ impl<const C: usize> Resampler<C> {
         let position = self.phase * PHASES as f64;
         let row = (position as usize).min(PHASES - 1);
         let blend = (position - row as f64) as f32;
-        let low = &self.kernel[row * TAPS..][..TAPS];
-        let high = &self.kernel[(row + 1) * TAPS..][..TAPS];
-        let window = &self.history[self.write..][..TAPS];
-        let mut out = [0.0; C];
-        for ((frame, low), high) in window.iter().zip(low).zip(high) {
-            let weight = low + (high - low) * blend;
-            for (sum, sample) in out.iter_mut().zip(frame) {
-                *sum += sample * weight;
+        let low = self.kernel[row * TAPS..][..TAPS].as_chunks::<LANES>().0;
+        let high = self.kernel[(row + 1) * TAPS..][..TAPS]
+            .as_chunks::<LANES>()
+            .0;
+        let window = self.history[self.write..][..TAPS].as_chunks::<LANES>().0;
+        let mut sums = [[0.0; C]; LANES];
+        for ((frames, low), high) in window.iter().zip(low).zip(high) {
+            for lane in 0..LANES {
+                let weight = low[lane] + (high[lane] - low[lane]) * blend;
+                for channel in 0..C {
+                    sums[lane][channel] += frames[lane][channel] * weight;
+                }
             }
         }
+        let out = std::array::from_fn(|channel| sums.iter().map(|sum| sum[channel]).sum());
         self.phase += self.step;
         out
     }
@@ -68,6 +75,7 @@ impl<const C: usize> Resampler<C> {
 
 /// Converts a whole interleaved block, appending to `out`.
 pub fn convert<const C: usize>(resampler: &mut Resampler<C>, input: &[f32], out: &mut Vec<f32>) {
+    out.reserve((input.len() as f64 / resampler.step) as usize + 2 * C);
     for frame in input.as_chunks::<C>().0 {
         resampler.push(std::array::from_fn(|channel| frame[channel]));
         while !resampler.hungry() {
