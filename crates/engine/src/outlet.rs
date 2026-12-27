@@ -42,6 +42,8 @@ pub struct VoiceControl {
     pub gain: AtomicF32,
     /// Per-sample smoothing of gain changes: higher is faster.
     pub glide: AtomicF32,
+    /// How much of a long fade passes with each frame: up at the start of a sound, down at its end.
+    pub ramp: AtomicF32,
     pub paused: AtomicBool,
     pub stopping: AtomicBool,
     /// The feeder has written the last sample.
@@ -62,6 +64,7 @@ impl VoiceControl {
         Arc::new(Self {
             gain: AtomicF32::new(gain),
             glide: AtomicF32::new(glide_for(0.02)),
+            ramp: AtomicF32::new(0.0),
             paused: AtomicBool::new(false),
             stopping: AtomicBool::new(false),
             complete: AtomicBool::new(false),
@@ -75,21 +78,42 @@ impl VoiceControl {
         self.glide.set(glide_for(fade));
         self.stopping.store(true, Release);
     }
+
+    /// Rises from silence. Has to be set before the outlet gets the voice.
+    pub fn rise(&self, seconds: f32) {
+        if seconds > 0.0 {
+            self.ramp.set(1.0 / (seconds * RATE as f32));
+        }
+    }
+
+    /// Falls to silence and ends there, wherever the sound is.
+    pub fn fall(&self, seconds: f32) {
+        self.ramp.set(-1.0 / (seconds.max(0.001) * RATE as f32));
+    }
 }
 
 pub struct Voice {
     ring: Consumer<f32>,
     control: Arc<VoiceControl>,
     gain: f32,
+    /// How far a long fade is, 0 to 1.
+    level: f32,
+}
+
+/// Two sounds that cross keep about the same loudness together.
+fn faded(level: f32) -> f32 {
+    level * (2.0 - level)
 }
 
 impl Voice {
     pub fn new(ring: Consumer<f32>, control: Arc<VoiceControl>) -> Self {
         let gain = control.gain.get();
+        let level = if control.ramp.get() > 0.0 { 0.0 } else { 1.0 };
         Self {
             ring,
             control,
             gain,
+            level,
         }
     }
 
@@ -106,6 +130,7 @@ impl Voice {
         let complete = control.complete.load(Acquire);
         let count = self.ring.slots().min(out.len()) & !1;
         let glide = control.glide.get();
+        let ramp = control.ramp.get();
         if let Ok(chunk) = self.ring.read_chunk(count) {
             let (first, second) = chunk.as_slices();
             let samples = first.iter().chain(second);
@@ -113,9 +138,10 @@ impl Voice {
             for (to, sample) in out.iter_mut().zip(samples) {
                 if left {
                     self.gain += (target - self.gain) * glide;
+                    self.level = (self.level + ramp).clamp(0.0, 1.0);
                 }
                 left = !left;
-                *to += sample * self.gain;
+                *to += sample * self.gain * faded(self.level);
             }
             chunk.commit_all();
         }
@@ -123,7 +149,8 @@ impl Voice {
         if count < out.len() && !complete {
             control.ran_dry.store(true, Relaxed);
         }
-        !(complete && self.ring.is_empty())
+        let gone = ramp < 0.0 && self.level <= 0.0;
+        !gone && !(complete && self.ring.is_empty())
     }
 
     fn skip_backlog(&mut self) {
@@ -329,6 +356,39 @@ mod tests {
         control.complete.store(true, Relaxed);
         outlet.mix(&mut out, drop);
         assert!(outlet.is_silent());
+    }
+
+    #[test]
+    fn crossing_sounds_keep_their_loudness() {
+        // 10 ms, shorter than what is in the ring, so that only the fade can end it.
+        let (out, leaving) = voice(&[0.5; 2000], false);
+        leaving.fall(0.01);
+        let (mut tx, rx) = RingBuffer::new(4096);
+        (0..2000).for_each(|_| tx.push(0.5).unwrap());
+        let coming = VoiceControl::new(1.0);
+        coming.rise(0.01);
+        let mut outlet = Outlet::new();
+        let mut first = [0.0; 960];
+        outlet.add(Voice::new(rx, coming));
+        outlet.mix(&mut first, drop);
+        assert!(first[0] < 0.01 && first[959] > 0.499);
+        assert!(first
+            .as_chunks::<2>()
+            .0
+            .windows(2)
+            .all(|w| w[0][0] <= w[1][0]));
+
+        let mut outlet = Outlet::new();
+        let mut second = [0.0; 960];
+        outlet.add(out);
+        outlet.mix(&mut second, drop);
+        assert!(second[0] > 0.499 && second[959] < 0.01);
+        outlet.mix(&mut [0.0; 64], drop);
+        assert!(outlet.is_silent() && leaving.finished.load(Relaxed));
+        for (a, b) in first.iter().zip(&second) {
+            let power = (a * a + b * b) / 0.25;
+            assert!((0.95..1.15).contains(&power), "{power}");
+        }
     }
 
     #[test]

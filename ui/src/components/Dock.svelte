@@ -1,18 +1,29 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { call } from "../lib/bridge";
-  import { clock, language, maybe, number, t } from "../lib/i18n.svelte";
+  import { clock, language, maybe, number, t, tn } from "../lib/i18n.svelte";
   import { NEUTRAL, pose } from "../lib/quick";
+  import { isRunning, queue, togglePause } from "../lib/queue.svelte";
   import { app, attempt, playingTitle, saveSettings, setQuick, soundColor, toggleHearSelf, toggleVoice, trySettings, watchListeners } from "../lib/state.svelte";
   import Bars from "./Bars.svelte";
   import Icon from "./Icon.svelte";
   import NowPlaying from "./NowPlaying.svelte";
+  import Seek from "./Seek.svelte";
   import Slider from "./Slider.svelte";
   import Toggle from "./Toggle.svelte";
   import Yapper from "./Yapper.svelte";
 
   const voice = $derived(app.currentVoice ?? app.voices[0]);
-  const latest = $derived(app.playing.at(-1));
+  const pressed = $derived(app.playing.findLast((item) => item.id !== app.queue.playing));
+  /** The queue's sound, which does not leave while it is between two of them. */
+  const turn = $derived.by(() => {
+    if (!queue.live || !queue.current) return null;
+    const { item } = queue.current;
+    return queue.playing ?? { id: 0, sound: item.id, position: 0, duration: item.duration, paused: false, looping: false };
+  });
+  // Pads that are pressed on top come and go, so the queue stays in sight unless it is paused.
+  const latest = $derived(isRunning() ? (turn ?? pressed) : (pressed ?? turn));
+  const steering = $derived(!!turn && latest === turn);
   const sound = $derived(latest && app.byId.get(latest.sound));
   const level = $derived(app.voiceChanged ? app.levels.voice : app.levels.mic);
 
@@ -48,14 +59,6 @@
   let others = $state<number | null>(null);
 
   const percent = (value: number) => `${number(value * 100)}%`;
-
-  function seek(event: MouseEvent) {
-    if (!latest) return;
-    const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    let part = (event.clientX - box.left) / box.width;
-    if (document.documentElement.dir === "rtl") part = 1 - part;
-    call("seek", { id: latest.id, seconds: part * latest.duration }).catch(() => {});
-  }
 </script>
 
 <footer>
@@ -81,22 +84,28 @@
     {/if}
   </div>
 
-  <div class="now">
+  <div class={["now", { steering }]}>
     {#if listing && app.playing.length}<NowPlaying onclose={() => (listing = false)} />{/if}
     {#if latest}
-      <button class="btn icon small" aria-label={latest.paused ? t("action.resume") : t("action.pause")} onclick={() => attempt(call("pause", { id: latest.id, paused: !latest.paused }))}>
-        <Icon name={latest.paused ? "play" : "pause"} size={17} />
-      </button>
+      {const paused = $derived(steering ? !isRunning() : latest.paused)}
+      <div class="keys">
+        {#if steering}<button class="btn icon small step" aria-label={t("queue.previous")} title={t("queue.previous")} onclick={() => attempt(call("queue_previous"))}><Icon name="previous" size={17} /></button>{/if}
+        <button class="btn icon small" aria-label={paused ? t("action.resume") : t("action.pause")} title={paused ? t("action.resume") : t("action.pause")} onclick={() => (steering ? togglePause() : attempt(call("pause", { id: latest.id, paused: !paused })))}>
+          <Icon name={paused ? "play" : "pause"} size={17} />
+        </button>
+        {#if steering}<button class="btn icon small step" aria-label={t("queue.skip")} title={t("queue.skip")} onclick={() => attempt(call("queue_next"))}><Icon name="next" size={17} /></button>{/if}
+      </div>
       <div class="grow">
         <div class="row line">
           <strong class="clip grow" dir="auto">{playingTitle(latest)}</strong>
-          <span class="dim small-text num time">{clock(latest.position)} / {clock(latest.duration)}</span>
+          <span class="dim small-text num time">{clock(latest.position)}<span class="whole">&nbsp;/ {clock(latest.duration)}</span></span>
         </div>
-        <button class="track" aria-label={t("action.seek")} onclick={seek} style:color={sound ? soundColor(sound) : "var(--accent)"}>
-          <Bars bars={sound?.bars ?? new Array(96).fill(90)} count={84} played={Math.round((latest.position / Math.max(0.05, latest.duration)) * 420) / 420} />
-        </button>
+        <div class="track" style:color={sound ? soundColor(sound) : "var(--accent)"}>
+          {#snippet bars(part: number)}<Bars bars={sound?.bars ?? new Array(96).fill(90)} count={84} played={Math.round(part * 420) / 420} />{/snippet}
+          {#if latest.id}<Seek item={latest} title={playingTitle(latest)} children={bars} />{:else}{@render bars(0)}{/if}
+        </div>
       </div>
-      <button class="btn icon small" aria-label={t("action.stop")} title={t("action.stop")} onclick={() => attempt(call("stop", { id: latest.id }))}><Icon name="stop" size={17} /></button>
+      <button class="btn icon small stop" aria-label={t("action.stop")} title={t("action.stop")} onclick={() => attempt(call("stop", { id: latest.id }))}><Icon name="stop" size={17} /></button>
       {#if app.playing.length > 1}
         <button class={["btn small many", { main: listing }]} data-now aria-expanded={listing} title={t("dock.playing")} onclick={() => (listing = !listing)}>
           <span class="num">{app.playing.length}</span><Icon name="list" size={16} />
@@ -147,18 +156,31 @@
     />
     <span class="num amount">{percent(others ?? app.settings.micVolume)}</span>
   </div>
+
+  <button
+    class={["btn icon queue", { main: queue.open, aimed: queue.drop && "queue" in queue.drop }]}
+    data-queue=""
+    data-queue-button
+    aria-expanded={queue.open}
+    aria-label={queue.waiting ? `${t("queue.title")}, ${tn("sounds.count", queue.waiting)}` : t("queue.title")}
+    title={t("queue.title")}
+    onclick={() => (queue.open = !queue.open)}
+  >
+    <Icon name="queue" size={20} />
+    {#if queue.waiting}{#key queue.waiting}<span class="badge num">{queue.waiting > 99 ? "99+" : number(queue.waiting)}</span>{/key}{/if}
+  </button>
 </footer>
 
 <style>
   footer {
     flex: none;
     display: grid;
-    grid-template-columns: minmax(250px, 300px) minmax(0, 1fr) 224px;
+    grid-template-columns: minmax(250px, 300px) minmax(0, 1fr) 224px auto;
     align-items: center;
     gap: 26px;
     height: 78px;
     margin: 0 12px 12px;
-    padding-inline: 11px 20px;
+    padding-inline: 11px 16px;
     border-radius: 22px;
     background: var(--pane);
   }
@@ -224,11 +246,54 @@
     flex: none;
     white-space: nowrap;
   }
+  .keys {
+    display: flex;
+    flex: none;
+    gap: 4px;
+  }
+  .step {
+    background: none;
+  }
+  :global([dir="rtl"]) .step :global(svg) {
+    transform: scaleX(-1);
+  }
+  .queue {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+  }
+  .queue.aimed {
+    background: var(--accent);
+    color: var(--ink);
+    transform: scale(1.12);
+  }
+  .badge {
+    position: absolute;
+    top: -5px;
+    inset-inline-end: -5px;
+    min-width: 20px;
+    padding: 0 5px;
+    border-radius: 10px;
+    background: var(--accent);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 720;
+    line-height: 20px;
+    text-align: center;
+    animation: bump 0.3s var(--ease);
+  }
+  @keyframes bump {
+    from {
+      transform: scale(1.5);
+    }
+  }
   .many {
     padding: 0 10px;
     gap: 6px;
   }
   .track {
+    --lift: 26px;
     display: block;
     width: 100%;
     height: 26px;
@@ -281,11 +346,27 @@
   }
   @media (max-width: 980px) {
     footer {
-      grid-template-columns: 250px minmax(0, 1fr) 178px;
+      grid-template-columns: 250px minmax(0, 1fr) 178px auto;
       gap: 16px;
+    }
+    .steering .stop,
+    .whole {
+      display: none;
     }
     .voice {
       gap: 8px;
+    }
+  }
+  @media (max-width: 860px) {
+    footer {
+      grid-template-columns: auto minmax(0, 1fr) 164px auto;
+      gap: 14px;
+    }
+    .voice .grow {
+      display: none;
+    }
+    .now {
+      gap: 9px;
     }
   }
 </style>

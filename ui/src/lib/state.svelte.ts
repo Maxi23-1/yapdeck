@@ -8,7 +8,9 @@ import type {
   ImportProgress,
   Levels,
   Playing,
+  Playlist,
   Quick,
+  QueueState,
   Settings,
   Sound,
   Voice,
@@ -57,13 +59,16 @@ class App {
 
   mixer = $state.raw<Boot["mixer"]>({ micMuted: false, soundsMuted: false, sharing: [] });
 
+  playlists = $state.raw<Playlist[]>([]);
+  queue = $state.raw<QueueState>({ entries: [], at: 0, status: "stopped", playing: null, shuffle: false, repeat: "off", between: 0 });
+
   playing = $state.raw<Playing[]>([]);
   levels = $state.raw<Levels>(SILENT);
 
   page = $state<Page>("sounds");
   /** Looking for sounds online during the welcome tour, which covers the pages. */
   exploring = $state(false);
-  /** The collection on screen, or one of "all", "favorites" and "unsorted". */
+  /** The collection or playlist on screen, or one of "all", "favorites" and "unsorted". */
   shelf = $state<string>("all");
   settingsSection = $state<string>("audio");
   /** The dialog on top, if any. */
@@ -94,6 +99,7 @@ export type Sheet =
   | { type: "import"; source: import("./api").LinkImport }
   | { type: "files"; files: import("./api").LocalFile[]; title: string }
   | { type: "collection"; collection: Collection | null; adding?: Id[] }
+  | { type: "playlist"; playlist: Playlist | null; adding?: Id[] }
   | { type: "add" }
   | { type: "pack"; path: string; pack: import("./api").Pack }
   | { type: "hotkey"; sound: Id }
@@ -171,6 +177,8 @@ export async function start() {
     platform: boot.platform,
     sounds: boot.sounds,
     collections: boot.collections,
+    playlists: boot.playlists,
+    queue: boot.queue,
     voices: boot.voices,
     effects: boot.effects,
     clipPresets: boot.clipPresets,
@@ -208,6 +216,8 @@ export async function start() {
     app.playing = playing;
     wake();
   });
+  listen("playlists", (playlists) => (app.playlists = playlists));
+  listen("queue", (queue) => (app.queue = queue));
   listen("import", (progress) => (app.imports = progress));
   listen("problem", ({ kind, detail }) => {
     const key = `problem.${kind}` as Key;

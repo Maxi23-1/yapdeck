@@ -104,9 +104,23 @@ pub struct Play {
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Event {
-    Started { id: u64, sound: String },
-    Ended { id: u64, sound: String },
-    Failed { sound: String, reason: String },
+    Started {
+        id: u64,
+        sound: String,
+    },
+    Ended {
+        id: u64,
+        sound: String,
+    },
+    Failed {
+        sound: String,
+        reason: String,
+    },
+    /// A sound is `left` seconds from its end. See [`Engine::cue`].
+    Cue {
+        id: u64,
+        left: f32,
+    },
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -248,9 +262,25 @@ impl Engine {
     }
 
     pub fn play(&self, play: Play) -> u64 {
+        self.fade_in(play, 0.0)
+    }
+
+    /// The same, rising from silence over some seconds.
+    pub fn fade_in(&self, play: Play, seconds: f32) -> u64 {
         let id = self.next_id.fetch_add(1, Relaxed);
-        self.tell_player(PlayerMessage::Play(id, play));
+        self.tell_player(PlayerMessage::Play(id, play, seconds));
         id
+    }
+
+    /// Ends a sound with a fade as long as you like. [`Self::stop`] is for short ones.
+    pub fn fade_out(&self, id: u64, seconds: f32) {
+        self.tell_player(PlayerMessage::FadeOut(id, seconds));
+    }
+
+    /// Asks for an [`Event::Cue`] this many seconds before the end of a sound. It is sent once, at
+    /// the right moment even after pausing or seeking. `None` takes the request back.
+    pub fn cue(&self, id: u64, before_end: Option<f32>) {
+        self.tell_player(PlayerMessage::Cue(id, before_end));
     }
 
     /// Plays something that is made on the way. The file in `play` is not looked at.

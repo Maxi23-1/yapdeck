@@ -97,6 +97,10 @@ impl Paths {
         self.root.join("settings.json")
     }
 
+    pub fn queue(&self) -> PathBuf {
+        self.root.join("queue.json")
+    }
+
     pub fn voices(&self) -> PathBuf {
         self.root.join("voices.json")
     }

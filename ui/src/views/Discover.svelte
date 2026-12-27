@@ -4,7 +4,9 @@
   import { call } from "../lib/bridge";
   import { Finder, keyOf, orTools } from "../lib/finder.svelte";
   import { clock, t } from "../lib/i18n.svelte";
+  import { openMenu, type MenuItem } from "../lib/menu.svelte";
   import { PALETTE, hashColor } from "../lib/palette";
+  import { addToQueue, playNext } from "../lib/queue.svelte";
   import { app, attempt, describe, toast } from "../lib/state.svelte";
   import Icon from "../components/Icon.svelte";
   import SourceIcon from "../components/SourceIcon.svelte";
@@ -50,6 +52,25 @@
       const sound = await call("add_draft", { id, options: {} });
       toast(t("sounds.added", { title: sound.title }));
     });
+
+  /** Into the library first, unless it is there. */
+  async function enqueue(hit: SoundHit, next: boolean) {
+    const known = app.sounds.find((sound) => sound.source?.url === hit.pageUrl);
+    const put = next ? playNext : addToQueue;
+    if (known) return void put([known.id]);
+    finder.run(hit, "add", async () => {
+      const { id } = await finder.take(hit);
+      const sound = await call("add_draft", { id, options: {} });
+      await put([sound.id]);
+    });
+  }
+
+  const hitMenu = (hit: SoundHit, have: boolean): MenuItem[] => [
+    { label: t("queue.next"), icon: "playNext", run: () => enqueue(hit, true) },
+    { label: t("queue.add"), icon: "queueAdd", run: () => enqueue(hit, false) },
+    ...(have ? [] : [{ label: t("discover.add"), icon: "plus" as const, divided: true, run: () => add(hit) }]),
+    { label: t("discover.edit"), icon: "scissors", divided: have, run: () => edit(hit) },
+  ];
 
   const SERVICES = ["Spotify", "YouTube", "Apple Music", "SoundCloud", "Deezer", "Tidal"];
 </script>
@@ -101,7 +122,7 @@
       {#each finder.hits as hit, at (keyOf(hit))}
         {const state = $derived(finder.busy[keyOf(hit)])}
         {const have = $derived(state === "done" || owned.has(hit.pageUrl))}
-        <article data-tour={at === 0 ? "discover.add" : undefined}>
+        <article data-tour={at === 0 ? "discover.add" : undefined} oncontextmenu={(event) => openMenu(event, () => hitMenu(hit, have), true)}>
           <button class={["cover", { loading: state === "try" }]} aria-label={t("discover.tryOnce", { title: hit.title })} onclick={() => tryOnce(hit)} style:background-color={PALETTE[hashColor(hit.title)]} style:background-image={hit.thumbnail ? `url("${encodeURI(hit.thumbnail)}")` : undefined}>
             <span class={{ photo: hit.thumbnail }}><Icon name={state === "try" ? "reset" : "play"} size={20} /></span>
           </button>

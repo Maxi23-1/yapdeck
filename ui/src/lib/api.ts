@@ -74,6 +74,39 @@ export interface Collection {
   hotkey: string | null;
 }
 
+/** Sounds in an order of their own. The same one may be in it several times. */
+export interface Playlist {
+  id: Id;
+  name: string;
+  color: number;
+  emoji: string | null;
+  /** May still name sounds that were deleted, in case they come back. */
+  sounds: Id[];
+}
+
+/** One turn of a sound in the queue, which may have several. */
+export interface QueueEntry {
+  id: number;
+  sound: Id;
+  /** It could not be played, and is passed over. */
+  failed: boolean;
+}
+
+export interface QueueState {
+  /** What has played, what plays and what comes, in that order. */
+  entries: QueueEntry[];
+  /** The entry whose turn it is. As many as there are entries when everything has played. */
+  at: number;
+  /** waiting: between two sounds. When stopped, the entry at `at` comes next. */
+  status: "stopped" | "playing" | "paused" | "waiting";
+  /** Id of its own sound in the list of what plays. */
+  playing: number | null;
+  shuffle: boolean;
+  repeat: "off" | "all" | "one";
+  /** Seconds from one sound to the next, -12 to 12. Below zero they overlap. */
+  between: number;
+}
+
 export interface Look {
   body: string;
   eyes: string;
@@ -180,6 +213,9 @@ export interface Settings {
   showKey: string | null;
   /** Pages whose explanation was shown already. */
   seen: string[];
+  queueNextKey: string | null;
+  queuePreviousKey: string | null;
+  queuePauseKey: string | null;
   // Look
   theme: Theme;
   accent: number;
@@ -323,6 +359,8 @@ export interface Boot {
   platform: "windows" | "macos" | "linux";
   sounds: Sound[];
   collections: Collection[];
+  playlists: Playlist[];
+  queue: QueueState;
   voices: Voice[];
   effects: EffectSpec[];
   clipPresets: ClipPreset[];
@@ -582,6 +620,35 @@ export interface Commands extends DjCommands {
   seek: [{ id: number; seconds: number }, void];
   set_loop: [{ id: number; looping: boolean }, void];
 
+  // The queue. Every change comes back as a "queue" event.
+  /** At the end, or in front of what comes. Returns the new entries. Nothing starts because of it. */
+  queue_add: [{ sounds: Id[]; next: boolean }, number[]];
+  /** Goes on, or jumps to an entry. */
+  queue_play: [{ entry: number | null }, void];
+  /** Plays these instead. Shuffle stays as it is if it is null. */
+  queue_replace: [{ sounds: Id[]; first: number | null; shuffle: boolean | null }, void];
+  queue_pause: [{ paused: boolean }, void];
+  queue_next: [{}, void];
+  /** Starts the sound over, or goes back during its first seconds. */
+  queue_previous: [{}, void];
+  /** Moves entries that have yet to play in front of another one, or to the end. */
+  queue_move: [{ entries: number[]; before: number | null }, void];
+  queue_remove: [{ entries: number[] }, void];
+  /** Leaves only what plays. */
+  queue_clear: [{}, void];
+  /** Takes back the last removal, clearing or replacement. */
+  queue_undo: [{}, void];
+  queue_options: [{ options: Partial<Pick<QueueState, "shuffle" | "repeat" | "between">> }, void];
+
+  // Playlists. Every change comes back as a "playlists" event.
+  create_playlist: [{ name: string; color: number; emoji: string | null; sounds: Id[] }, Playlist];
+  update_playlist: [{ id: Id; patch: Partial<Playlist> }, void];
+  delete_playlist: [{ id: Id }, void];
+  restore_playlist: [{ playlist: Playlist; at: number }, void];
+  reorder_playlists: [{ ids: Id[] }, void];
+  /** From the sound at place `first`, or from the start. */
+  play_playlist: [{ id: Id; first: number | null; shuffle: boolean | null }, void];
+
   // Library
   update_sound: [{ id: Id; patch: Partial<Sound> }, Sound];
   update_sounds: [{ ids: Id[]; patch: Partial<Sound> }, void];
@@ -763,6 +830,8 @@ export interface Events extends DjEvents {
   quick: Quick;
   settings: Settings;
   playing: Playing[];
+  playlists: Playlist[];
+  queue: QueueState;
   devices: Boot["devices"];
   mic: MicStatus;
   mixer: MixerState;

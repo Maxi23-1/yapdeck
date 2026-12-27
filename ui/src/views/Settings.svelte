@@ -48,6 +48,9 @@
     ["randomKey", "keys.random"],
     ["muteSoundsKey", "keys.mute"],
     ["muteMicKey", "keys.muteMic"],
+    ["queuePauseKey", "keys.queuePause"],
+    ["queueNextKey", "keys.queueNext"],
+    ["queuePreviousKey", "keys.queuePrevious"],
     ["showKey", "keys.show"],
   ];
 

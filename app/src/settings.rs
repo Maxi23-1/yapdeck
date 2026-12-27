@@ -16,7 +16,7 @@ use crate::{
 use tauri_plugin_autostart::ManagerExt;
 use yapdeck_engine::{NoiseMode, NoiseSettings};
 
-fn hotkeys(settings: &Settings) -> (bool, [&Option<String>; 9]) {
+fn hotkeys(settings: &Settings) -> (bool, [&Option<String>; 12]) {
     (
         settings.hotkeys_enabled,
         [
@@ -29,6 +29,9 @@ fn hotkeys(settings: &Settings) -> (bool, [&Option<String>; 9]) {
             &settings.mute_sounds_key,
             &settings.mute_mic_key,
             &settings.show_key,
+            &settings.queue_next_key,
+            &settings.queue_previous_key,
+            &settings.queue_pause_key,
         ],
     )
 }

@@ -10,6 +10,7 @@
   import { t } from "./lib/i18n.svelte";
   import { isDraggingOut } from "./lib/drag";
   import { openPaths } from "./lib/paths";
+  import { queue } from "./lib/queue.svelte";
   import { app } from "./lib/state.svelte";
   import Sounds from "./views/Sounds.svelte";
 
@@ -50,7 +51,10 @@
       {#if app.page === "sounds"}<Sounds />
       {:else}{#await PAGES[app.page]() then { default: Page }}<Page />{/await}{/if}
     </main>
-    {#if app.page !== "dj"}<Dock />{/if}
+    {#if app.page !== "dj"}
+      {#if queue.open}{#await import("./components/QueuePanel.svelte") then { default: QueuePanel }}<QueuePanel />{/await}{/if}
+      <Dock />
+    {/if}
   </div>
   {#key app.page}<Tour page={app.page} />{/key}
 {/if}

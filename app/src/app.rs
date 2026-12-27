@@ -11,6 +11,7 @@ use crate::{
     paths::{instance_name, is_portable, Paths},
     playback::Playback,
     profiles::Profiles,
+    queue::Queue,
     recording::Recording,
     remote::Remote,
     stems::Stems,
@@ -80,7 +81,12 @@ impl App {
         let paths = Paths::new(&handle)?;
         let settings = store::load::<SettingsFile>(&paths.settings()).ready();
         let voices = VoiceBook::new(store::load(&paths.voices()));
-        let library: Library = store::load(&paths.library());
+        let mut library: Library = store::load(&paths.library());
+        library.tidy_playlists();
+        let playback = Playback {
+            queue: store::load::<Queue>(&paths.queue()).ready(&library.known()),
+            ..Playback::default()
+        };
         let live_voice = LiveVoice {
             on: voices.file.on,
             current: voices.file.current.clone(),
@@ -102,7 +108,7 @@ impl App {
             saver: Saver::new(move |document| with(&writes, |app| app.write(document))),
             handle,
             paths,
-            playback: Mutex::default(),
+            playback: Mutex::new(playback),
             settings: Mutex::new(settings),
             library: Mutex::new(library),
             voices: Mutex::new(voices),
@@ -145,6 +151,10 @@ impl App {
             }
             Document::Studio => self.save_project(),
             Document::Dj => self.save_crate(),
+            Document::Queue => {
+                let queue = lock(&self.playback).queue.clone();
+                store::save(&self.paths.queue(), &queue)
+            }
         };
         if let Err(error) = result {
             self.problem("storage", error.to_string());
@@ -188,6 +198,7 @@ impl App {
     /// Leaves nothing behind: no key held down, no unsaved change, no temporary file.
     pub fn shut_down(&self) {
         self.put_decks_away();
+        self.queue_stop();
         self.engine.stop_all(0.0);
         self.close_mixer();
         talk::hold(None);
