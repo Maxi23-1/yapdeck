@@ -519,7 +519,7 @@
   "noise.silence": "Silence when I'm not talking",
   "noise.silenceAbout": "Closes your microphone between sentences.",
   "noise.tip": "Turn off noise suppression in Discord and other apps. It mistakes your sounds for noise and cuts them.",
-  "noise.download": "Downloads the first time, about 13 MB.",
+  "noise.download": "Downloads the first time, about 15 MB.",
   "noise.fetching": "Downloading the strong filter…",
 
   "share.action": "Share",

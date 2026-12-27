@@ -1125,7 +1125,7 @@
   "noise.silence": "Silencio cuando no hablo",
   "noise.silenceAbout": "Cierra tu micro entre frases.",
   "noise.tip": "Desactiva la supresión de ruido de Discord y otras apps. Confunde tus sonidos con ruido y los corta.",
-  "noise.download": "Se descarga la primera vez, unos 13 MB.",
+  "noise.download": "Se descarga la primera vez, unos 15 MB.",
   "noise.fetching": "Descargando el filtro fuerte…",
 
   "share.action": "Compartir",
