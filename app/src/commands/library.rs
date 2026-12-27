@@ -104,8 +104,8 @@ pub fn reorder_collections(app: Yapdeck, ids: Vec<Id>) {
 
 #[derive(Serialize)]
 pub struct Waveform {
-    duration: f32,
-    bars: Vec<f32>,
+    pub duration: f32,
+    pub bars: Vec<f32>,
 }
 
 #[command]

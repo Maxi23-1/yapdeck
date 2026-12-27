@@ -33,12 +33,18 @@ pub fn examine(path: &Path) -> Result<Analysis> {
     Ok(analyse(&decode(path)?))
 }
 
-/// Writes an edited copy of `from` to `to`.
-pub fn render(from: &Path, edit: &ClipEdit, to: &Path) -> Result<Analysis> {
+/// An edited copy of a file, as interleaved 48 kHz stereo.
+pub fn edited(from: &Path, edit: &ClipEdit) -> Result<Vec<f32>> {
     let samples = render_clip(&decode(from)?, 2, RATE as f32, edit);
     if samples.is_empty() {
         return Err(AppError::unsupported("nothing is left after the edit"));
     }
+    Ok(samples)
+}
+
+/// Writes an edited copy of `from` to `to`.
+pub fn render(from: &Path, edit: &ClipEdit, to: &Path) -> Result<Analysis> {
+    let samples = edited(from, edit)?;
     write_wav(to, &samples)?;
     Ok(analyse(&samples))
 }
