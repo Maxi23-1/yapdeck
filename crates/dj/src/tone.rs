@@ -114,21 +114,26 @@ pub struct Sweep {
     stages: [Svf; 2],
     /// Which end is in use, so that crossing the middle never mixes the two.
     is_high: bool,
+    /// Share of the filtered sound, which moves slowly enough that nothing clicks.
+    wet: f32,
 }
 
 /// Part of the way that still counts as the middle.
 const REST: f32 = 0.02;
+/// A hundredth of a second from nothing to everything.
+const WET_STEP: f32 = 100.0 / RATE;
 
 impl Sweep {
     pub fn new() -> Self {
         Self {
             stages: [Svf::new(1000.0, FRAC_1_SQRT_2); 2],
             is_high: false,
+            wet: 0.0,
         }
     }
 
     pub fn process(&mut self, audio: &mut [Frame], from: f32, to: f32) {
-        if from.abs() <= REST && to.abs() <= REST {
+        if self.wet == 0.0 && from.abs() <= REST / 2.0 && to.abs() <= REST / 2.0 {
             self.stages.iter_mut().for_each(|stage| stage.z = Default::default());
             return;
         }
@@ -136,11 +141,14 @@ impl Sweep {
         let pieces = audio.len().div_ceil(PIECE);
         for (n, piece) in audio.chunks_mut(PIECE).enumerate() {
             let at = from + (to - from) * n as f32 / pieces as f32;
-            let is_high = if at.abs() < REST / 2.0 { self.is_high } else { at > 0.0 };
+            let wants_high = if at.abs() < REST / 2.0 { self.is_high } else { at > 0.0 };
+            // The other end has to wait until this one is no longer heard.
+            let is_high = if self.wet == 0.0 { wants_high } else { self.is_high };
             if is_high != self.is_high {
                 self.is_high = is_high;
                 self.stages.iter_mut().for_each(|stage| stage.z = Default::default());
             }
+            let at = if wants_high == is_high { at } else { 0.0 };
             let way = ((at.abs() - REST) / (1.0 - REST)).clamp(0.0, 1.0);
             let hertz = if is_high {
                 20.0 * (8000.0f32 / 20.0).powf(way)
@@ -155,10 +163,11 @@ impl Sweep {
             let wet = ((at.abs() - REST / 2.0) / (REST * 1.5)).clamp(0.0, 1.0);
             let pick = if is_high { 2 } else { 0 };
             for frame in piece {
+                self.wet += (wet - self.wet).clamp(-WET_STEP, WET_STEP);
                 for (side, sample) in frame.iter_mut().enumerate() {
                     let once = self.stages[0].step(side, *sample)[pick];
                     let twice = self.stages[1].step(side, once)[pick];
-                    *sample += (twice - *sample) * wet;
+                    *sample += (twice - *sample) * self.wet;
                 }
             }
         }
