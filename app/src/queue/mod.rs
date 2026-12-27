@@ -195,7 +195,7 @@ impl App {
         playback.queue.shuffle = shuffle.unwrap_or(playback.queue.shuffle);
         playback.queue.replace(sounds, first, random_below);
         forgive(&mut playback);
-        self.begin(&mut playback);
+        self.begin_turn(&mut playback);
         self.queue_changed(playback);
     }
 
@@ -208,11 +208,11 @@ impl App {
                 return Err(AppError::not_found());
             }
             self.halt(&mut playback);
-            self.begin(&mut playback);
+            self.begin_turn(&mut playback);
         } else if playback.turn.playing.is_some() {
             self.set_paused(&mut playback, false);
         } else {
-            self.begin(&mut playback);
+            self.begin_turn(&mut playback);
         }
         self.queue_changed(playback);
         Ok(())
@@ -248,7 +248,7 @@ impl App {
         let fresh = !playback.turn.is_on() && playback.queue.resume == 0.0;
         if fresh && playback.queue.current().is_some() {
             // What comes next has not begun yet.
-            self.begin(&mut playback);
+            self.begin_turn(&mut playback);
         } else {
             self.halt(&mut playback);
             self.go_on(&mut playback, true, None);
@@ -271,7 +271,7 @@ impl App {
             }
             _ => {
                 self.halt(&mut playback);
-                self.begin(&mut playback);
+                self.begin_turn(&mut playback);
             }
         }
         self.queue_changed(playback);
@@ -299,7 +299,7 @@ impl App {
             self.halt(&mut playback);
             let queue = &playback.queue;
             if goes_on && (queue.current().is_some() || queue.repeat == Repeat::All) {
-                self.begin(&mut playback);
+                self.begin_turn(&mut playback);
             }
         }
         self.queue_changed(playback);
@@ -375,7 +375,7 @@ impl App {
             turn.held_by = None;
             match turn.playing {
                 Some(_) => self.set_paused(playback, false),
-                None => self.begin(playback),
+                None => self.begin_turn(playback),
             }
             return true;
         }
@@ -441,7 +441,7 @@ impl App {
     }
 
     /// Starts the entry whose turn it is, or the next one that works.
-    fn begin(&self, playback: &mut Playback) {
+    fn begin_turn(&self, playback: &mut Playback) {
         let ready = {
             let library = lock(&self.library);
             let queue = &mut playback.queue;
@@ -510,7 +510,7 @@ impl App {
             app::with(&handle, |app| {
                 let mut playback = lock(&app.playback);
                 if playback.turn.waiting && playback.turn.waits == number {
-                    app.begin(&mut playback);
+                    app.begin_turn(&mut playback);
                     app.queue_changed(playback);
                 }
             });
