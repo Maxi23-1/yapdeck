@@ -14,7 +14,7 @@ crates/engine    Playback, mixing, devices, live voice chain.
 crates/studio    The sound editor: projects, their mixer, export and repairs.
 crates/beat      Listens to a song: tempo, beats, key, loudness and parts.
 crates/stretch   Changes tempo and pitch independently, live or for a whole recording.
-crates/dj        Two decks and a mixer: sync, loops, scratching, effects, automatic transitions.
+crates/dj        Up to four decks and a mixer: sync, scratching, effects, transitions, live mashups.
 crates/stems     Takes a song apart into voice, drums, bass and the rest.
 crates/mashup    Makes one song out of two.
 app              Tauri shell: commands, library, hotkeys, remote server, tray.
@@ -137,6 +137,20 @@ record is heard at once. What others hear is a second ring next to it.
 A song is decoded once to the cache and listened to once (`crates/beat`). What was learned stays in the data
 folder in `dj`, together with cues and corrected beats. Decoded songs stay in the cache, up to 3 GB while the app
 runs and 1 GB after it. The page never sends more than an action, and asks for the state with every frame it draws.
+
+Two decks exist from the start, C and D from the moment somebody asks for them. A way from one song to another
+(`blend.rs`) is a picture of the whole mixer for every moment, written in beats, so that everything changes on a
+bar line; `mix.rs` puts the hands where the picture wants them, and `choose.rs` picks one that fits the songs and
+the evening. A drop (`drop.rs`) is tension, silence, the best strong part, a phrase in which the song is more than
+itself, and a landing at its end. The weave (`weave.rs`) plays up to four songs as one and hands their parts
+around every eight bars. Drops and weaves work on a layer of their own (`knob.rs`), so the knobs of the user stay
+where they are. What they need to know about a song, such as where somebody sings, is found out once while the
+file is read ahead (`study.rs`).
+
+The rig makes no difference between playing and testing, and while it makes sound it never asks the system for
+memory: a test counts. Whatever is done with goes into a bin that another thread empties. Effects for a whole deck
+(`look.rs`) are made before they are handed over, and a deck reads ahead by as much as they answer late, so it
+stays on the beat. A finished mashup plays through the same rig, next to the decks, so whoever hears them hears it.
 
 Synced decks do not chase each other: the follower takes its place from the beat grid of the leader and
 corrects the last thousandths by changing its speed a little. Tempo changes go through a time stretcher, and

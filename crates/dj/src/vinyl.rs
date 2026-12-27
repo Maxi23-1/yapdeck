@@ -2,7 +2,7 @@
 
 use crate::{
     tape::{Loop, Tape},
-    Frame,
+    Frame, BLOCK,
 };
 use std::{f64::consts::PI, sync::OnceLock};
 
@@ -45,9 +45,21 @@ fn kernel(band: f64) -> Box<[f32]> {
     table.into_boxed_slice()
 }
 
-#[derive(Default)]
+/// Frames of the song behind one block at the highest speed.
+const WINDOW: usize = 24 * BLOCK + 2 * TAPS + 8;
+
 pub struct Vinyl {
     window: Vec<Frame>,
+}
+
+impl Default for Vinyl {
+    fn default() -> Self {
+        // Worked out now, as there is no time for it once it plays.
+        kernels();
+        Self {
+            window: Vec::with_capacity(WINDOW),
+        }
+    }
 }
 
 impl Vinyl {

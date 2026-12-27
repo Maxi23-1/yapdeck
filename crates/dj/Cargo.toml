@@ -1,6 +1,6 @@
 [package]
 name = "yapdeck-dj"
-description = "Two decks and a mixer: sync, loops, scratching, effects and automatic transitions"
+description = "Up to four decks and a mixer: sync, loops, scratching, effects and automatic transitions"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,3 +14,6 @@ yapdeck-stretch = { path = "../stretch" }
 yapdeck-studio = { path = "../studio" }
 rtrb = "0.4"
 serde = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
