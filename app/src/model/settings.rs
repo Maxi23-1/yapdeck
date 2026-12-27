@@ -92,6 +92,8 @@ pub struct Settings {
     pub mute_sounds_key: Option<String>,
     pub mute_mic_key: Option<String>,
     pub show_key: Option<String>,
+    /// Pages whose explanation was shown already.
+    pub seen: Vec<String>,
     pub theme: Theme,
     pub accent: u8,
     pub pad_size: PadSize,
@@ -146,6 +148,7 @@ impl Default for Settings {
             mute_sounds_key: None,
             mute_mic_key: None,
             show_key: None,
+            seen: Vec::new(),
             theme: Theme::Dark,
             accent: 0,
             pad_size: PadSize::Medium,

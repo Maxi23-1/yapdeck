@@ -1,6 +1,6 @@
 <script lang="ts">
   // A creature that explains a page the first time it is opened. What it says is in lib/tours.ts.
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { t } from "../lib/i18n.svelte";
   import { PALETTE } from "../lib/palette";
   import { app, saveSettings } from "../lib/state.svelte";
@@ -57,11 +57,12 @@
     const pad = 7;
     const x = Math.max(6, box.left - pad);
     const y = Math.max(6, box.top - pad);
-    hole = { x, y, w: Math.min(innerWidth - 6, box.right + pad) - x, h: Math.min(innerHeight - 6, box.bottom + pad) - y };
+    const spot = { x, y, w: Math.min(innerWidth - 6, box.right + pad) - x, h: Math.min(innerHeight - 6, box.bottom + pad) - y };
+    hole = spot;
 
     const [w, h] = [bubble.offsetWidth, bubble.offsetHeight];
     const within = (value: number, size: number, room: number) => Math.max(EDGE, Math.min(value, room - size - EDGE));
-    const [middle, centre] = [hole.x + hole.w / 2, hole.y + hole.h / 2];
+    const [middle, centre] = [spot.x + spot.w / 2, spot.y + spot.h / 2];
     const gap = 20;
     // The creature looks over the top of the bubble.
     const head = 66;
@@ -69,16 +70,16 @@
     const down = within(centre - h / 2, h, innerHeight);
     const tailAcross = Math.max(34, Math.min(middle - across, w - 34));
     const tailDown = Math.max(34, Math.min(centre - down, h - 34));
-    if (hole.y + hole.h + gap + head + h + EDGE <= innerHeight) place = { x: across, y: hole.y + hole.h + gap + head, tail: 0, side: "" };
-    else if (hole.y - gap - h - head >= EDGE) place = { x: across, y: hole.y - gap - h, tail: tailAcross, side: "bottom" };
-    else if (hole.x + hole.w + gap + w + EDGE <= innerWidth) place = { x: hole.x + hole.w + gap, y: Math.max(head + EDGE, down), tail: tailDown, side: "left" };
-    else if (hole.x - gap - w >= EDGE) place = { x: hole.x - gap - w, y: Math.max(head + EDGE, down), tail: tailDown, side: "right" };
+    if (spot.y + spot.h + gap + head + h + EDGE <= innerHeight) place = { x: across, y: spot.y + spot.h + gap + head, tail: 0, side: "" };
+    else if (spot.y - gap - h - head >= EDGE) place = { x: across, y: spot.y - gap - h, tail: tailAcross, side: "bottom" };
+    else if (spot.x + spot.w + gap + w + EDGE <= innerWidth) place = { x: spot.x + spot.w + gap, y: Math.max(head + EDGE, down), tail: tailDown, side: "left" };
+    else if (spot.x - gap - w >= EDGE) place = { x: spot.x - gap - w, y: Math.max(head + EDGE, down), tail: tailDown, side: "right" };
     else place = { x: across, y: innerHeight - h - 40, tail: 0, side: "" };
   }
 
   $effect(() => {
     if (!step) return;
-    settle();
+    untrack(settle);
     // It says something, and then it is quiet.
     let words = 0;
     const talk = setInterval(() => {
@@ -116,8 +117,8 @@
     onclick={(event) => bubble && !bubble.contains(event.target as Node) && finish()}
     aria-label={t("app.tips")}
   >
-    <div class="hole" style:left="{hole.x}px" style:top="{hole.y}px" style:width="{hole.w}px" style:height="{hole.h}px"></div>
-    <div class="bubble" bind:this={bubble} style:--tint={PALETTE[tour.color]} style:transform="translate({place.x}px, {place.y}px)">
+    <div class={["hole", { moves: at }]} style:left="{hole.x}px" style:top="{hole.y}px" style:width="{hole.w}px" style:height="{hole.h}px"></div>
+    <div class={["bubble", { moves: at }]} bind:this={bubble} style:--tint={PALETTE[tour.color]} style:transform="translate({place.x}px, {place.y}px)">
       <div class="creature" aria-hidden="true"><div><Yapper look={tour.look} color={PALETTE[tour.color]} {open} lively /></div></div>
       {#if place.side}<i class={place.side} style:--at="{place.tail}px"></i>{/if}
       <p aria-live="polite">{t(step.text)}</p>
@@ -154,6 +155,8 @@
     position: absolute;
     border-radius: 22px;
     box-shadow: 0 0 0 200vmax rgb(8 8 10 / 0.68);
+  }
+  .hole.moves {
     transition:
       left 0.42s var(--ease),
       top 0.42s var(--ease),
@@ -170,6 +173,8 @@
     border-radius: 28px;
     background: var(--tint);
     color: var(--ink);
+  }
+  .bubble.moves {
     transition: transform 0.42s var(--ease);
   }
   .creature {
@@ -178,7 +183,8 @@
     inset-inline-start: 30px;
     width: 104px;
     height: 72px;
-    overflow: hidden;
+    /* Cut off where the bubble begins, but not above, where it may wear a hat. */
+    clip-path: inset(-60px -20px 0);
   }
   .creature div {
     width: 104px;

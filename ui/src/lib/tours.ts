@@ -30,7 +30,7 @@ export const TOURS: Partial<Record<string, Tour>> = {
   },
   mixer: {
     color: 4,
-    look: { body: "bot", eyes: "dot", mouth: "open", top: "headset" },
+    look: { body: "bot", eyes: "dot", mouth: "open", top: "leaf" },
     steps: [
       { at: "mixer.own", text: "tour.mixerOwn" },
       { at: "mixer.apps", text: "tour.mixerApps" },
@@ -38,7 +38,7 @@ export const TOURS: Partial<Record<string, Tour>> = {
   },
   discover: {
     color: 2,
-    look: { body: "blob", eyes: "star", mouth: "teeth", top: "tophat" },
+    look: { body: "blob", eyes: "star", mouth: "teeth", top: "crown" },
     steps: [
       { at: "discover.find", text: "tour.discoverFind" },
       { at: "discover.places", text: "tour.discoverPlaces" },
