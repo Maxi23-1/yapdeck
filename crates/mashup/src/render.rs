@@ -2,6 +2,7 @@
 
 use crate::{
     effects,
+    even::{even, gain_at},
     master::{Glue, Level, Meter},
     plan::{Kind, Plan, Stem},
     tape::lay,
@@ -35,6 +36,8 @@ pub struct Rendered {
     pub tracks: Vec<Track>,
     /// What the sum of all tracks has to be multiplied with to be as loud as the mix.
     pub gain: f32,
+    /// Decibels by which every section was turned up or down on top of that.
+    pub moves: Vec<f32>,
     /// LUFS
     pub loudness: f32,
     /// dBTP
@@ -255,7 +258,11 @@ pub fn render(
     if !kept {
         return Err(Error::Cancelled);
     }
-    let level: Level = meter.level(if plan.loud { -10.0 } else { -14.0 });
+    let moves = even(&plan.sections, |from, to| meter.between(from, to));
+    let gains = meter.shape(|time| gain_at(&plan.sections, &moves, time));
+    let level: Level = meter
+        .level(if plan.loud { -10.0 } else { -14.0 })
+        .shaped(&gains);
     let mut after = Meter::new();
     let mut kept = true;
     let mix = store.write(name, |writer| {
@@ -281,6 +288,7 @@ pub fn render(
         mix: mix?,
         tracks,
         gain: level.gain,
+        moves,
         loudness,
         peak,
         limited: level.most,

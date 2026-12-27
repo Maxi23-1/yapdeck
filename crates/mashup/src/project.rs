@@ -81,7 +81,9 @@ pub fn project(plan: &Plan, rendered: &Rendered, words: &Words) -> Project {
             cuts.push(to);
             for (n, pair) in cuts.windows(2).enumerate() {
                 let middle = (pair[0] + pair[1]) / 2.0;
-                let section = plan.sections.iter().find(|section| middle < section.to);
+                let at = plan.sections.partition_point(|part| part.to <= middle);
+                let section = plan.sections.get(at);
+                let turned = rendered.moves.get(at).copied().unwrap_or(0.0);
                 clips.push(Clip {
                     id: format!("{}-{}", track.name, clips.len()),
                     name: section.map_or_else(String::new, |section| (words.kind)(section.kind)),
@@ -89,6 +91,7 @@ pub fn project(plan: &Plan, rendered: &Rendered, words: &Words) -> Project {
                     start: pair[0],
                     length: pair[1] - pair[0],
                     from: pair[0],
+                    gain: 10f32.powf(turned / 20.0),
                     fade_in: if n == 0 && from > 0.0 { FADE } else { 0.0 },
                     fade_out: if n + 2 == cuts.len() { FADE } else { 0.0 },
                     ..Clip::default()

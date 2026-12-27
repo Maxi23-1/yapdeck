@@ -7,6 +7,7 @@
 mod arrange;
 mod chance;
 mod effects;
+mod even;
 mod fit;
 mod master;
 mod plan;

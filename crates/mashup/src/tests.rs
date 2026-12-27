@@ -220,7 +220,8 @@ fn two_songs_become_one() {
         .iter()
         .map(|track| power(&track.pcm, section.from, section.to))
         .sum();
-    let is = power(&rendered.mix, section.from, section.to) / (rendered.gain * rendered.gain);
+    let gain = rendered.gain * 10f32.powf(rendered.moves[1] / 20.0);
+    let is = power(&rendered.mix, section.from, section.to) / (gain * gain);
     assert!((0.5..1.6).contains(&(is / sum)), "{}", is / sum);
 
     let parts = ["voice", "drums", "bass", "rest", "song", "effects"];

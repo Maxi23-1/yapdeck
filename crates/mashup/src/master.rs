@@ -144,6 +144,26 @@ impl Meter {
         }
     }
 
+    /// How loud a stretch of seconds is, in decibels.
+    pub fn between(&self, from: f64, to: f64) -> f32 {
+        let step = |time: f64| (time * f64::from(RATE) / STEP as f64) as usize;
+        let end = step(to).min(self.steps.len());
+        let part = &self.steps[step(from).min(end)..end];
+        db(part.iter().map(|step| step.0).sum::<f32>() / part.len().max(1) as f32)
+    }
+
+    /// Goes on as if everything had been turned up or down by `gain`, which gets a time in seconds.
+    /// Returns what it was in every step.
+    pub fn shape(&mut self, gain: impl Fn(f64) -> f32) -> Vec<f32> {
+        let gains = (0..self.steps.len()).map(|n| gain((n * STEP) as f64 / f64::from(RATE)));
+        let gains: Vec<f32> = gains.collect();
+        for ((power, peak), gain) in self.steps.iter_mut().zip(&gains) {
+            *power *= gain * gain;
+            *peak *= gain;
+        }
+        gains
+    }
+
     /// Integrated loudness and highest peak, in LUFS and dBTP.
     pub fn result(&self) -> (f32, f32) {
         let power: Vec<f32> = self.steps.iter().map(|step| step.0).collect();
@@ -235,6 +255,14 @@ pub struct Level {
 }
 
 impl Level {
+    /// Adds the gains that the meter was shaped with.
+    pub fn shaped(mut self, gains: &[f32]) -> Self {
+        for (limit, gain) in self.limit.iter_mut().zip(gains) {
+            *limit *= gain;
+        }
+        self
+    }
+
     pub fn apply(&self, audio: &mut [Frame], from: usize) {
         for (n, frame) in audio.iter_mut().enumerate() {
             let at = from + n;
