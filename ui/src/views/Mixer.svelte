@@ -7,6 +7,7 @@
   import { PALETTE } from "../lib/palette";
   import { app, attempt, saveSettings, toggleHearSelf, trySettings, watchLevels } from "../lib/state.svelte";
   import AppIcon, { programColor } from "../components/AppIcon.svelte";
+  import EffectSheet from "../components/EffectSheet.svelte";
   import Fader from "../components/Fader.svelte";
   import Icon, { type IconName } from "../components/Icon.svelte";
   import Invite from "../components/Invite.svelte";
@@ -17,6 +18,10 @@
   const SYSTEM = "system";
 
   let view = $state.raw<MixerView | null>(null);
+
+  /** The program whose effect is being chosen. */
+  let picking = $state<string | null>(null);
+  const picked = $derived(view?.programs.find((program) => program.id === picking));
 
   onMount(() => {
     const unwatch = watchLevels();
@@ -194,6 +199,7 @@
               {#snippet tile()}{#if system}<Icon name="bell" size={22} />{:else}<AppIcon id={program.id} name={program.name} />{/if}{/snippet}
               <Fader
                 value={program.volume}
+                max={system ? 1 : 5}
                 level={program.level}
                 muted={program.muted}
                 icon="headphones"
@@ -218,9 +224,15 @@
               {/if}
               {#snippet foot()}
                 {@render mute(program.muted, name, ["speaker", "speakerOff"], () => attempt(call("set_program_muted", { id: program.id, muted: !program.muted })))}
+                {#if !system}
+                  {const effect = $derived(app.voices.find((voice) => voice.id === program.effect))}
+                  <button class={{ fx: effect }} style:background={effect?.color} aria-haspopup="dialog" aria-label={t("mixer.effectFor", { name })} title={t("mixer.effectFor", { name })} onclick={() => (picking = program.id)}>
+                    {#if effect}<span class="creature"><Yapper look={effect.look} color={effect.color} open={program.level * 1.6} /></span>{:else}<Icon name="wand" size={18} />{/if}
+                  </button>
+                {/if}
                 {#if program.shared !== null}
                   <button aria-label={t("mixer.unshare")} title={t("mixer.unshare")} onclick={() => attempt(share(program, null))}><Icon name="close" /></button>
-                {:else if !system}<span></span>{/if}
+                {/if}
               {/snippet}
               {#snippet extra()}
                 {#if !system}
@@ -245,7 +257,17 @@
   </div>
 {/if}
 
+{#if picked}
+  <EffectSheet name={nameOf(picked)} value={picked.effect} level={picked.level} onchange={(voice) => attempt(call("set_program_effect", { id: picked.id, voice }))} onclose={() => (picking = null)} />
+{/if}
+
 <style>
+  .creature {
+    display: block;
+    align-self: end;
+    width: 28px;
+    height: 28px;
+  }
   .page {
     display: flex;
     flex: 1;

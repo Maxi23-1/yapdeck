@@ -960,6 +960,10 @@
   "mixer.noneAbout": "ゲーム、通話、音楽を開くとここに表示されます。",
   "mixer.onlyWindows": "アプリごとの音量は Windows でのみ変更できます。",
   "mixer.notConnected": "マイクを接続すると、相手にこの音が聞こえます。",
+  "mixer.effect": "エフェクト",
+  "mixer.effectFor": "{name}のエフェクト",
+  "mixer.noEffect": "エフェクトなし",
+  "mixer.effectAbout": "自分にも聞こえ、アプリを共有していれば相手にも聞こえます。",
 
   "bulk.mixed": "混在",
   "bulk.effect": "エフェクト",

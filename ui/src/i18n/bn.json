@@ -971,6 +971,10 @@
   "mixer.noneAbout": "একটা গেম, কল বা গান চালু করলে এখানে দেখা যাবে।",
   "mixer.onlyWindows": "প্রতিটি অ্যাপের ভলিউম শুধু Windows-এ বদলানো যায়।",
   "mixer.notConnected": "অন্যরা এটা শুনতে পারে সেজন্য তোমার মাইক যুক্ত করো।",
+  "mixer.effect": "ইফেক্ট",
+  "mixer.effectFor": "{name}-এর জন্য ইফেক্ট",
+  "mixer.noEffect": "কোনো ইফেক্ট নেই",
+  "mixer.effectAbout": "তুমিও শুনবে, আর অ্যাপ শেয়ার করলে অন্যরাও শুনবে।",
 
   "bulk.mixed": "মিশ্র",
   "bulk.effect": "ইফেক্ট",

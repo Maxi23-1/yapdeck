@@ -941,6 +941,10 @@
   "mixer.noneAbout": "Öppna ett spel, ett samtal eller musik, så visas det här.",
   "mixer.onlyWindows": "Volymen för varje app kan bara ändras i Windows.",
   "mixer.notConnected": "Anslut din mikrofon så att andra kan höra detta.",
+  "mixer.effect": "Effekt",
+  "mixer.effectFor": "Effekt för {name}",
+  "mixer.noEffect": "Ingen effekt",
+  "mixer.effectAbout": "Du hör den, och andra också om du delar appen.",
 
   "bulk.mixed": "Blandat",
   "bulk.effect": "Effekt",

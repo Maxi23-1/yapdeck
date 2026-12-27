@@ -941,6 +941,10 @@
   "mixer.noneAbout": "Öffne ein Spiel, einen Anruf oder Musik, dann taucht es hier auf.",
   "mixer.onlyWindows": "Die Lautstärke einzelner Apps lässt sich nur unter Windows ändern.",
   "mixer.notConnected": "Verbinde dein Mikro, damit andere das hören können.",
+  "mixer.effect": "Effekt",
+  "mixer.effectFor": "Effekt für {name}",
+  "mixer.noEffect": "Kein Effekt",
+  "mixer.effectAbout": "Du hörst ihn, und die anderen auch, wenn du die App teilst.",
 
   "bulk.mixed": "Gemischt",
   "bulk.effect": "Effekt",

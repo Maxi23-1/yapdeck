@@ -963,6 +963,10 @@
   "mixer.noneAbout": "Otwórz grę, połączenie lub muzykę, a pojawi się tutaj.",
   "mixer.onlyWindows": "Głośność każdej aplikacji można zmienić tylko w Windows.",
   "mixer.notConnected": "Podłącz mikrofon, żeby inni mogli to usłyszeć.",
+  "mixer.effect": "Efekt",
+  "mixer.effectFor": "Efekt dla {name}",
+  "mixer.noEffect": "Bez efektu",
+  "mixer.effectAbout": "Ty go słyszysz, a inni też, jeśli udostępnisz aplikację.",
 
   "bulk.mixed": "Różne",
   "bulk.effect": "Efekt",

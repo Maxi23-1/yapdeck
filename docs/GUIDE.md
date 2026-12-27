@@ -150,11 +150,14 @@ hear in your microphone.
 - **Your sounds** are the same two volumes as at the bottom of the window.
 - **Your apps** (Windows) get their volume, a mute, and the device they play on. Send music to your
   speakers and keep the game in your headphones.
+- **Above 100%**, up to five times as loud, for the friend whose mic is too quiet. Windows does not allow it,
+  so Yapdeck plays the app in its place, and it reaches you about 50 ms later.
+- **The wand** puts an app through the effects of any voice. Others hear the effect too if you share it.
 - **Let others hear it** adds an app to your microphone, such as your music or a video. It keeps
   playing for you as before, and turning it down for yourself does not turn it down for others.
 
 Do not share the app you are talking in, or people will hear themselves. Sharing an app always ends
-when Yapdeck closes. Some apps with protected audio stay silent for others.
+when Yapdeck closes, and so do effects and volumes above 100%. Some apps with protected audio stay silent for others.
 
 ## Command line
 

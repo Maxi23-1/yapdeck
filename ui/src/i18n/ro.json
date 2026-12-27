@@ -952,6 +952,10 @@
   "mixer.noneAbout": "Deschide un joc, un apel sau muzică și va apărea aici.",
   "mixer.onlyWindows": "Volumul fiecărei aplicații poate fi schimbat doar pe Windows.",
   "mixer.notConnected": "Conectează microfonul ca ceilalți să poată auzi asta.",
+  "mixer.effect": "Efect",
+  "mixer.effectFor": "Efect pentru {name}",
+  "mixer.noEffect": "Fără efect",
+  "mixer.effectAbout": "Îl auzi tu, și ceilalți dacă partajezi aplicația.",
 
   "bulk.mixed": "Mixt",
   "bulk.effect": "Efect",

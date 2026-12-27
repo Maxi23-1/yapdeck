@@ -971,6 +971,10 @@
   "mixer.noneAbout": "कोई गेम, कॉल या गाना खोलो तो वह यहाँ दिखेगा।",
   "mixer.onlyWindows": "हर ऐप की आवाज़ सिर्फ़ Windows पर बदली जा सकती है।",
   "mixer.notConnected": "माइक जोड़ो ताकि दूसरे यह सुन सकें।",
+  "mixer.effect": "इफ़ेक्ट",
+  "mixer.effectFor": "{name} के लिए इफ़ेक्ट",
+  "mixer.noEffect": "कोई इफ़ेक्ट नहीं",
+  "mixer.effectAbout": "तुम्हें यह सुनाई देता है, और अगर तुम ऐप शेयर करते हो तो दूसरों को भी।",
 
   "bulk.mixed": "मिश्रित",
   "bulk.effect": "इफ़ेक्ट",

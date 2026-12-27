@@ -941,6 +941,10 @@
   "mixer.noneAbout": "Open een game, een gesprek of muziek, dan verschijnt het hier.",
   "mixer.onlyWindows": "Het volume per app kan alleen op Windows worden aangepast.",
   "mixer.notConnected": "Verbind je microfoon zodat anderen dit kunnen horen.",
+  "mixer.effect": "Effect",
+  "mixer.effectFor": "Effect voor {name}",
+  "mixer.noEffect": "Geen effect",
+  "mixer.effectAbout": "Jij hoort het, en de anderen ook als je de app deelt.",
 
   "bulk.mixed": "Gemengd",
   "bulk.effect": "Effect",

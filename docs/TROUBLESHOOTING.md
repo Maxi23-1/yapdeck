@@ -12,6 +12,12 @@
    and fixes the connection if they do not. A driver update can remove it.
 6. If your microphone takes no direct connection at all, choose **A virtual mic** in the same place.
 
+## An app is silent, or almost
+
+If the computer lost power while an app was above 100% or had an effect in the mixer, Windows may
+remember it turned down. Start Yapdeck, and it puts the volume back as soon as the app plays something. You
+can also raise it yourself in the volume mixer of Windows.
+
 ## Others hear my sounds twice
 
 Your headphones are leaking into your microphone, or a program is sharing your computer's audio as

@@ -952,6 +952,10 @@
   "mixer.noneAbout": "Abra um jogo, uma chamada ou música e ele aparece aqui.",
   "mixer.onlyWindows": "O volume de cada app só pode ser alterado no Windows.",
   "mixer.notConnected": "Conecte seu microfone para que os outros possam ouvir isso.",
+  "mixer.effect": "Efeito",
+  "mixer.effectFor": "Efeito para {name}",
+  "mixer.noEffect": "Sem efeito",
+  "mixer.effectAbout": "Você ouve, e os outros também se você compartilhar o app.",
 
   "bulk.mixed": "Misto",
   "bulk.effect": "Efeito",

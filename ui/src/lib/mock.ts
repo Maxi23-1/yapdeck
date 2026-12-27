@@ -89,7 +89,7 @@ let playing: (Playing & { at: number })[] = [];
 let voice: Boot["voice"] = { on: params.has("voice"), current: params.get("voice") || "clean", hearSelf: false };
 let nextId = 1;
 let mixerState: Boot["mixer"] = { micMuted: false, soundsMuted: false, sharing: [] };
-const program = (id: string, name: string, volume: number, active = true): MixerProgram => ({ id, name, volume, muted: false, level: 0, active, output: null, shared: null });
+const program = (id: string, name: string, volume: number, active = true): MixerProgram => ({ id, name, volume, muted: false, level: 0, active, output: null, shared: null, effect: null });
 const programs = [program("discord", "Discord", 1), program("chrome", "Google Chrome", 0.6), program("spotify", "Spotify", 0.35), program("game", "Counter-Strike 2", 0.8), program("steam", "Steam Client WebHelper", 1, false), program("system", "system", 0.5, false)];
 const master = { volume: 0.62, muted: false, level: 0 };
 const programOf = (id: string) => programs.find((item) => item.id === id)!;
@@ -149,13 +149,14 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
     return {
       supported: !params.has("nomixer"),
       master: params.has("nomixer") ? null : { ...master, level: beat(1) * master.volume },
-      programs: params.has("nomixer") ? [] : programs.map((item, at) => ({ ...item, level: item.active && !item.muted ? beat(at) * item.volume : 0 })),
+      programs: params.has("nomixer") ? [] : programs.map((item, at) => ({ ...item, level: item.active && !item.muted ? Math.min(1, beat(at) * item.volume) : 0 })),
     };
   },
   mute_mic: ({ on }) => setMixer({ micMuted: on }),
   mute_sounds: ({ on }) => setMixer({ soundsMuted: on }),
   set_program_volume: ({ id, volume }) => void (programOf(id).volume = volume),
   set_program_muted: ({ id, muted }) => void (programOf(id).muted = muted),
+  set_program_effect: ({ id, voice }) => void (programOf(id).effect = voice),
   set_program_output: ({ id, output }) => void (programOf(id).output = output),
   share_program: ({ id, level }) => { programOf(id).shared = level; setMixer({ sharing: programs.filter((item) => item.shared !== null).map((item) => item.name) }); },
   set_master: ({ volume, muted }) => { if (volume !== null) master.volume = volume; if (muted !== null) master.muted = muted; },

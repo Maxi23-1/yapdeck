@@ -963,6 +963,10 @@
   "mixer.noneAbout": "Открой игру, звонок или музыку, и они появятся здесь.",
   "mixer.onlyWindows": "Громкость каждого приложения можно менять только в Windows.",
   "mixer.notConnected": "Подключи микрофон, чтобы другие слышали это.",
+  "mixer.effect": "Эффект",
+  "mixer.effectFor": "Эффект для {name}",
+  "mixer.noEffect": "Без эффекта",
+  "mixer.effectAbout": "Ты слышишь его, и другие тоже, если поделишься приложением.",
 
   "bulk.mixed": "Разное",
   "bulk.effect": "Эффект",

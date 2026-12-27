@@ -60,8 +60,9 @@ save and share. It all runs on your computer, so your voice never leaves it.
 
 ## A mixer for everything else
 
-On Windows, every app gets its own strip: how loud it is, where it plays, and whether **your friends hear it
-too**. Send your music into the call without a virtual cable, keep the game in your headphones and the
+On Windows, every app gets its own strip: how loud it is, up to **500%**, where it plays, and whether **your
+friends hear it too**. Any of the 142 voices works on an app as well: turn the whole call into goats, or your
+favorite song into a walkie-talkie. Send your music into the call without a virtual cable, keep the game in your headphones and the
 music on your speakers, and mute your microphone with one key.
 
 ## Your voice without the noise

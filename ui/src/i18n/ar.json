@@ -1015,6 +1015,10 @@
   "mixer.noneAbout": "افتح لعبة أو مكالمة أو موسيقى وستظهر هنا.",
   "mixer.onlyWindows": "يمكن تغيير مستوى الصوت لكل تطبيق على Windows فقط.",
   "mixer.notConnected": "وصّل ميكروفونك كي يسمع الآخرون هذا.",
+  "mixer.effect": "المؤثر",
+  "mixer.effectFor": "المؤثر لـ{name}",
+  "mixer.noEffect": "بدون مؤثر",
+  "mixer.effectAbout": "تسمعه أنت، ويسمعه الآخرون أيضًا إذا شاركت التطبيق.",
 
   "bulk.mixed": "مختلط",
   "bulk.effect": "التأثير",

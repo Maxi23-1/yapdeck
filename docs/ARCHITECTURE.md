@@ -69,3 +69,8 @@ Letting others hear a program records what that program and its children play (p
 10 2004 or later) and hands it to the microphone thread as a live feed. It follows the microphone's clock
 like your own voice does when you hear yourself. The recording is taken after the program's volume, so
 that volume is divided out again.
+
+No program goes above 100% in Windows. For more than that, or for effects, Yapdeck takes the program over: it
+turns it down by 60 dB, records it, undoes that, applies the effects, and plays the result on the same
+device. Windows remembers volumes, so before touching one Yapdeck writes it down, and a second tiny process
+puts it back if the app ends without doing so (`app/src/mixer/windows/guard.rs`).

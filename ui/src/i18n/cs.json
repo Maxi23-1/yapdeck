@@ -963,6 +963,10 @@
   "mixer.noneAbout": "Spusť hru, hovor nebo hudbu a objeví se tady.",
   "mixer.onlyWindows": "Hlasitost jednotlivých aplikací lze měnit jen ve Windows.",
   "mixer.notConnected": "Připoj mikrofon, aby to ostatní mohli slyšet.",
+  "mixer.effect": "Efekt",
+  "mixer.effectFor": "Efekt pro {name}",
+  "mixer.noEffect": "Bez efektu",
+  "mixer.effectAbout": "Slyšíš to ty a slyší to i ostatní, když aplikaci sdílíš.",
 
   "bulk.mixed": "Různé",
   "bulk.effect": "Efekt",

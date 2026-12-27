@@ -941,6 +941,10 @@
   "mixer.noneAbout": "Bir oyun, arama ya da müzik aç, burada görünecek.",
   "mixer.onlyWindows": "Her uygulamanın sesi yalnızca Windows'ta değiştirilebilir.",
   "mixer.notConnected": "Diğerlerinin bunu duyabilmesi için mikrofonunu bağla.",
+  "mixer.effect": "Efekt",
+  "mixer.effectFor": "{name} için efekt",
+  "mixer.noEffect": "Efekt yok",
+  "mixer.effectAbout": "Sen duyarsın, uygulamayı paylaşırsan diğerleri de duyar.",
 
   "bulk.mixed": "Karışık",
   "bulk.effect": "Efekt",

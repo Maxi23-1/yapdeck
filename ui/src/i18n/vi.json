@@ -960,6 +960,10 @@
   "mixer.noneAbout": "Mở trò chơi, cuộc gọi hoặc nhạc, và chúng sẽ hiện ở đây.",
   "mixer.onlyWindows": "Âm lượng của từng ứng dụng chỉ có thể thay đổi trên Windows.",
   "mixer.notConnected": "Kết nối micro để người khác nghe được điều này.",
+  "mixer.effect": "Hiệu ứng",
+  "mixer.effectFor": "Hiệu ứng cho {name}",
+  "mixer.noEffect": "Không có hiệu ứng",
+  "mixer.effectAbout": "Bạn nghe thấy, và người khác cũng nghe nếu bạn chia sẻ ứng dụng.",
 
   "bulk.mixed": "Hỗn hợp",
   "bulk.effect": "Hiệu ứng",

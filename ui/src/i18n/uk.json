@@ -993,6 +993,10 @@
   "mixer.noneAbout": "Відкрий гру, дзвінок або музику, і це з'явиться тут.",
   "mixer.onlyWindows": "Гучність кожного застосунку можна змінювати лише у Windows.",
   "mixer.notConnected": "Під'єднай мікрофон, щоб інші чули це.",
+  "mixer.effect": "Ефект",
+  "mixer.effectFor": "Ефект для {name}",
+  "mixer.noEffect": "Без ефекту",
+  "mixer.effectAbout": "Ти чуєш його, і інші теж, якщо поділишся застосунком.",
 
   "bulk.mixed": "Різне",
   "bulk.effect": "Ефект",

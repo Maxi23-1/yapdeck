@@ -960,6 +960,10 @@
   "mixer.noneAbout": "เปิดเกม สายโทรเข้า หรือเพลง แล้วจะแสดงที่นี่",
   "mixer.onlyWindows": "ปรับระดับเสียงของแต่ละแอปได้เฉพาะบน Windows",
   "mixer.notConnected": "เชื่อมต่อไมค์ของคุณเพื่อให้คนอื่นได้ยินสิ่งนี้",
+  "mixer.effect": "เอฟเฟกต์",
+  "mixer.effectFor": "เอฟเฟกต์สำหรับ {name}",
+  "mixer.noEffect": "ไม่ใช้เอฟเฟกต์",
+  "mixer.effectAbout": "คุณได้ยิน และคนอื่นก็ได้ยินด้วยถ้าคุณแชร์แอป",
 
   "bulk.mixed": "หลายแบบ",
   "bulk.effect": "เอฟเฟกต์",

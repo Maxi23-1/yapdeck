@@ -960,6 +960,10 @@
   "mixer.noneAbout": "打开游戏、通话或音乐，它们就会显示在这里。",
   "mixer.onlyWindows": "每个应用的音量只能在 Windows 上调节。",
   "mixer.notConnected": "连接你的麦克风，别人才能听到这个。",
+  "mixer.effect": "效果",
+  "mixer.effectFor": "{name}的效果",
+  "mixer.noEffect": "无效果",
+  "mixer.effectAbout": "你自己能听到，如果共享了这个应用，别人也能听到。",
 
   "bulk.mixed": "混合",
   "bulk.effect": "效果",

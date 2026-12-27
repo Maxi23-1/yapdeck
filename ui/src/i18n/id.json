@@ -960,6 +960,10 @@
   "mixer.noneAbout": "Buka game, panggilan, atau musik, dan akan muncul di sini.",
   "mixer.onlyWindows": "Volume tiap aplikasi hanya bisa diubah di Windows.",
   "mixer.notConnected": "Hubungkan mikrofonmu agar orang lain bisa mendengar ini.",
+  "mixer.effect": "Efek",
+  "mixer.effectFor": "Efek untuk {name}",
+  "mixer.noEffect": "Tanpa efek",
+  "mixer.effectAbout": "Kamu mendengarnya, dan orang lain juga kalau kamu membagikan aplikasinya.",
 
   "bulk.mixed": "Campuran",
   "bulk.effect": "Efek",
