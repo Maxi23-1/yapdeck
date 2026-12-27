@@ -536,6 +536,20 @@ fn effects_start_and_stop_without_blowing_up() {
     assert!(!rig.is_busy(), "the echo dies away");
 }
 
+#[test]
+fn pressing_play_is_never_silent() {
+    let folder = Folder::new();
+    let mut rig = both(&folder, 120.0, 126.0, 40.0);
+    rig.act(Action::Fader { value: 1.0 });
+    rig.act(Action::Play { deck: 0 });
+    run(&mut rig, 0.5);
+    assert_eq!(rig.state().fader, 0.0);
+    // With both of them it is up to whoever holds the fader.
+    rig.act(Action::Play { deck: 1 });
+    run(&mut rig, 0.5);
+    assert_eq!(rig.state().fader, 0.0);
+}
+
 /// Prints how much of a core both decks need at their worst.
 #[test]
 fn it_is_quick_enough() {

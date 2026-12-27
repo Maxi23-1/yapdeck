@@ -487,9 +487,11 @@ impl Rig {
             StopPads => self.sampler.stop_all(),
             Calm => self.calm(),
             Play { deck } | Toggle { deck } if deck < 2 && !self.decks[deck].playing => {
+                self.let_through(deck);
                 self.play(deck);
             }
             Hot { deck, index } if deck < 2 => {
+                self.let_through(deck);
                 if !self.decks[1 - deck].playing {
                     self.leader = deck;
                 }
@@ -1256,6 +1258,15 @@ impl Rig {
         let (under, over) = if any_preview { (0.4, 0.85) } else { (1.0, 0.0) };
         for (ear, frame) in ears.iter_mut().zip(main.iter()) {
             *ear = [0, 1].map(|side| (frame[side] * under + ear[side] * over).clamp(-1.0, 1.0));
+        }
+    }
+
+    /// Nobody presses play to hear nothing: if this deck would be the only one, the crossfader
+    /// comes over.
+    fn let_through(&mut self, deck: Side) {
+        let alone = !self.decks[1 - deck].playing && self.run.is_none();
+        if alone && self.shares(self.fader.set)[deck] < 0.2 {
+            self.fader.set = deck as f32;
         }
     }
 
