@@ -269,7 +269,7 @@
 
       <div class="group">
         {@render tool("scissors", t("studio.split"), "S", () => studio.split(), { off: studio.empty })}
-        {@render tool("line", t("studio.line"), "V", () => studio.showLine(), { on: !!studio.line, off: studio.empty })}
+        {@render tool("line", t("studio.lines"), "V", () => studio.showLine(), { on: !!studio.line, off: studio.empty })}
         {@render tool("people", t("studio.toOthers"), "", () => (studio.toOthers = !studio.toOthers), { on: studio.toOthers })}
       </div>
 
