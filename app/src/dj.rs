@@ -659,6 +659,7 @@ impl App {
     /// Makes a recording of the sound editor known here, so that it can be listened to, taken
     /// apart and mashed up like a song. The same `key` always stands for the same recording. Gone
     /// when the app closes.
+    #[allow(dead_code)] // Until the editor uses it.
     pub fn dj_guest(&self, key: &str, title: String, file: PathBuf, duration: f64) -> DjSong {
         let id = format!("{GUEST}{key}");
         let mut guests = lock(&self.dj.guests);
