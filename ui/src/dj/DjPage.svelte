@@ -89,7 +89,7 @@
       <button class="chip" role="tab" aria-selected={decks.mashing} title={t("dj.mashupAbout")} onclick={() => (decks.mashing = true)}>{t("dj.mashup")}</button>
     </div>
     <span class="grow"></span>
-    {#if !decks.mashing}<button class="btn small bare" aria-pressed={areKeysShown()} title={t("dj.keysAbout")} onclick={() => showKeys(!areKeysShown())}><Icon name="keyboard" />{t("dj.keys")}</button>
+    {#if !decks.mashing || mix.recording !== null}<button class="btn small bare" aria-pressed={areKeysShown()} title={t("dj.keysAbout")} onclick={() => showKeys(!areKeysShown())}><Icon name="keyboard" />{t("dj.keys")}</button>
     <button class={["btn small", { rec: mix.recording !== null }]} aria-pressed={mix.recording !== null} onclick={record}>
       <Icon name={mix.recording === null ? "record" : "stop"} size={16} />{mix.recording === null ? t("dj.record") : clock(mix.recording)}
     </button>{/if}
