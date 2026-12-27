@@ -1,30 +1,57 @@
 <script lang="ts">
   import { windowAction } from "../lib/bridge";
-  import { t, type Key } from "../lib/i18n.svelte";
+  import { untrack } from "svelte";
+  import { language, t, type Key } from "../lib/i18n.svelte";
   import { app, type Page } from "../lib/state.svelte";
-  import Icon from "./Icon.svelte";
+  import Icon, { type IconName } from "./Icon.svelte";
   import Logo from "./Logo.svelte";
 
   let { bare = false }: { bare?: boolean } = $props();
 
-  const TABS: [Page, Key][] = [
-    ["sounds", "tab.sounds"],
-    ["editor", "tab.editor"],
-    ["voices", "tab.voices"],
-    ["mixer", "tab.mixer"],
-    ["discover", "tab.discover"],
+  const TABS: [Page, Key, IconName][] = [
+    ["sounds", "tab.sounds", "pads"],
+    ["editor", "tab.editor", "tracks"],
+    ["voices", "tab.voices", "face"],
+    ["mixer", "tab.mixer", "faders"],
+    ["discover", "tab.discover", "compass"],
   ];
 
   const alert = $derived(app.mixer.micMuted ? "var(--bad)" : app.mixer.sharing.length ? "var(--good)" : null);
+
+  /** How many names there is room for, which depends on the language as much as on the window. */
+  let names = $state<"all" | "current" | "none">("all");
+  let bar = $state<HTMLElement | null>(null);
+
+  function fit() {
+    if (!bar || bare) return;
+    for (const option of ["all", "current", "none"] as const) {
+      bar.dataset.names = names = option;
+      if (bar.scrollWidth <= bar.clientWidth) return;
+    }
+  }
+
+  // Runs before the window is painted, so the names are never seen coming and going.
+  $effect(() => {
+    if (!bar) return;
+    void [language(), app.page, app.update];
+    untrack(fit);
+  });
+  $effect(() => {
+    if (!bar) return;
+    const watcher = new ResizeObserver(fit);
+    watcher.observe(bar);
+    document.fonts.ready.then(fit);
+    return () => watcher.disconnect();
+  });
 </script>
 
-<header class={{ mac: app.platform === "macos" }} data-tauri-drag-region>
+<header bind:this={bar} class={{ mac: app.platform === "macos" }} data-names={names} data-tauri-drag-region>
   <div class="brand" data-tauri-drag-region><Logo size={26} /></div>
   {#if !bare}
     <nav>
-      {#each TABS as [page, key] (page)}
-        <button aria-current={app.page === page ? "page" : undefined} onclick={() => (app.page = page)}>
-          {t(key)}{#if page === "mixer" && alert}<i style:background={alert}></i>{/if}
+      {#each TABS as [page, key, icon] (page)}
+        <button aria-current={app.page === page ? "page" : undefined} aria-label={t(key)} title={names === "all" ? undefined : t(key)} onclick={() => (app.page = page)}>
+          <Icon name={icon} size={19} /><span class="name">{t(key)}</span>{#if page === "mixer" && alert}<i style:background={alert}></i>{/if}
         </button>
       {/each}
     </nav>
@@ -36,8 +63,8 @@
         <Icon name="download" size={16} /><span class="clip">{t("update.ready")}</span>
       </button>
     {/if}
-    <button class={["tool", { on: app.page === "settings" }]} aria-current={app.page === "settings" ? "page" : undefined} onclick={() => (app.page = "settings")}>
-      <Icon name="sliders" size={19} />{t("tab.settings")}
+    <button class={["tool", { on: app.page === "settings" }]} aria-current={app.page === "settings" ? "page" : undefined} aria-label={t("tab.settings")} title={names === "all" ? undefined : t("tab.settings")} onclick={() => (app.page = "settings")}>
+      <Icon name="sliders" size={19} /><span class="name">{t("tab.settings")}</span>
     </button>
   {/if}
   {#if app.platform !== "macos"}
@@ -70,18 +97,38 @@
   }
   nav {
     display: flex;
+    flex: none;
     gap: 2px;
   }
   nav button {
     position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
     white-space: nowrap;
     height: 36px;
-    padding: 0 14px;
+    padding: 0 14px 0 11px;
     border-radius: 11px;
     font-size: 15px;
     font-weight: 620;
     color: var(--dim);
     transition: color 0.12s, background 0.12s;
+  }
+  :global([dir="rtl"]) nav button {
+    padding: 0 11px 0 14px;
+  }
+  [data-names="current"] button:not([aria-current]) > .name,
+  [data-names="none"] .name {
+    display: none;
+  }
+  [data-names="current"] nav button:not([aria-current]),
+  [data-names="none"] nav button,
+  [data-names="current"] .tool:not([aria-current]),
+  [data-names="none"] .tool {
+    justify-content: center;
+    width: 42px;
+    padding: 0;
   }
   nav button:hover {
     color: var(--text);
@@ -89,6 +136,13 @@
   nav button[aria-current] {
     color: var(--text);
     background: var(--raised);
+  }
+  nav button[aria-current] :global(svg) {
+    fill: var(--accent);
+  }
+  :global([data-theme="dark"]) nav button[aria-current] :global(svg) {
+    fill: color-mix(in srgb, var(--accent) 32%, transparent);
+    stroke: var(--accent);
   }
   nav i {
     position: absolute;
@@ -150,7 +204,7 @@
       margin-inline-end: 8px;
     }
     nav button {
-      padding: 0 11px;
+      gap: 7px;
       font-size: 14px;
     }
     .tool {
