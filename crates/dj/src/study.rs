@@ -146,7 +146,7 @@ fn snare(track: &Track) -> Option<Arc<[Frame]>> {
         return None;
     }
     let mut heard = vec![[0.0; 2]; LENGTH];
-    let mut read = |at: f64, heard: &mut [Frame]| {
+    let read = |at: f64, heard: &mut [Frame]| {
         drums.read((at * f64::from(RATE)) as i64 - EARLY, heard);
         // Everything below a snare goes.
         let mut low = [[0.0f32; 2]; 2];

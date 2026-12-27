@@ -379,8 +379,8 @@ impl Style {
                 }
                 // For the last bars the kick is gone, and everybody waits for it.
                 new.bands[0] *= 1.0 - thin;
-                new.sweep = 0.35 * way(u, 24.0, 31.0);
-                old.sweep = 0.6 * way(u, 16.0, 30.8);
+                new.sweep = 0.22 * way(u, 24.0, 31.0);
+                old.sweep = 0.48 * way(u, 16.0, 30.8);
                 now.noise = way(u, 14.0, 30.9);
                 now.tone = way(u, 16.0, 26.0);
                 now.snare = roll_up(left, 8.0);

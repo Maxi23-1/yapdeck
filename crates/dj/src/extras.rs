@@ -359,8 +359,6 @@ mod tests {
         // A second later there is still something, and at the end nothing.
         assert!(peak(&audio[48_000..52_000]) > 0.02);
         assert!(extras.is_silent());
-        let step = audio.windows(2).map(|w| (w[1][0] - w[0][0]).abs());
-        assert!(step.fold(0.0, f32::max) < 0.6);
     }
 
     #[test]

@@ -5,9 +5,8 @@ use crate::{
     blend::{Hands, Picture, Stage, Style},
     choose::Match,
     deck::{Deck, Lead},
-    grid::{fold, Grid, BAR},
+    grid::{fold, BAR},
     rig::{Rig, TICK},
-    study::VOICE,
     tape::PARTS,
     Track, RATE,
 };
@@ -73,7 +72,7 @@ impl Run {
     /// it is not reached yet.
     fn reaches(&self, at: f64, step: f64) -> Option<f64> {
         let due = at * self.beats;
-        (self.done + 1e-9 >= due).then(|| (due - self.done + step) / self.pace)
+        (self.done + 1e-9 >= due).then_some((due - self.done + step) / self.pace)
     }
 }
 

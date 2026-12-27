@@ -71,6 +71,8 @@ pub struct Weave {
     seed: u32,
     /// Phrases since each deck was heard.
     rested: [f32; DECKS],
+    /// Phrases for which the same voice has been heard.
+    sings: f32,
     used: [[f64; REMEMBERED]; DECKS],
 }
 
@@ -148,6 +150,7 @@ impl Rig {
             count: 0,
             seed: 0x2545_f491 ^ (beat.abs() as u32).wrapping_mul(2_654_435_761),
             rested: [2.0; DECKS],
+            sings: 0.0,
             used: [[f64::MIN; REMEMBERED]; DECKS],
         };
         weave.rested[lead] = 0.0;
@@ -308,7 +311,7 @@ impl Rig {
         let mut table = [[Place::default(); MASKS]; DECKS];
         for (side, guest) in guests.iter().enumerate() {
             let current = mask_of(&weave.scene, side);
-            for mask in 1..MASKS {
+            for (mask, slot) in table[side].iter_mut().enumerate().skip(1) {
                 let possible = match guest.fit {
                     Fit::Nothing => false,
                     Fit::Drums => mask == 1 << DRUMS,
@@ -330,7 +333,7 @@ impl Rig {
                     score: self.serves(side, mask, self.beat_then(side, beat)),
                 };
                 let stays = is_clock || (current != 0 && here.score > 0.45);
-                table[side][mask] = if stays && !anew {
+                *slot = if stays && !anew {
                     here
                 } else {
                     self.place_for(side, mask, &weave.used[side])
@@ -501,6 +504,11 @@ impl Rig {
         let moved = self.move_clock(&scene, &places, until, strike);
         let beat = self.decks[self.leader].lead().map_or(0.0, |lead| lead.beat);
         let Some(weave) = &mut self.weave else { return };
+        weave.sings = if scene[VOICE] == old[VOICE] {
+            weave.sings + 1.0
+        } else {
+            0.0
+        };
         weave.scene = scene;
         weave.next = None;
         weave.count += 1;
@@ -690,6 +698,12 @@ fn rate(
         _ => 0.16,
     };
     let sung = if scene[VOICE].is_some() { 0.22 } else { 0.0 };
+    // Nobody should sing for ever, and nobody should be silent for ever.
+    let sung = if scene[VOICE] == weave.scene[VOICE] {
+        sung - 0.16 * weave.sings
+    } else {
+        sung
+    };
     // A bass knows its own chords best.
     let bass = if scene[BASS].is_some() && scene[BASS] == scene[REST] {
         0.12

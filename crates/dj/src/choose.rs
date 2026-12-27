@@ -240,7 +240,7 @@ mod tests {
             ..GOOD
         };
         let needs = |style: &Style| matches!(style, Style::Singer | Style::Acapella);
-        assert!(!set(whole, 40).iter().any(|style| needs(style)));
+        assert!(!set(whole, 40).iter().any(needs));
         assert!(set(GOOD, 40).iter().any(needs));
     }
 }

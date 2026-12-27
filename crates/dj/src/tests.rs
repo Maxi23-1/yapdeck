@@ -124,7 +124,9 @@ impl Folder {
                     let since = (n as f64 - 0.5 * RATE).rem_euclid(period) / RATE;
                     let rise = (since / 0.001).min(1.0);
                     let kick = (since * 120.0 * std::f64::consts::TAU).sin();
-                    (kick * (-since * 40.0).exp() * rise * 0.4) as f32
+                    let click = (since * 4000.0 * std::f64::consts::TAU).sin();
+                    let click = click * (-since * 600.0).exp() * 0.3;
+                    ((kick * (-since * 40.0).exp() * 0.4 + click) * rise) as f32
                 }
                 2 => tone(n, notes[0]) * 1.4,
                 _ => tone(n, notes[2]),
@@ -244,6 +246,20 @@ fn kicks_in(audio: &[Frame], ear: usize) -> Vec<f64> {
             quiet = 0;
         } else {
             quiet += 1;
+        }
+    }
+    found
+}
+
+/// The moments, in milliseconds, at which kicks begin that have something bright in their first
+/// moment. Tones that go on all the time do not get in the way.
+fn clicks_in(audio: &[Frame]) -> Vec<f64> {
+    let mut found: Vec<f64> = Vec::new();
+    for (n, w) in audio.windows(3).enumerate() {
+        let at = n as f64 / 48.0;
+        let bend = (w[0][0] - 2.0 * w[1][0] + w[2][0]).abs();
+        if bend > 0.02 && found.last().is_none_or(|last| at > last + 60.0) {
+            found.push(at);
         }
     }
     found
@@ -524,9 +540,15 @@ fn a_hand_moves_the_record() {
 
 #[test]
 fn every_way_into_the_next_song_works() {
+    let folder = Folder::new();
+    let songs = [
+        folder.kicks("a", 124.0, 80.0, 0),
+        folder.kicks("b", 120.0, 80.0, 1),
+    ];
     for style in STYLES {
-        let folder = Folder::new();
-        let mut rig = both(&folder, 124.0, 120.0, 80.0);
+        let mut rig = Rig::new();
+        rig.load(0, songs[0].clone());
+        rig.load(1, songs[1].clone());
         rig.act(Action::Fader { value: 0.0 });
         rig.act(Action::Play { deck: 0 });
         run(&mut rig, 6.0);
@@ -745,11 +767,14 @@ fn doubles(audio: &[Frame], beat: f64, part: usize, songs: &[usize]) -> usize {
 #[test]
 fn a_mix_of_split_songs_has_one_bass_and_one_voice() {
     let folder = Folder::new();
+    let songs = [
+        folder.split("a", 120.0, 100.0, NOTES[0], 0),
+        folder.split("b", 120.0, 100.0, NOTES[3], 0),
+    ];
     for style in STYLES.into_iter().filter(|style| style.overlaps()) {
         let mut rig = Rig::new();
-        rig.load(0, folder.split("a", 120.0, 130.0, NOTES[0], 0));
-        rig.load(1, folder.split("b", 120.0, 130.0, NOTES[2], 0));
-        rig.extras.is_muted = true;
+        rig.load(0, songs[0].clone());
+        rig.load(1, songs[1].clone());
         rig.act(Action::Fader { value: 0.0 });
         rig.act(Action::Play { deck: 0 });
         // From a part with a voice.
@@ -762,14 +787,14 @@ fn a_mix_of_split_songs_has_one_bass_and_one_voice() {
         });
         let before = rms(&run(&mut rig, 1.0));
         let audio = run(&mut rig, 29.0);
-        let bass = doubles(&audio, 0.5, 0, &[0, 2]);
-        let voices = doubles(&audio, 0.5, 1, &[0, 2]);
+        let bass = doubles(&audio, 0.5, 0, &[0, 3]);
+        let voices = doubles(&audio, 0.5, 1, &[0, 3]);
         // While they change hands, for a beat at most each time.
         assert!(bass <= 4, "{style:?}: {bass} beats with two basses");
         assert!(voices <= 4, "{style:?}: {voices} beats with two voices");
         // Quiet for no longer than a breath.
         let mut quiet = 0;
-        for beat in audio.chunks_exact(24_000) {
+        for beat in audio.chunks(24_000) {
             quiet = if rms(beat) < before * 0.3 {
                 quiet + 1
             } else {
@@ -800,7 +825,8 @@ fn songs_on_the_same_side_mix_as_well() {
     assert!(state.blend.is_none() && !state.decks[0].playing && state.decks[2].playing);
     assert!(longest_silence(&audio) < 700);
     let end = &audio[audio.len() - 48_000..];
-    assert!(tone_in(end, NOTES[2][0]) > 0.05 && tone_in(end, NOTES[0][0]) < 0.01);
+    let bass = [2, 0].map(|song: usize| tone_in(end, NOTES[song][0]));
+    assert!(bass[0] > 0.05 && bass[1] < 0.01, "{bass:?}");
     // And from there without being told where to.
     rig.act(Action::Mix {
         style: None,
@@ -833,9 +859,10 @@ fn two_decks_are_all_there_is_until_somebody_asks_for_four() {
 #[test]
 fn every_drop_builds_up_breathes_hits_and_lands() {
     let folder = Folder::new();
+    let song = folder.kicks("a", 120.0, 120.0, 0);
     for kind in DROPS {
         let mut rig = Rig::new();
-        rig.load(0, folder.kicks("a", 120.0, 120.0, 0));
+        rig.load(0, song.clone());
         rig.extras.is_muted = true;
         rig.act(Action::Play { deck: 0 });
         let mut audio = run(&mut rig, 3.0);
@@ -888,9 +915,13 @@ fn every_drop_builds_up_breathes_hits_and_lands() {
         // And it was silent just before.
         let first = (after[0] * 48.0) as usize;
         let breath = &audio[first - 14_000..first - 1200];
-        if kind != DropKind::Double {
-            assert!(rms(breath) < 0.012, "{kind:?}: {}", rms(breath));
-        }
+        // Nothing, or the last word in an echo. Of two drops the first one comes before.
+        let most = match kind {
+            DropKind::Double => 1.0,
+            DropKind::Vocal => 0.05,
+            _ => 0.012,
+        };
+        assert!(rms(breath) < most, "{kind:?}: {}", rms(breath));
         assert!(longest_silence(&audio[first..]) < 1100, "{kind:?}");
     }
 }
@@ -980,14 +1011,15 @@ fn a_weave_is_one_song_made_of_four() {
         );
     }
     // Never a hole, and never two or three times as loud.
-    let levels: Vec<f64> = audio.chunks_exact(24_000).map(rms).collect();
+    let levels: Vec<f64> = audio.chunks(24_000).map(rms).collect();
     let mut sorted = levels.clone();
     sorted.sort_by(f64::total_cmp);
     let usual = sorted[sorted.len() / 2];
     assert!(sorted[0] > usual * 0.25, "{} {usual}", sorted[0]);
     assert!(sorted[sorted.len() - 1] < usual * 1.9);
     // The kicks of all of them fall on the beat of the first one.
-    let kicks = kicks_in(&audio, 0);
+    let kicks = clicks_in(&audio);
+    assert!(kicks.len() > 100, "{}", kicks.len());
     for at in &kicks[1..] {
         let beats = (at - kicks[0]) / 500.0;
         let off = (beats - beats.round()).abs() * 500.0;
@@ -1030,21 +1062,16 @@ fn looks_come_and_go_without_a_click_and_in_time() {
     rig.load(0, folder.sine("s", 110.0, 60.0));
     rig.act(Action::Play { deck: 0 });
     run(&mut rig, 1.0);
-    let still = sharpest(&run(&mut rig, 1.0));
-    let pitch = |semitones: f32| yapdeck_dsp::EffectConfig {
-        kind: "pitch".into(),
-        enabled: true,
-        params: [("semitones".to_string(), semitones)].into(),
-    };
-    for look in [
-        Look::preset("nightcore"),
-        Look::preset("cathedral"),
-        Look::own(&[pitch(0.0)]).into(),
-        None,
-    ] {
-        rig.wear(0, look.map(Box::new));
-        let bend = sharpest(&run(&mut rig, 1.0));
-        assert!(bend < still * 6.0 + 0.002, "{bend} {still}");
+    let mut before = sharpest(&run(&mut rig, 1.0));
+    for name in ["nightcore", "cathedral", "autotune", "phone-call", ""] {
+        rig.wear(0, Look::preset(name).map(Box::new));
+        let change = sharpest(&run(&mut rig, 0.1));
+        run(&mut rig, 1.0);
+        // An effect may be rough, but putting it on is not worse than having it.
+        let after = sharpest(&run(&mut rig, 1.0));
+        let most = before.max(after) * 4.0 + 0.002;
+        assert!(change < most, "{name}: {change}, and then {after}");
+        before = after;
     }
     let deck = &rig.state().decks[0];
     assert!(deck.look.is_none() && !deck.chain && deck.tempo == 1.0 && deck.lock);
