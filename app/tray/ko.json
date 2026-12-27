@@ -3,5 +3,8 @@
   "stop": "모든 사운드 정지",
   "voice": "음성 효과",
   "hotkeys": "단축키",
-  "quit": "종료"
+  "quit": "종료",
+  "unwritable": "Yapdeck이 이곳에는 아무것도 저장할 수 없어요:",
+  "moveIt": "Yapdeck 폴더를 바탕화면 같은 다른 곳으로 옮긴 다음, 다시 열어 주세요.",
+  "needsWebview": "Yapdeck에는 WebView2가 필요한데, 이 컴퓨터에는 없어요. WebView2는 Windows의 무료 구성 요소예요. 확인을 누르면 Microsoft에서 받을 수 있어요. 받은 다음 Yapdeck을 다시 열어 주세요."
 }

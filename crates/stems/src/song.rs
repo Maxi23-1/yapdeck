@@ -175,7 +175,7 @@ mod tests {
         fn run(&mut self, input: &mut [f32], output: &mut [f32]) -> Result<(), Error> {
             self.runs += 1;
             let wrong = self.broken.filter(|_| self.gpu && self.runs > 1);
-            for (voice, share) in output.chunks_exact_mut(INPUT).zip(SHARES) {
+            for (voice, share) in output.as_chunks_mut::<INPUT>().0.iter_mut().zip(SHARES) {
                 let share = share * wrong.unwrap_or(1.0);
                 for (out, value) in voice.iter_mut().zip(&*input) {
                     *out = value * share;
@@ -190,7 +190,9 @@ mod tests {
     }
 
     fn song(frames: usize) -> Vec<Frame> {
-        let wave = |n: usize, hz: f32| (n as f64 * hz as f64 / 48_000.0 * 6.283_185_3).sin() as f32;
+        let wave = |n: usize, hz: f32| {
+            (n as f64 * hz as f64 / 48_000.0 * std::f64::consts::TAU).sin() as f32
+        };
         let at = |n: usize| [wave(n, 330.0) * 0.4, wave(n, 5_000.0) * 0.3];
         (0..frames).map(at).collect()
     }

@@ -3,5 +3,8 @@
   "stop": "Stoppa alla ljud",
   "voice": "Rösteffekter",
   "hotkeys": "Snabbtangenter",
-  "quit": "Avsluta"
+  "quit": "Avsluta",
+  "unwritable": "Yapdeck kan inte spara något här:",
+  "moveIt": "Flytta Yapdeck-mappen till en annan plats, som skrivbordet, och öppna den igen.",
+  "needsWebview": "Yapdeck behöver WebView2, en gratis del av Windows som saknas på den här datorn. Tryck OK för att hämta den från Microsoft, och öppna sedan Yapdeck igen."
 }

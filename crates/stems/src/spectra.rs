@@ -53,7 +53,8 @@ impl Spectra {
 
     /// `song` has [`SIZE`] frames, `input` [`INPUT`] numbers.
     pub fn analyse(&mut self, song: &[Frame], input: &mut [f32]) {
-        for (channel, planes) in input.chunks_exact_mut(INPUT / 2).enumerate() {
+        let channels = input.as_chunks_mut::<{ INPUT / 2 }>().0;
+        for (channel, planes) in channels.iter_mut().enumerate() {
             let (real, imaginary) = planes.split_at_mut(BINS * COLUMNS);
             self.padded.fill(0.0);
             for (sample, frame) in self.padded[HALF..].iter_mut().zip(song) {
@@ -80,7 +81,8 @@ impl Spectra {
     /// Turns what the network said about one of voice, drums and bass into sound.
     pub fn compose(&mut self, output: &[f32], voice: usize, song: &mut [Frame]) {
         let output = &output[ORDER[voice] * INPUT..][..INPUT];
-        for (channel, planes) in output.chunks_exact(INPUT / 2).enumerate() {
+        let channels = output.as_chunks::<{ INPUT / 2 }>().0;
+        for (channel, planes) in channels.iter().enumerate() {
             let (real, imaginary) = planes.split_at(BINS * COLUMNS);
             self.padded.fill(0.0);
             for column in 0..COLUMNS {

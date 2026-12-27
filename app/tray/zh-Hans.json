@@ -3,5 +3,8 @@
   "stop": "停止所有音效",
   "voice": "声音效果",
   "hotkeys": "快捷键",
-  "quit": "退出"
+  "quit": "退出",
+  "unwritable": "Yapdeck 无法在这里保存任何东西：",
+  "moveIt": "把 Yapdeck 文件夹移到别的地方，比如桌面，然后重新打开。",
+  "needsWebview": "Yapdeck 需要 WebView2，这是 Windows 的一个免费组件，而这台电脑上没有。点击「确定」从微软下载，然后重新打开 Yapdeck。"
 }
