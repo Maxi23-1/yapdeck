@@ -51,8 +51,18 @@ impl Stream for Decoder {
     }
 }
 
+/// How long before a cue this thread stops waiting for its regular turn.
+const CLOSE: Duration = Duration::from_millis(5);
+
+/// Seconds left of a sound once it has reached its cue, which is `before` seconds from the end.
+fn due(position: f32, duration: f32, before: f32) -> Option<f32> {
+    let left = (duration - position).max(0.0);
+    (duration > 0.0 && left <= before + CLOSE.as_secs_f32()).then_some(left)
+}
+
 pub enum PlayerMessage {
-    Play(u64, Play),
+    /// The number is a fade at the start, in seconds.
+    Play(u64, Play, f32),
     /// Instead of the file named in it.
     PlayStream(u64, Play, Box<dyn Stream>),
     Stop {
@@ -68,6 +78,10 @@ pub enum PlayerMessage {
     },
     Pause(u64, bool),
     Loop(u64, bool),
+    /// Ends a sound with a long fade, which goes on while the next one plays.
+    FadeOut(u64, f32),
+    /// Asks for an [`Event::Cue`] this many seconds before the end, or no longer.
+    Cue(u64, Option<f32>),
     Seek(u64, f32),
     SoundGain {
         sound: String,
@@ -113,6 +127,11 @@ struct Playing {
     /// Where in the file the current feeds started.
     origin: f32,
     last_heard: (u64, Instant),
+    /// For the next start only.
+    fade_in: f32,
+    /// Fades out for good.
+    leaving: bool,
+    cue: Option<f32>,
 }
 
 pub struct Player {
@@ -130,7 +149,8 @@ impl Player {
         let mut playing: Vec<Playing> = Vec::new();
         loop {
             let wait = if !playing.is_empty() {
-                TICK
+                let cues = playing.iter().filter_map(Playing::until_cue);
+                cues.min().map_or(TICK, |cue| cue.clamp(CLOSE, TICK))
             } else if self.monitor.is_open() {
                 Duration::from_secs(1)
             } else {
@@ -158,6 +178,9 @@ impl Player {
                         sound: sound.sound.clone(),
                     });
                 }
+                if let Some(left) = sound.take_cue().filter(|_| alive) {
+                    (self.events)(Event::Cue { id: sound.id, left });
+                }
                 alive
             });
             if !self.monitor.tend(!playing.is_empty()) {
@@ -175,10 +198,10 @@ impl Player {
 
     fn receive(&mut self, message: PlayerMessage, playing: &mut Vec<Playing>) {
         match message {
-            PlayerMessage::Play(id, play) => match Decoder::open(&play.path) {
+            PlayerMessage::Play(id, play, fade) => match Decoder::open(&play.path) {
                 Ok(decoder) => {
                     let duration = decoder.duration().or(play.duration).unwrap_or(0.0);
-                    playing.push(self.begin(id, play, duration, Box::new(decoder)));
+                    playing.push(self.begin(id, play, duration, Box::new(decoder), fade));
                 }
                 Err(error) => (self.events)(Event::Failed {
                     sound: play.sound,
@@ -187,7 +210,7 @@ impl Player {
             },
             PlayerMessage::PlayStream(id, play, stream) => {
                 let duration = play.duration.unwrap_or(0.0);
-                playing.push(self.begin(id, play, duration, stream));
+                playing.push(self.begin(id, play, duration, stream, 0.0));
             }
             PlayerMessage::Stop { id, fade } => playing
                 .iter_mut()
@@ -211,6 +234,17 @@ impl Player {
                 .iter_mut()
                 .filter(|p| p.id == id)
                 .for_each(|p| p.looping = looping),
+            PlayerMessage::FadeOut(id, seconds) => {
+                for sound in playing.iter_mut().filter(|p| p.id == id) {
+                    sound.leaving = true;
+                    sound.looping = false;
+                    sound.feeds().for_each(|feed| feed.control.fall(seconds));
+                }
+            }
+            PlayerMessage::Cue(id, before) => playing
+                .iter_mut()
+                .filter(|p| p.id == id)
+                .for_each(|p| p.cue = before),
             PlayerMessage::Seek(id, seconds) => {
                 for sound in playing.iter_mut().filter(|p| p.id == id) {
                     sound.feeds().for_each(|feed| feed.control.stop(0.02));
@@ -241,7 +275,14 @@ impl Player {
         }
     }
 
-    fn begin(&mut self, id: u64, play: Play, duration: f32, stream: Box<dyn Stream>) -> Playing {
+    fn begin(
+        &mut self,
+        id: u64,
+        play: Play,
+        duration: f32,
+        stream: Box<dyn Stream>,
+        fade_in: f32,
+    ) -> Playing {
         let mut sound = Playing {
             id,
             sound: play.sound,
@@ -259,6 +300,9 @@ impl Player {
             mic: None,
             origin: 0.0,
             last_heard: (0, Instant::now()),
+            fade_in,
+            leaving: false,
+            cue: None,
         };
         self.start(&mut sound, play.start);
         (self.events)(Event::Started {
@@ -270,6 +314,10 @@ impl Player {
 
     /// Points a sound at `seconds` and hooks fresh rings up to its outlets.
     fn start(&mut self, sound: &mut Playing, seconds: f32) {
+        if sound.leaving {
+            // Its place is taken already.
+            return sound.stop(0.0);
+        }
         if sound.stream.is_none() {
             let decoder = Decoder::open(&sound.path).ok();
             sound.stream = decoder.map(|decoder| Box::new(decoder) as Box<dyn Stream>);
@@ -287,9 +335,10 @@ impl Player {
         sound.last_heard = (0, Instant::now());
 
         let ahead = sound.stream.as_ref().map_or(AHEAD_SECONDS, |s| s.ahead());
-        let (monitor, monitor_voice) =
-            feed(sound.gain * self.volumes.monitor, sound.to_monitor, ahead);
-        let (mic, mic_voice) = feed(sound.gain * self.volumes.mic, sound.to_mic, ahead);
+        let fade_in = std::mem::take(&mut sound.fade_in);
+        let gains = [self.volumes.monitor, self.volumes.mic].map(|volume| sound.gain * volume);
+        let (monitor, monitor_voice) = feed(gains[0], sound.to_monitor, ahead, fade_in);
+        let (mic, mic_voice) = feed(gains[1], sound.to_mic, ahead, fade_in);
         (sound.monitor, sound.mic) = (monitor, mic);
         if sound.paused {
             sound
@@ -322,12 +371,13 @@ impl Player {
     }
 }
 
-fn feed(gain: f32, wanted: bool, ahead: f32) -> (Option<Feed>, Option<Voice>) {
+fn feed(gain: f32, wanted: bool, ahead: f32, fade_in: f32) -> (Option<Feed>, Option<Voice>) {
     if !wanted {
         return (None, None);
     }
     let (ring, rx) = RingBuffer::new((RATE as f32 * ahead) as usize * 2);
     let control = VoiceControl::new(gain);
+    control.rise(fade_in);
     let voice = Voice::new(rx, control.clone());
     (Some(Feed { ring, control }), Some(voice))
 }
@@ -357,7 +407,23 @@ impl Playing {
         }
     }
 
+    /// How long until the cue, if this sound has one and gets there.
+    fn until_cue(&self) -> Option<Duration> {
+        let before = self.cue.filter(|_| !self.paused && !self.looping)?;
+        let left = self.duration - before - self.position();
+        Some(Duration::from_secs_f32(left.max(0.0)))
+    }
+
+    /// Seconds left of the sound, once, when it reaches its cue.
+    fn take_cue(&mut self) -> Option<f32> {
+        let before = self.cue.filter(|_| !self.paused && !self.looping)?;
+        let left = due(self.position(), self.duration, before)?;
+        self.cue = None;
+        Some(left)
+    }
+
     fn stop(&mut self, fade: f32) {
+        self.cue = None;
         self.stream = None;
         self.over = true;
         self.looping = false;
@@ -377,6 +443,10 @@ impl Playing {
 
     /// Tops up the rings. Returns false once the sound is over everywhere.
     fn feed(&mut self) -> bool {
+        let faded = |feed: &mut Feed| feed.control.finished.load(Acquire);
+        if self.leaving && self.feeds().any(faded) {
+            self.stop(0.02);
+        }
         while !self.over && (self.pending.is_empty() || self.deliver()) {
             let Some(stream) = &mut self.stream else {
                 break;
@@ -432,5 +502,21 @@ impl Playing {
         }
         self.pending.drain(..count);
         self.pending.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cue_is_due_near_its_moment_and_after_it() {
+        assert_eq!(due(6.9, 10.0, 3.0), None);
+        assert!(due(6.996, 10.0, 3.0).is_some());
+        // Jumped to, or asked for too late: less is left than was asked for.
+        assert_eq!(due(9.0, 10.0, 3.0), Some(1.0));
+        assert_eq!(due(11.0, 10.0, 3.0), Some(0.0));
+        // Nobody knows how long it is.
+        assert_eq!(due(1.0, 0.0, 3.0), None);
     }
 }
