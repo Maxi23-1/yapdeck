@@ -1,7 +1,7 @@
 //! Effects that run in time with the song. An echo or a reverb rings on after it was switched off
 //! or the fader was pulled down, which is half of the fun.
 
-use crate::{Frame, RATE};
+use crate::{Frame, BLOCK, RATE};
 use serde::{Deserialize, Serialize};
 use yapdeck_dsp::{Chain, EffectConfig};
 
@@ -97,20 +97,25 @@ fn soft(x: f32) -> f32 {
 }
 
 /// Runs a pair of chains, one for each ear.
-struct Pair {
+pub struct Pair {
     chains: [Chain; 2],
     side: Vec<f32>,
 }
 
 impl Pair {
-    fn new(config: &[EffectConfig]) -> Self {
+    pub fn new(config: &[EffectConfig]) -> Self {
         Self {
             chains: Chain::stereo(RATE, config),
-            side: Vec::new(),
+            side: Vec::with_capacity(BLOCK),
         }
     }
 
-    fn set(&mut self, effect: usize, param: &str, value: f32) {
+    /// Frames by which it answers late.
+    pub fn latency(&self) -> usize {
+        self.chains[0].latency()
+    }
+
+    pub fn set(&mut self, effect: usize, param: &str, value: f32) {
         for chain in &mut self.chains {
             chain.set_param(effect, param, value);
         }
@@ -122,7 +127,7 @@ impl Pair {
         }
     }
 
-    fn process(&mut self, audio: &mut [Frame]) {
+    pub fn process(&mut self, audio: &mut [Frame]) {
         for (at, chain) in self.chains.iter_mut().enumerate() {
             self.side.clear();
             self.side.extend(audio.iter().map(|frame| frame[at]));
@@ -134,7 +139,7 @@ impl Pair {
     }
 }
 
-fn config(kind: &str, enabled: bool, params: &[(&str, f32)]) -> EffectConfig {
+pub fn config(kind: &str, enabled: bool, params: &[(&str, f32)]) -> EffectConfig {
     EffectConfig {
         kind: kind.into(),
         enabled,
@@ -157,6 +162,11 @@ pub struct Rack {
     knobs: [Knob; EFFECTS.len()],
     /// Length of an echo, or of one opening of the gate, in beats.
     pub beats: f32,
+    /// What whoever helps to mix sends into the echo and into the reverb, whatever the knobs say.
+    pub throw: f32,
+    pub wash: f32,
+    /// Length of the echo that rings right now, in beats.
+    length: f32,
     echo: Echo,
     /// Share of the sound that goes into the echo and into the reverb.
     sends: [f32; 2],
@@ -181,6 +191,9 @@ impl Rack {
                 amount: 0.5,
             }; EFFECTS.len()],
             beats: 0.75,
+            throw: 0.0,
+            wash: 0.0,
+            length: 0.75,
             echo: Echo::new(),
             sends: [0.0; 2],
             room: Pair::new(&[config(
@@ -206,7 +219,7 @@ impl Rack {
             fading: 0,
             gate: 1.0,
             depth: 0.0,
-            send: Vec::new(),
+            send: Vec::with_capacity(BLOCK),
         }
     }
 
@@ -286,11 +299,12 @@ impl Rack {
     /// Those that ring on. Adds their sound to `out`. `dry` is what they are fed with.
     pub fn ring(&mut self, dry: &[Frame], out: &mut [Frame], pace: f64) {
         for (at, effect) in [Effect::Echo, Effect::Reverb].into_iter().enumerate() {
-            let wanted = match (self.is_on(effect), at) {
+            let knob = match (self.is_on(effect), at) {
                 (false, _) => 0.0,
                 (true, 0) => 0.45 + 0.5 * self.amount(effect),
                 (true, _) => 0.25 + 0.75 * self.amount(effect),
             };
+            let wanted = knob.max(if at == 0 { self.throw } else { self.wash });
             let from = self.sends[at];
             self.sends[at] = wanted;
             let ringing = if at == 0 {
@@ -308,7 +322,12 @@ impl Rack {
                 frame.map(|sample| sample * gain)
             }));
             if at == 0 {
-                let delay = f64::from(self.beats) / pace * f64::from(RATE);
+                if knob > 0.0 {
+                    self.length = self.beats;
+                } else if self.throw > 0.0 {
+                    self.length = 0.75;
+                }
+                let delay = f64::from(self.length) / pace * f64::from(RATE);
                 let feedback = 0.5 + 0.38 * self.amount(effect);
                 self.echo.process(&self.send, out, delay as f32, feedback);
             } else {
@@ -334,8 +353,6 @@ impl Rack {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const BLOCK: usize = 128;
 
     #[test]
     fn an_echo_rings_on_in_time_and_then_ends() {

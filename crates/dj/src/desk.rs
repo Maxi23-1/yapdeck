@@ -1,9 +1,11 @@
 //! Runs a [`Rig`] on a thread of its own and brings what it makes to the headphones and to others.
 
-use crate::{Action, Frame, Rig, Side, State, Track, BLOCK, RATE};
+use crate::{
+    bin::Waste, deck::Deck, Action, Frame, Look, Rig, Side, State, Track, BLOCK, DECKS, RATE,
+};
 use std::{
     sync::{
-        mpsc::{channel, Receiver, Sender},
+        mpsc::{channel, sync_channel, Receiver, Sender, SyncSender},
         Arc, Mutex, MutexGuard, PoisonError,
     },
     thread,
@@ -33,6 +35,13 @@ pub struct Outputs {
 enum Message {
     Act(Action),
     Load(Side, Arc<Track>),
+    Unload(Side),
+    /// Decks that were asked for, made where waiting is allowed.
+    Decks(Vec<Deck>),
+    Wear(Side, Option<Box<Look>>),
+    PlayMashup(Arc<Pcm>, f64),
+    PauseMashup(bool),
+    StopMashup,
     Pad {
         pad: String,
         pcm: Arc<Pcm>,
@@ -53,9 +62,16 @@ pub struct Desk {
 impl Desk {
     pub fn new(outputs: Outputs) -> Self {
         let (inbox, messages) = channel();
-        let state = Arc::new(Mutex::new(Rig::new().state()));
+        let mut rig = Rig::new();
+        let state = Arc::new(Mutex::new(rig.state()));
+        let (bin, rubbish) = sync_channel::<Waste>(64);
+        thread::Builder::new()
+            .name("decks-bin".into())
+            .spawn(move || rubbish.into_iter().for_each(drop))
+            .expect("the system can start a thread");
         let work = Work {
-            rig: Rig::new(),
+            rig,
+            bin,
             messages,
             state: state.clone(),
             outputs,
@@ -80,11 +96,39 @@ impl Desk {
     }
 
     pub fn act(&self, action: Action) {
+        if matches!(action, Action::Decks { count } if count > 2) && self.peek().count < DECKS {
+            self.tell(Message::Decks(Rig::two_decks()));
+        }
         self.tell(Message::Act(action));
     }
 
     pub fn load(&self, deck: Side, track: Arc<Track>) {
         self.tell(Message::Load(deck, track));
+    }
+
+    /// Fades out in a moment and empties the deck.
+    pub fn unload(&self, deck: Side) {
+        self.tell(Message::Unload(deck));
+    }
+
+    /// Puts a look on a deck, or takes it off.
+    pub fn wear(&self, deck: Side, look: Option<Look>) {
+        self.tell(Message::Wear(deck, look.map(Box::new)));
+    }
+
+    /// Plays a finished recording on the same way as the decks, from a moment on, in seconds. The
+    /// decks fade out. If it plays already, it only goes there.
+    pub fn play_mashup(&self, pcm: Arc<Pcm>, at: f64) {
+        self.tell(Message::PlayMashup(pcm, at));
+    }
+
+    pub fn pause_mashup(&self, paused: bool) {
+        self.tell(Message::PauseMashup(paused));
+    }
+
+    /// Ends it and closes its file soon after.
+    pub fn stop_mashup(&self) {
+        self.tell(Message::StopMashup);
     }
 
     pub fn play_pad(&self, pad: String, pcm: Arc<Pcm>, gain: f32, on_beat: bool) {
@@ -138,6 +182,8 @@ fn lock(state: &Mutex<State>) -> MutexGuard<'_, State> {
 
 struct Work {
     rig: Rig,
+    /// Somebody takes apart what lands here.
+    bin: SyncSender<Waste>,
     messages: Receiver<Message>,
     state: Arc<Mutex<State>>,
     outputs: Outputs,
@@ -180,6 +226,7 @@ impl Work {
             }
             self.open();
             let late = self.fill();
+            self.clear_up();
             if shown.elapsed() > Duration::from_millis(12) {
                 shown = Instant::now();
                 self.show(late);
@@ -192,6 +239,12 @@ impl Work {
         match message {
             Message::Act(action) => self.rig.act(action),
             Message::Load(deck, track) => self.rig.load(deck, track),
+            Message::Unload(deck) => self.rig.unload(deck),
+            Message::Decks(decks) => self.rig.add_decks(decks),
+            Message::Wear(deck, look) => self.rig.wear(deck, look),
+            Message::PlayMashup(pcm, at) => self.rig.play_mashup(pcm, at),
+            Message::PauseMashup(paused) => self.rig.pause_mashup(paused),
+            Message::StopMashup => self.rig.stop_mashup(),
             Message::Pad {
                 pad,
                 pcm,
@@ -219,6 +272,7 @@ impl Work {
         // The mix may have been told to change something without playing anything.
         let mut silence = [[0.0; 2]; BLOCK];
         self.rig.render(&mut silence, &mut [[0.0; 2]; BLOCK]);
+        self.clear_up();
         self.hand_over_piece();
         self.ears = None;
         self.others = None;
@@ -280,6 +334,13 @@ impl Work {
             if self.piece.len() >= PIECE {
                 self.hand_over_piece();
             }
+        }
+    }
+
+    fn clear_up(&mut self) {
+        for waste in self.rig.waste() {
+            // Full only if somebody loads songs faster than files can be closed.
+            let _ = self.bin.try_send(waste);
         }
     }
 
