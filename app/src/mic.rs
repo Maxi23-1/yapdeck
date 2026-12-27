@@ -192,11 +192,18 @@ impl App {
                 name: theirs.name,
             })
         };
+        // Its audio runs in a helper with a name that says nothing to anybody.
+        let discord = listener.path.contains("discord");
+        let program = if discord {
+            "Discord"
+        } else {
+            &listener.program
+        };
         // It may have started a moment ago, before its audio reached us.
         std::thread::sleep(std::time::Duration::from_millis(700));
         (!self.mic_status().live).then(|| Bypass {
-            program: listener.program.clone(),
-            discord: listener.path.contains("discord"),
+            program: program.to_owned(),
+            discord,
             microphone,
         })
     }

@@ -291,6 +291,9 @@
     color: var(--ink);
     font-weight: 650;
   }
+  .chips .voices:hover {
+    background: color-mix(in srgb, var(--accent) 86%, white);
+  }
   .chips .voices.on {
     background: var(--color);
     box-shadow: 0 0 0 2px var(--pane), 0 0 0 4px var(--text);

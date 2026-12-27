@@ -8,6 +8,7 @@ the engine stays in memory.
 crates/dsp       Effects, voice presets, clip rendering. Pure Rust, no I/O.
 crates/sources   Search, downloads, playlist links, library importers. Async, no UI.
 crates/bus       Shared-memory layout between the app and the Windows microphone component.
+crates/strong    The strong noise filter, a library that is downloaded on demand.
 crates/apo       Windows Audio Processing Object. Mixes the app's audio into the real microphone.
 crates/engine    Playback, mixing, devices, live voice chain.
 crates/studio    The sound editor: projects, their mixer, export and repairs.
@@ -37,9 +38,17 @@ no effects and makes no decisions. Each block it does one of three things:
 | Replace | app audio (the voice after noise suppression and effects, plus sounds) | about one block plus the filter and the effects |
 
 Windows has several places for such a component, and drivers differ in which ones they honour. The setup
-tries them from best to worst: once per device, per mode, per stream, and the way of Windows 7. After
-each one it records from the microphone, once like a recorder and once like a chat, and looks for the
-component's heartbeat, so "connected" means that it was seen working. If nothing works, the device is put back as it was.
+tries them from best to worst: once per device, after and then before the effects of others, per mode, per
+stream, and the way of Windows 7. After each one it records from the microphone like a recorder, like a chat
+and like a chat that wants no processing, and looks for the component's heartbeat, so "connected" means that
+it was seen working. If nothing works, the device is put back as it was.
+
+Programs can ask Windows for a microphone without any processing (`AUDCLNT_STREAMOPTIONS_RAW`), and then only
+the effects that sit on the whole device run. Discord does so with "Bypass System Audio Input Processing". If
+that place is taken, the setup settles for the best other one, and the app watches: when a program has a
+recording session on the microphone and the component shows no sign of life, the window names the program and
+explains what to change in it (`app/src/mixer/windows/listeners.rs`, `find_bypass` in `app/src/mic.rs`).
+Yapdeck never edits the settings of another program.
 
 If the app stops answering, the component fades back to the plain microphone.
 
@@ -48,7 +57,9 @@ If the app stops answering, the component fades back to the plain microphone.
 `crates/engine/src/noise.rs` puts three open-source filters behind one interface that takes 10 ms at 48 kHz:
 WebRTC's suppressor ([sonora](https://crates.io/crates/sonora)), RNNoise
 ([nnnoiseless](https://crates.io/crates/nnnoiseless)) and DeepFilterNet 3
-([deep-filter-rt](https://crates.io/crates/deep-filter-rt), with its model built in). It runs on the
+([deep-filter-rt](https://crates.io/crates/deep-filter-rt)). The last one weighs more than the rest of the app,
+so it is a library of its own, `crates/strong`, that `crates/sources` downloads from a release of this
+repository when somebody chooses it, and checks against a pinned checksum. All of this runs on the
 microphone thread, before the effects. A filter is made on a thread of its own, because loading the large
 model takes a moment, and dropped as soon as it is switched off.
 

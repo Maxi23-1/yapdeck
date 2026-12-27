@@ -98,6 +98,11 @@ impl Place {
         matches!(self, Place::Endpoint | Place::EndpointFirst)
     }
 
+    /// Whether Windows leaves this place out for programs that want no processing.
+    pub fn is_skippable(self) -> bool {
+        matches!(self, Place::Mode | Place::Stream)
+    }
+
     fn values(self) -> Option<&'static Values> {
         match self {
             Place::Endpoint | Place::EndpointFirst => Some(&ENDPOINT),

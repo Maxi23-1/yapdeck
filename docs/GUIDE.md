@@ -32,8 +32,22 @@ default while it runs.
 
 **Just for me** plays sounds only in your headphones.
 
-In Discord, turn off *Noise Suppression* and *Echo Cancellation*, or choose the *Studio* input
-profile. They treat most sounds as noise and remove them.
+### Discord
+
+Open **User Settings, Voice & Video** in Discord:
+
+1. **Input Device**: the same microphone as in Yapdeck.
+2. **Input Profile**: *Custom*, which shows the options below.
+3. **Bypass System Audio Input Processing**: off. While it is on, Discord takes the microphone before
+   Yapdeck can add anything, on microphones where another program holds the best place. The *Studio* profile
+   turns it on.
+4. **Noise Suppression**: *None*. It takes most sounds for noise and removes them. Turn *Echo Cancellation* off
+   too if you use headphones.
+
+You do not have to remember this. When a program records and leaves Yapdeck out, the bottom of the window says
+which one it is, and **Fix it** first looks for a better way into your microphone and then shows these steps,
+with a light that turns green as soon as your sounds get through. **Others can't hear you?** in **Settings,
+Audio and mic** opens the same window.
 
 ## Noise suppression
 
@@ -44,7 +58,7 @@ mixer. It cleans your voice before the effects and never touches your sounds.
 |---|---|---|---|
 | Light | Fans, hum and other steady noise | 17 ms | The noise suppressor of WebRTC, which browsers use in calls |
 | Balanced | Most noises | 20 ms | RNNoise, a small neural network |
-| Strong | Keyboards, dogs, traffic | 40 ms | DeepFilterNet 3, a larger neural network |
+| Strong | Keyboards, dogs, traffic | 40 ms | DeepFilterNet 3, a larger neural network. Yapdeck downloads it the first time you choose it, about 15 MB |
 
 - **Noise to remove** leaves some of the noise when you lower it, which sounds more natural.
 - **Silence when I'm not talking** closes the microphone between sentences.

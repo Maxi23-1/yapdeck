@@ -57,7 +57,8 @@ unsafe fn listen_in(
         {
             continue;
         }
-        let Some(path) = path_of(process) else {
+        // Parts of Windows listen for voice commands, and nobody waits for sounds there.
+        let Some(path) = path_of(process).filter(|path| !path.contains(r":\Windows\")) else {
             continue;
         };
         let listener = Listener {

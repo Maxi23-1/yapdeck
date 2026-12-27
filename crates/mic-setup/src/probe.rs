@@ -1,6 +1,9 @@
 //! Finds out whether Windows really runs the component on a microphone, by recording from it.
 
-use crate::is_attached;
+use crate::{
+    device::{is_attached, place_of},
+    Place,
+};
 use std::{
     sync::atomic::Ordering::Relaxed,
     thread::sleep,
@@ -69,6 +72,8 @@ pub fn probe(endpoint: &str) -> Probe {
 
 /// For a microphone that works otherwise.
 fn in_other_ways(endpoint: &str) -> Probe {
+    // Another program that is recording could hide this from the test below.
+    let is_skippable = place_of(endpoint).is_some_and(Place::is_skippable);
     for (way, without) in [
         (CHAT, Probe::NotInCalls),
         (UNPROCESSED, Probe::NotUnprocessed),
@@ -80,7 +85,11 @@ fn in_other_ways(endpoint: &str) -> Probe {
             return without;
         }
     }
-    Probe::Works
+    if is_skippable {
+        Probe::NotUnprocessed
+    } else {
+        Probe::Works
+    }
 }
 
 /// What a program tells Windows about its recording.

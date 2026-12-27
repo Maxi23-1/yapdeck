@@ -16,7 +16,7 @@
 Play any sound and change your voice in Discord, in games and in every other app, **through the microphone
 you already use**. No account, no subscription, no ads, nothing locked.
 
-![Playing sounds, switching voices, finding a sound online and giving it an effect](docs/images/demo.gif)
+![Playing sounds, cutting one in the editor, switching voices and finding a sound online](docs/images/demo.gif)
 
 ## So light you forget it is there
 
@@ -25,8 +25,8 @@ you already use**. No account, no subscription, no ads, nothing locked.
 - **0% CPU** when nothing plays, and 0.8% of one core while it changes your voice live.
 - Closing the window really closes it. An open window takes about 210 MB, nearly all of it the system's
   web view, and gives everything back when you close it.
-- A 19 MB installer. Two thirds of it is the neural network that removes noise, which only loads if you
-  turn it on.
+- An installer of about 7 MB. The one large part, a neural network that removes noise, is only downloaded if
+  you choose it.
 
 [How this was measured](docs/BENCHMARKS.md), with every number and the ones that do not favor us.
 
@@ -36,6 +36,9 @@ you already use**. No account, no subscription, no ads, nothing locked.
 
 On Windows, Yapdeck mixes into your real microphone. On macOS and Linux, which offer no way to do that, it
 sets up a virtual one for you. [How it works](#how-the-real-microphone-works).
+
+And if a program still leaves Yapdeck out, which Discord can do with one of its settings, Yapdeck notices,
+says which program it is, and shows how to fix it step by step until the light turns green.
 
 ## An editor that does not need a manual
 
@@ -59,11 +62,11 @@ Drag any sound out of Yapdeck and drop it into a chat: it arrives as a file.
 ![All 196 voices, each with its own creature](docs/images/wall.png)
 
 Helium, Nervous Goat, Walkie-Talkie, Late-Night DJ, a whole shelf of **autotune**, and voices that **sing a tune
-while you just talk**. Every one can be taken apart in the voice
-lab, with pitch, formants, autotune, vocoder, harmonies, distortion, reverb and more: 33 effects to stack,
-save and share. It all runs on your computer, so your voice never leaves it.
+while you just talk**. Every one can be taken apart in the voice lab, with pitch, formants, autotune,
+vocoder, harmonies, distortion, reverb and more: 33 effects to stack, save and share. It all runs on your
+computer, so your voice never leaves it.
 
-![The voices screen](docs/images/voices.png)
+![The autotune voices](docs/images/voices.png)
 
 ## Every sound on the internet
 
@@ -74,6 +77,8 @@ save and share. It all runs on your computer, so your voice never leaves it.
 - **Trim it and ruin it**: Demon, Nightcore, Deep Fried, Underwater and over forty more, before you add it.
 - **Moving in?** It brings your sounds from Soundpad and Soundux.
 - **Share a collection** with your friends as one file. They double-click it and have every sound.
+- **Play as many as you like at once.** Each one has its own pause and stop, on its pad and in a list of
+  everything that is playing.
 - Global hotkeys that work inside games, collections, favorites, push to talk that presses itself, and
   loudness evened out so that no sound is ten times louder than the next.
 
@@ -81,16 +86,16 @@ save and share. It all runs on your computer, so your voice never leaves it.
 
 On Windows, every app gets its own strip: how loud it is, up to **500%**, where it plays, and whether **your
 friends hear it too**. Any of the 196 voices works on an app as well: turn the whole call into goats, or your
-favorite song into a walkie-talkie. Send your music into the call without a virtual cable, keep the game in your headphones and the
-music on your speakers, and mute your microphone with one key.
+favorite song into a walkie-talkie. Send your music into the call without a virtual cable, keep the game in
+your headphones and the music on your speakers, and mute your microphone with one key.
 
 ## Your voice without the noise
 
 Fans, keyboards, dogs, traffic: Yapdeck takes them out of your microphone before anybody hears them, in
 every app at once. Pick one of three open-source filters, from the featherweight one that browsers use to
-[DeepFilterNet](https://github.com/Rikorose/DeepFilterNet), a neural network. All of them run on your
-computer, for free and without a time limit, and none of them touches your sounds. It is off until you
-want it.
+[DeepFilterNet](https://github.com/Rikorose/DeepFilterNet), a neural network that arrives as a separate
+download of 15 MB, only if you choose it. All of them run on your computer, for free and without a time
+limit, and none of them touches your sounds. It is off until you want it.
 
 ## On your phone and your Stream Deck
 
@@ -107,6 +112,7 @@ your pads and voices on the keys.
 | Open source | ✅ | ❌ | ❌ | ✅ |
 | Soundboard | ✅ | ✅ | ✅ | ✅ |
 | Live voice changer | ✅ | ✅ | ❌ | ❌ |
+| Editor with several tracks and effects | ✅ | ❌ | ❌ | ❌ |
 | Voices without paying | **All 196** | A selection that rotates daily [¹] | – | – |
 | Make your own voices without paying | ✅ | ❌ [¹] | – | – |
 | Sounds without paying | **Unlimited** | One soundboard, limited slots [¹] | – | Unlimited |

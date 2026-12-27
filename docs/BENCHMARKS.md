@@ -13,7 +13,7 @@ Taken on 26 December 2026 on one computer: Ryzen 7 5800X, Windows 11 build 26300
 | Tray, playing an MP3 of 5:23 | **0.2%**, **9 MB** | 1.4%, 67 MB | not measured |
 | Tray, changing the voice live | 0.8%, 12 MB | – | – |
 | Window open, nothing playing | 0%, 210 to 220 MB | 0%, **58 MB** | 0%, 234 MB |
-| Installer | 5.9 MB, and 18.7 MB since 0.2.0 | through Steam | 6.4 MB |
+| Installer | 5.9 MB, and 6.8 MB in 0.3.0 | through Steam | 6.4 MB |
 
 ## What to keep in mind
 
@@ -25,6 +25,8 @@ Taken on 26 December 2026 on one computer: Ryzen 7 5800X, Windows 11 build 26300
   Ghost*, takes about 2% of a core in the engine's own benchmark.
 - Version 0.2.0 added noise suppression, off by default. It still takes 7 MB in the tray. Cleaning a voice
   with the *Strong* filter took about 8% of a core and 22 MB, and *Balanced* 1.6% and 12 MB.
+- The installer of 0.2.0 was 18.7 MB, because it carried the neural network of the *Strong* filter. Since
+  0.3.0 that is a separate download of about 15 MB for those who choose it.
 - It is one computer and one afternoon. Your numbers will differ, their order probably not.
 
 ## Do it yourself
