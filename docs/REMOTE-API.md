@@ -89,7 +89,7 @@ are off: it is the voice that would come on.
 
 ### Volume
 
-`{ "monitor": number, "mic": number }`, both 0 to 1.5. `monitor` is how loud sounds are in the user's
+`{ "monitor": number, "mic": number }`, both 0 to 5. `monitor` is how loud sounds are in the user's
 headphones, `mic` how loud they are for other people.
 
 ### Playing
@@ -138,7 +138,7 @@ The calls below are `POST` with a JSON body (`Content-Type: application/json`). 
 | `/api/voice` | `{"voice": id}` or `{"voice": null}` | Picks a voice and switches effects on. `null` switches them off. |
 | `/api/voice-on` | `{"on": boolean}` or `{}` | Switches effects on or off with the current voice. `{}` flips them. |
 | `/api/hear-self` | `{"on": boolean}` or `{}` | Lets you hear your own voice, or stops it. `{}` flips it. |
-| `/api/volume` | `{"monitor": number, "mic": number}` | Either field may be left out. Values are limited to 0 to 1.5. |
+| `/api/volume` | `{"monitor": number, "mic": number}` | Either field may be left out. Values are limited to 0 to 5. |
 
 Example:
 

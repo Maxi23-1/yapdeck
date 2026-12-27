@@ -57,6 +57,12 @@ save and share. It all runs on your computer, so your voice never leaves it.
 - Global hotkeys that work inside games, collections, favorites, push to talk that presses itself, and
   loudness evened out so that no sound is ten times louder than the next.
 
+## A mixer for everything else
+
+On Windows, every app gets its own strip: how loud it is, where it plays, and whether **your friends hear it
+too**. Send your music into the call without a virtual cable, keep the game in your headphones and the
+music on your speakers, and mute your microphone with one key.
+
 ## On your phone and your Stream Deck
 
 ![Yapdeck on two phones and on Stream Deck keys](docs/images/remote.png)

@@ -4,7 +4,7 @@ use crate::{
     devices::{self, Direction, OpenStream},
     outlet::{LiveFeed, Outlet, Voice},
     resample::Resampler,
-    soft_clip, Meters, RATE,
+    soft_clip, Limiter, Meters, RATE,
 };
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::{
@@ -131,6 +131,7 @@ fn mixer(
     let mut resampler = (rate != RATE).then(|| Resampler::<2>::new(RATE as f64, rate as f64));
     let mut chunk = [0.0f32; 128];
     let mut position = chunk.len();
+    let mut limiter = Limiter::new(rate);
     move |out| {
         while let Ok(message) = inbox.pop() {
             match message {
@@ -164,6 +165,7 @@ fn mixer(
                 out[frame * 2 + 1] += sample;
             });
         }
+        limiter.stereo(out);
         let mut peak = 0.0f32;
         for sample in out.iter_mut() {
             *sample = soft_clip(*sample);

@@ -15,7 +15,7 @@ import { call, listen } from "./bridge";
 import { setLanguage, t, type Key } from "./i18n.svelte";
 import { PALETTE, hashColor, paint } from "./palette";
 
-export type Page = "sounds" | "voices" | "discover" | "settings";
+export type Page = "sounds" | "voices" | "mixer" | "discover" | "settings";
 
 const SILENT: Levels = {
   mic: 0,
@@ -39,6 +39,8 @@ class App {
   devices = $state.raw<Boot["devices"]>({ inputs: [], outputs: [] });
   mic = $state.raw<Boot["mic"]>({ supported: false, attached: false, outdated: false, live: false });
   voice = $state.raw<Boot["voice"]>({ on: false, current: null, hearSelf: false });
+
+  mixer = $state.raw<Boot["mixer"]>({ micMuted: false, soundsMuted: false, sharing: [] });
 
   playing = $state.raw<Playing[]>([]);
   levels = $state.raw<Levels>(SILENT);
@@ -65,6 +67,7 @@ export type Sheet =
   | { type: "files"; files: import("./api").LocalFile[]; title: string }
   | { type: "collection"; collection: Collection | null; adding?: Id[] }
   | { type: "add" }
+  | { type: "hotkey"; sound: Id }
   | { type: "tools"; retry: () => void }
   | { type: "update" }
   | { type: "lab" };
@@ -102,6 +105,7 @@ const ERRORS: Record<string, Key> = {
   unsupported: "error.unsupported",
   changed: "error.changed",
   io: "error.io",
+  incompatible: "error.incompatible",
 };
 
 export function describe(error: unknown): string {
@@ -132,6 +136,7 @@ export async function start() {
     devices: boot.devices,
     mic: boot.mic,
     voice: boot.voice,
+    mixer: boot.mixer,
     update: boot.update,
   });
   applySettings(boot.settings);
@@ -153,6 +158,7 @@ export async function start() {
     app.mic = mic;
     wake();
   });
+  listen("mixer", (mixer) => (app.mixer = mixer));
   listen("playing", (playing) => {
     app.playing = playing;
     wake();

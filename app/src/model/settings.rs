@@ -78,6 +78,7 @@ pub struct Settings {
     pub next_voice_key: Option<String>,
     pub previous_voice_key: Option<String>,
     pub mute_sounds_key: Option<String>,
+    pub mute_mic_key: Option<String>,
     pub show_key: Option<String>,
     pub theme: Theme,
     pub accent: u8,
@@ -128,6 +129,7 @@ impl Default for Settings {
             next_voice_key: None,
             previous_voice_key: None,
             mute_sounds_key: None,
+            mute_mic_key: None,
             show_key: None,
             theme: Theme::Dark,
             accent: 0,
@@ -157,9 +159,10 @@ impl Settings {
                 default
             };
         };
-        limit(&mut self.monitor_volume, 0.0, 1.5, 0.7);
-        limit(&mut self.mic_volume, 0.0, 1.5, 0.8);
-        limit(&mut self.voice_volume, 0.0, 1.5, 1.0);
+        limit(&mut self.monitor_volume, 0.0, 5.0, 0.7);
+        limit(&mut self.mic_volume, 0.0, 5.0, 0.8);
+        // The component in the microphone goes no further.
+        limit(&mut self.voice_volume, 0.0, 4.0, 1.0);
         limit(&mut self.target_loudness, -40.0, -6.0, -16.0);
         limit(&mut self.duck_sounds, 0.0, 30.0, 0.0);
         limit(&mut self.stop_fade, 0.0, 5000.0, 120.0);
@@ -210,7 +213,7 @@ mod tests {
         let file: SettingsFile = serde_json::from_str(text).unwrap();
         let file = file.ready();
         assert_eq!(file.remote_key, "abc");
-        assert_eq!(file.settings.mic_volume, 1.5);
+        assert_eq!(file.settings.mic_volume, 5.0);
         assert_eq!(file.settings.route, Route::Off);
         assert!(file.settings.close_to_tray);
     }

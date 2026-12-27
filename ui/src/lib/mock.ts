@@ -1,6 +1,6 @@
 // Stands in for the Rust side when the interface runs in a plain browser during development.
 
-import type { Boot, Commands, EffectSpec, Events, Levels, Playing, Settings, Sound, Voice } from "./api";
+import type { Boot, Commands, EffectSpec, Events, Levels, MixerProgram, Playing, Settings, Sound, Voice } from "./api";
 import presets from "../../../crates/dsp/presets/voices.json";
 import clips from "../../../crates/dsp/presets/clips.json";
 
@@ -14,7 +14,7 @@ const settings: Settings = {
   muteVoiceWhilePlaying: false, duckSounds: 0, stopFade: 60,
   defaultMode: "restart", soloByDefault: false, autoTalk: false, talkKey: null,
   hotkeysEnabled: true, stopKey: "Numpad0", voiceKey: "F8", hearSelfKey: null, randomKey: null,
-  nextVoiceKey: null, previousVoiceKey: null, muteSoundsKey: null, showKey: null,
+  nextVoiceKey: null, previousVoiceKey: null, muteSoundsKey: null, muteMicKey: null, showKey: null,
   theme: (params.get("theme") as Settings["theme"]) ?? "dark", accent: 9,
   padSize: (params.get("size") as Settings["padSize"]) ?? "medium",
   padStyle: (params.get("style") as Settings["padStyle"]) ?? "tile",
@@ -87,6 +87,12 @@ function emit<K extends keyof Events>(event: K, payload: Events[K]) {
 let playing: (Playing & { at: number })[] = [];
 let voice: Boot["voice"] = { on: params.has("voice"), current: params.get("voice") || "clean", hearSelf: false };
 let nextId = 1;
+let mixerState: Boot["mixer"] = { micMuted: false, soundsMuted: false, sharing: [] };
+const program = (id: string, name: string, volume: number, active = true): MixerProgram => ({ id, name, volume, muted: false, level: 0, active, output: null, shared: null });
+const programs = [program("discord", "Discord", 1), program("chrome", "Google Chrome", 0.6), program("spotify", "Spotify", 0.35), program("game", "Counter-Strike 2", 0.8), program("steam", "Steam Client WebHelper", 1, false), program("system", "system", 0.5, false)];
+const master = { volume: 0.62, muted: false, level: 0 };
+const programOf = (id: string) => programs.find((item) => item.id === id)!;
+const setMixer = (change: Partial<Boot["mixer"]>) => { mixerState = { ...mixerState, ...change }; emit("mixer", mixerState); };
 const now = () => performance.now() / 1000;
 
 function advance(): Playing[] {
@@ -108,7 +114,7 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
   boot: () => ({
     version: "0.1.0", platform: "windows", sounds, collections, voices, effects, clipPresets: clips, settings,
     devices: { inputs: [{ id: "a", name: "Microphone (USB headset)", isDefault: true, isVirtual: false }], outputs: [{ id: "b", name: "Headphones (USB headset)", isDefault: true, isVirtual: false }, { id: "c", name: "CABLE Input", isDefault: false, isVirtual: true }] },
-    mic: { supported: true, attached: !params.has("unset"), outdated: false, live: !params.has("unset") }, voice,
+    mic: { supported: true, attached: !params.has("unset"), outdated: false, live: !params.has("unset") }, voice, mixer: mixerState,
     update: params.has("update") ? { version: "0.2.0", notes: "Downloads are much faster.\nCollections update at once." } : null,
   }),
   tick: () => ({ levels: levels(), playing: advance(), live: true }),
@@ -134,6 +140,33 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
   devices: () => (table.boot!({}) as Boot).devices,
   mic_status: () => (table.boot!({}) as Boot).mic,
   attach_mic: () => ({ supported: true, attached: true, outdated: false, live: true }),
+  check_mic: () => params.get("check") ?? "works",
+  mixer: () => {
+    const beat = (at: number) => Math.abs(Math.sin(now() * (3 + at)) * Math.sin(now() * 1.3 + at));
+    return {
+      supported: !params.has("nomixer"),
+      master: params.has("nomixer") ? null : { ...master, level: beat(1) * master.volume },
+      programs: params.has("nomixer") ? [] : programs.map((item, at) => ({ ...item, level: item.active && !item.muted ? beat(at) * item.volume : 0 })),
+    };
+  },
+  mute_mic: ({ on }) => setMixer({ micMuted: on }),
+  mute_sounds: ({ on }) => setMixer({ soundsMuted: on }),
+  set_program_volume: ({ id, volume }) => void (programOf(id).volume = volume),
+  set_program_muted: ({ id, muted }) => void (programOf(id).muted = muted),
+  set_program_output: ({ id, output }) => void (programOf(id).output = output),
+  share_program: ({ id, level }) => { programOf(id).shared = level; setMixer({ sharing: programs.filter((item) => item.shared !== null).map((item) => item.name) }); },
+  set_master: ({ volume, muted }) => { if (volume !== null) master.volume = volume; if (muted !== null) master.muted = muted; },
+  program_icon: () => new ArrayBuffer(0),
+  update_sounds: ({ ids, patch }) => { sounds = sounds.map((item) => (ids.includes(item.id) ? { ...item, ...patch } : item)); emit("library", { sounds, collections }); },
+  assign: ({ ids, collection, on }) => { sounds = sounds.map((item) => (ids.includes(item.id) ? { ...item, collections: [...item.collections.filter((id) => id !== collection), ...(on ? [collection] : [])] } : item)); emit("library", { sounds, collections }); },
+  delete_sounds: ({ ids }) => { sounds = sounds.filter((item) => !ids.includes(item.id)); },
+  apply_edit: ({ id, edit }) => { sounds = sounds.map((item) => (item.id === id ? { ...item, edit } : item)); return sounds.find((item) => item.id === id); },
+  duplicate_sounds: ({ ids }) => {
+    const copies = sounds.filter((item) => ids.includes(item.id)).map((item) => ({ ...item, id: `${item.id}-${nextId++}`, title: `${item.title} 2`, hotkey: null }));
+    sounds = sounds.flatMap((item) => [item, ...copies.filter((copy) => copy.id.startsWith(`${item.id}-`))]);
+    emit("library", { sounds, collections });
+    return copies;
+  },
   remote_info: () => ({ running: true, urls: ["http://192.168.0.20:7920/?key=x"], qr: null, clients: 1 }),
   storage: () => ({ sounds: 48e6, cache: 2e6, path: "C:\\Users\\you\\AppData\\Roaming\\Yapdeck" }),
   running_programs: () => [{ program: "game.exe", title: "Game" }],

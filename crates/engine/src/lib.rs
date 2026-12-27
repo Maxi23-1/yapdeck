@@ -5,6 +5,7 @@
 
 mod decode;
 mod devices;
+mod limiter;
 mod mic;
 mod monitor;
 mod outlet;
@@ -14,6 +15,7 @@ mod resample;
 pub use decode::{analyse, bars, decode_all, write_wav, Analysis, Decoder};
 pub use devices::{list as list_devices, raw_id, DeviceInfo, DeviceList, Direction};
 
+use limiter::Limiter;
 use mic::{MicMessage, MicSettings, MicThread};
 use monitor::Monitor;
 use outlet::AtomicF32;
@@ -274,6 +276,18 @@ impl Engine {
         self.tell_mic(MicMessage::Record(None));
     }
 
+    /// Sends a program's audio to others along with your voice, until the result is dropped.
+    /// Returns where to write it: mono at [`RATE`].
+    pub fn share(&self, gain: f32) -> (rtrb::Producer<f32>, Share) {
+        // Half a second, which is only ever used while nothing records.
+        let (tx, rx) = rtrb::RingBuffer::new(RATE as usize / 2);
+        let id = self.next_id.fetch_add(1, Relaxed);
+        let gain = Arc::new(AtomicF32::new(gain));
+        self.tell_mic(MicMessage::Share(id, rx, gain.clone()));
+        let mic = self.mic.clone();
+        (tx, Share { id, gain, mic })
+    }
+
     /// Reads the meters and starts a new measurement.
     pub fn levels(&self) -> Levels {
         Levels {
@@ -293,6 +307,25 @@ impl Engine {
 
     fn tell_mic(&self, message: MicMessage) {
         let _ = self.mic.send(message);
+    }
+}
+
+/// A program that others hear. See [`Engine::share`].
+pub struct Share {
+    id: u64,
+    gain: Arc<AtomicF32>,
+    mic: Sender<MicMessage>,
+}
+
+impl Share {
+    pub fn set_gain(&self, gain: f32) {
+        self.gain.set(gain);
+    }
+}
+
+impl Drop for Share {
+    fn drop(&mut self) {
+        let _ = self.mic.send(MicMessage::Unshare(self.id));
     }
 }
 

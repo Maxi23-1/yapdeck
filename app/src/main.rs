@@ -18,6 +18,7 @@ mod gain;
 mod hotkeys;
 mod imports;
 mod mic;
+mod mixer;
 mod model;
 mod patch;
 mod paths;

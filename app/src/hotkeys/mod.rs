@@ -35,6 +35,7 @@ pub enum Action {
     NextVoice,
     PreviousVoice,
     MuteSounds,
+    MuteMic,
     Show,
 }
 
@@ -83,6 +84,7 @@ impl App {
         bind(&settings.next_voice_key, Action::NextVoice);
         bind(&settings.previous_voice_key, Action::PreviousVoice);
         bind(&settings.mute_sounds_key, Action::MuteSounds);
+        bind(&settings.mute_mic_key, Action::MuteMic);
         bind(&settings.show_key, Action::Show);
         {
             let library = lock(&self.library);
@@ -154,6 +156,10 @@ impl App {
             }
             Action::MuteSounds => {
                 self.toggle_mute();
+                Ok(())
+            }
+            Action::MuteMic => {
+                self.mute_mic(None);
                 Ok(())
             }
             Action::Show => {

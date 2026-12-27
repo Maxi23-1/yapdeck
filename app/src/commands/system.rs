@@ -1,7 +1,8 @@
 use super::{slowly, Yapdeck};
 use crate::{
     error::{AppError, Result},
-    mic::MicStatus,
+    mic::{MicCheck, MicStatus},
+    mixer::MixerState,
     model::{Collection, Settings, Sound, Voice},
     patch::Patch,
     paths::folder_size,
@@ -31,6 +32,7 @@ pub struct Boot {
     devices: DeviceList,
     mic: MicStatus,
     voice: VoiceState,
+    mixer: MixerState,
     update: Option<Available>,
 }
 
@@ -54,6 +56,7 @@ pub async fn boot(handle: AppHandle) -> Result<Boot> {
             devices: app.mic.devices(),
             mic: app.mic_status(),
             voice: app.voice_state(),
+            mixer: app.mixer_state(),
             update: app.updates.found(),
         })
     })
@@ -87,6 +90,11 @@ pub async fn mic_status(handle: AppHandle) -> Result<MicStatus> {
 #[command]
 pub async fn attach_mic(handle: AppHandle) -> Result<MicStatus> {
     slowly(handle, |app| app.attach_mic()).await
+}
+
+#[command]
+pub async fn check_mic(handle: AppHandle) -> Result<MicCheck> {
+    slowly(handle, |app| Ok(app.check_mic())).await
 }
 
 #[command]

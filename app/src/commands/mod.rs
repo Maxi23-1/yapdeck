@@ -2,6 +2,7 @@
 
 mod finding;
 mod library;
+mod mixer;
 mod playing;
 mod system;
 mod voice;
@@ -37,6 +38,7 @@ pub fn register(builder: Builder<Wry>) -> Builder<Wry> {
         library::update_sound,
         library::update_sounds,
         library::assign,
+        library::duplicate_sounds,
         library::delete_sounds,
         library::restore_sounds,
         library::reorder_sounds,
@@ -86,6 +88,16 @@ pub fn register(builder: Builder<Wry>) -> Builder<Wry> {
         system::mic_status,
         system::attach_mic,
         system::detach_mic,
+        system::check_mic,
+        mixer::mixer,
+        mixer::mute_mic,
+        mixer::mute_sounds,
+        mixer::set_program_volume,
+        mixer::set_program_muted,
+        mixer::set_program_output,
+        mixer::share_program,
+        mixer::set_master,
+        mixer::program_icon,
         system::suspend_hotkeys,
         system::running_programs,
         system::remote_info,

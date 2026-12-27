@@ -14,7 +14,7 @@ use crate::{
 };
 use tauri_plugin_autostart::ManagerExt;
 
-fn hotkeys(settings: &Settings) -> (bool, [&Option<String>; 8]) {
+fn hotkeys(settings: &Settings) -> (bool, [&Option<String>; 9]) {
     (
         settings.hotkeys_enabled,
         [
@@ -25,6 +25,7 @@ fn hotkeys(settings: &Settings) -> (bool, [&Option<String>; 8]) {
             &settings.next_voice_key,
             &settings.previous_voice_key,
             &settings.mute_sounds_key,
+            &settings.mute_mic_key,
             &settings.show_key,
         ],
     )
@@ -133,7 +134,11 @@ impl App {
             input: settings.input,
             monitor_volume: settings.monitor_volume * sounds,
             mic_volume: settings.mic_volume * sounds,
-            voice_volume: settings.voice_volume,
+            voice_volume: if self.is_mic_muted() {
+                0.0
+            } else {
+                settings.voice_volume
+            },
             mute_voice_while_playing: settings.mute_voice_while_playing,
             duck: gain::from_db(-settings.duck_sounds),
         }

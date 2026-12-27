@@ -36,6 +36,11 @@ pub fn assign(app: Yapdeck, ids: Vec<Id>, collection: Id, on: bool) -> Result<()
 }
 
 #[command]
+pub async fn duplicate_sounds(handle: AppHandle, ids: Vec<Id>) -> Result<Vec<Sound>> {
+    slowly(handle, move |app| app.duplicate_sounds(&ids)).await
+}
+
+#[command]
 pub fn delete_sounds(app: Yapdeck, ids: Vec<Id>) {
     app.delete_sounds(&ids);
 }

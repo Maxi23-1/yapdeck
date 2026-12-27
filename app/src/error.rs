@@ -34,6 +34,15 @@ impl AppError {
         }
     }
 
+    /// The microphone does not take the component, whatever is tried.
+    #[cfg(windows)]
+    pub fn incompatible() -> Self {
+        Self {
+            kind: "incompatible",
+            detail: None,
+        }
+    }
+
     pub fn unsupported(detail: impl ToString) -> Self {
         Self::new("unsupported", detail)
     }

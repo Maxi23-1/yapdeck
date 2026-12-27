@@ -207,6 +207,11 @@ impl LiveFeed {
         }
     }
 
+    pub fn set_rates(&mut self, from: u32, to: u32) {
+        self.step = from as f64 / to as f64;
+        self.resampler = Resampler::new(from as f64, to as f64);
+    }
+
     /// Calls `write` with each output sample.
     pub fn pull(&mut self, frames: usize, mut write: impl FnMut(usize, f32)) {
         let queued = self.ring.slots() as f64;

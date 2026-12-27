@@ -366,6 +366,7 @@ impl App {
         }
         self.apply_audio_settings();
         self.refresh_talk();
+        self.announce_mixer();
     }
 
     pub fn is_muted(&self) -> bool {

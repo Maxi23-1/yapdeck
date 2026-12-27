@@ -329,6 +329,7 @@ dialog h2 { margin: 20px 0 9px; font-size: 14px; font-weight: 640; color: var(--
 .line p { font-size: 13.5px; line-height: 1.35; color: var(--dim); }
 .level { display: flex; align-items: center; gap: 14px; height: 44px; color: var(--dim); }
 input[type=range] { flex: 1; min-width: 0; height: 44px; margin: 0; background: none; -webkit-appearance: none; appearance: none; touch-action: pan-y; }
+input.boost { background: linear-gradient(var(--dim), var(--dim)) center / 2px 20px no-repeat; }
 input[type=range]::-webkit-slider-runnable-track { height: 8px; border-radius: 9px; background: linear-gradient(90deg, var(--accent) var(--at), var(--hover) var(--at)); }
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -9px; border-radius: 50%; background: var(--solid); box-shadow: 0 1px 5px rgb(0 0 0 / .35); }
 .level .num { width: 44px; text-align: end; font-weight: 600; }
@@ -1056,26 +1057,33 @@ function switchButton(label, isOn, change) {
 
 function volumeLine(name, iconName, label) {
   const line = el("label", "level");
-  line.innerHTML = `${icon(iconName, 22)}<input type="range" min="0" max="1.5" step="0.01"><span class="num"></span>`;
+  line.innerHTML = `${icon(iconName, 22)}<input type="range" class="boost" min="0" max="1" step="0.005"><span class="num"></span>`;
   const [, slider, value] = line.children;
   slider.setAttribute("aria-label", label);
-  const show = () => {
-    slider.style.setProperty("--at", `${(slider.value / 1.5) * 100}%`);
-    value.textContent = `${Math.round(slider.value * 100)}%`;
+  // 100% sits in the middle, and 500% at the end.
+  const level = () => {
+    const at = Number(slider.value);
+    if (Math.abs(at - 0.5) < 0.025) return 1;
+    return Math.round((at < 0.5 ? at * 2 : at * 8 - 3) * 100) / 100;
   };
-  slider.value = state.volume[name];
+  const place = (value) => (slider.value = value <= 1 ? value / 2 : (value + 3) / 8);
+  const show = () => {
+    slider.style.setProperty("--at", `${slider.value * 100}%`);
+    value.textContent = `${Math.round(level() * 100)}%`;
+  };
+  place(state.volume[name]);
   show();
   let waiting = 0;
   slider.oninput = () => {
     show();
     waiting ||= setTimeout(() => {
       waiting = 0;
-      send({ type: "volume", [name]: Number(slider.value) });
+      send({ type: "volume", [name]: level() });
     }, 60);
   };
   line.sync = () => {
     if (waiting || slider.matches(":active")) return;
-    slider.value = state.volume[name];
+    place(state.volume[name]);
     show();
   };
   return line;

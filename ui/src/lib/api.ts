@@ -133,9 +133,11 @@ export interface Settings {
   /** direct: into the real microphone (Windows). virtual: through a cable. off: only your headphones. */
   route: "direct" | "virtual" | "off";
   virtualOutput: string | null;
-  /** 0 to 1.5 */
+  /** How loud sounds are for you, 0 to 5. 1 is the normal level. */
   monitorVolume: number;
+  /** How loud sounds are for others, 0 to 5. */
   micVolume: number;
+  /** How loud your voice is for others, 0 to 4. */
   voiceVolume: number;
   matchLoudness: boolean;
   /** LUFS */
@@ -160,6 +162,7 @@ export interface Settings {
   nextVoiceKey: string | null;
   previousVoiceKey: string | null;
   muteSoundsKey: string | null;
+  muteMicKey: string | null;
   showKey: string | null;
   // Look
   theme: Theme;
@@ -204,6 +207,47 @@ export interface MicStatus {
   live: boolean;
 }
 
+/**
+ * What other programs get from the chosen microphone. works: sounds and effects. ignored: only the
+ * plain microphone. closed: nothing, it is unplugged, switched off or not allowed.
+ */
+export type MicCheck = "works" | "ignored" | "closed";
+
+/** Every running copy of one program that can make sound. */
+export interface MixerProgram {
+  id: string;
+  name: string;
+  /** How loud it is for you, 0 to 1. The system allows no more. */
+  volume: number;
+  muted: boolean;
+  /** Peak right now, 0 to 1. */
+  level: number;
+  /** Has a sound stream open, even if it is silent. */
+  active: boolean;
+  /** Id of the output device chosen for it, or null for the system's default. */
+  output: string | null;
+  /** How loud others hear it, 0 to 5, or null if they do not. */
+  shared: number | null;
+}
+
+export interface MixerView {
+  /** Whether this system lets one program change the volume of others. Only Windows does. */
+  supported: boolean;
+  /** The system's own volume. */
+  master: { volume: number; muted: boolean; level: number } | null;
+  /** Sorted. The one with id "system" is the system's own beeps. */
+  programs: MixerProgram[];
+}
+
+/** What is out of the ordinary in the mixer, shown wherever the user is. */
+export interface MixerState {
+  micMuted: boolean;
+  /** Your sounds are muted, for you and for others. */
+  soundsMuted: boolean;
+  /** Names of the programs that others hear. */
+  sharing: string[];
+}
+
 export interface VoiceState {
   on: boolean;
   current: Id | null;
@@ -240,6 +284,7 @@ export interface Boot {
   devices: { inputs: Device[]; outputs: Device[] };
   mic: MicStatus;
   voice: VoiceState;
+  mixer: MixerState;
   update: Update | null;
 }
 
@@ -339,7 +384,7 @@ export interface RemoteInfo {
 }
 
 export interface AppError {
-  /** offline, timeout, blocked, notFound, needsTools, unsupported, changed, io, declined, other */
+  /** offline, timeout, blocked, notFound, needsTools, unsupported, changed, io, declined, incompatible, other */
   kind: string;
   detail?: string;
 }
@@ -381,6 +426,8 @@ export interface Commands {
   update_sounds: [{ ids: Id[]; patch: Partial<Sound> }, void];
   /** Adds or removes sounds from one collection. */
   assign: [{ ids: Id[]; collection: Id; on: boolean }, void];
+  /** Puts a copy next to each one, with its own files and without its hotkey. */
+  duplicate_sounds: [{ ids: Id[] }, Sound[]];
   /** Moves to a bin that is emptied on exit, so it can be undone. */
   delete_sounds: [{ ids: Id[] }, void];
   restore_sounds: [{ ids: Id[] }, void];
@@ -442,9 +489,28 @@ export interface Commands {
   devices: [{}, Boot["devices"]];
   watch_mic: [{ on: boolean }, void];
   mic_status: [{}, MicStatus];
-  /** Shows the Windows permission prompt. Fails with kind "declined" if refused. */
+  /**
+   * Shows the Windows permission prompt. Fails with kind "declined" if refused, and "incompatible"
+   * if the microphone does not take the component in any way. Can take 20 seconds.
+   */
   attach_mic: [{}, MicStatus];
   detach_mic: [{}, MicStatus];
+  /** Records for up to a few seconds to see what other programs get. */
+  check_mic: [{}, MicCheck];
+
+  // Mixer
+  /** Polled many times a second while the mixer is on screen. */
+  mixer: [{}, MixerView];
+  mute_mic: [{ on: boolean }, void];
+  mute_sounds: [{ on: boolean }, void];
+  set_program_volume: [{ id: string; volume: number }, void];
+  set_program_muted: [{ id: string; muted: boolean }, void];
+  set_program_output: [{ id: string; output: string | null }, void];
+  /** Lets others hear a program at this level, 0 to 5, or stops it with null. */
+  share_program: [{ id: string; name: string; level: number | null }, void];
+  set_master: [{ volume: number | null; muted: boolean | null }, void];
+  /** A PNG file. Empty if there is no icon. */
+  program_icon: [{ id: string }, ArrayBuffer];
   /** Turns global hotkeys off while a new one is being recorded in the window. */
   suspend_hotkeys: [{ on: boolean }, void];
   running_programs: [{}, { program: string; title: string }[]];
@@ -473,6 +539,7 @@ export interface Events {
   playing: Playing[];
   devices: Boot["devices"];
   mic: MicStatus;
+  mixer: MixerState;
   import: ImportProgress;
   tools: number;
   /** A sound could not be played, a hotkey could not be registered, and so on. */

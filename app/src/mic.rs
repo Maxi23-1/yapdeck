@@ -19,6 +19,19 @@ pub struct MicStatus {
     pub live: bool,
 }
 
+/// What other programs get from the chosen microphone.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub enum MicCheck {
+    /// Your sounds and effects.
+    Works,
+    /// Only the microphone itself: Windows leaves the component out.
+    Ignored,
+    /// Nothing: it is unplugged, switched off or not allowed.
+    Closed,
+}
+
 /// What was last learned from the system, because asking takes tens of milliseconds.
 #[derive(Default)]
 pub struct Mic {
@@ -123,6 +136,11 @@ impl App {
         Ok(self.mic_status())
     }
 
+    /// Records from the chosen microphone for a moment to see what other programs get from it.
+    pub fn check_mic(&self) -> MicCheck {
+        component::check(self.settings().input.as_deref())
+    }
+
     pub fn detach_mic(&self) -> Result<MicStatus> {
         component::detach()?;
         self.refresh_devices();
@@ -135,7 +153,9 @@ mod component {
     use super::*;
     use std::path::PathBuf;
     use yapdeck_engine::{raw_id, Direction};
-    use yapdeck_mic_setup::{endpoint_guid, is_attached, is_current, run_elevated, Outcome};
+    use yapdeck_mic_setup::{
+        endpoint_guid, is_attached, is_current, probe, run_elevated, Outcome, Probe, INCOMPATIBLE,
+    };
 
     /// Next to the program both when installed and in a cargo target folder.
     fn library() -> Result<PathBuf> {
@@ -171,10 +191,20 @@ mod component {
         elevated(&["uninstall"])
     }
 
+    pub fn check(input: Option<&str>) -> MicCheck {
+        let result = raw_id(input, Direction::Input).map(|id| probe(endpoint_guid(&id)));
+        match result {
+            Some(Probe::Works) => MicCheck::Works,
+            Some(Probe::Ignored) => MicCheck::Ignored,
+            Some(Probe::Closed) | None => MicCheck::Closed,
+        }
+    }
+
     fn elevated(arguments: &[&str]) -> Result<()> {
         match run_elevated(arguments)? {
             Outcome::Done => Ok(()),
             Outcome::Declined => Err(AppError::declined()),
+            Outcome::Failed(INCOMPATIBLE) => Err(AppError::incompatible()),
             Outcome::Failed(code) => Err(std::io::Error::from_raw_os_error(code).into()),
         }
     }
@@ -213,6 +243,10 @@ mod component {
         sleep(RELOADING);
         Ok(())
     }
+
+    pub fn check(_: Option<&str>) -> MicCheck {
+        MicCheck::Works
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -229,6 +263,10 @@ mod component {
 
     pub fn detach() -> Result<()> {
         Err(AppError::unsupported("this system"))
+    }
+
+    pub fn check(_: Option<&str>) -> MicCheck {
+        MicCheck::Works
     }
 }
 

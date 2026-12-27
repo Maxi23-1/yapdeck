@@ -56,9 +56,11 @@ pub fn is_current() -> bool {
         .is_some_and(|name| name.starts_with(&wanted))
 }
 
-pub(crate) fn install(library: &Path) -> io::Result<()> {
+/// Returns whether this replaced another build of the component.
+pub(crate) fn install(library: &Path) -> io::Result<bool> {
     let bytes = fs::read(library)?;
     let target = target_for(&bytes);
+    let replaced = installed_library().is_some_and(|before| before != target);
     fs::create_dir_all(folder())?;
     if !target.exists() {
         fs::write(&target, &bytes)?;
@@ -87,7 +89,8 @@ pub(crate) fn install(library: &Path) -> io::Result<()> {
     ] {
         effect.set_value(name, &value)?;
     }
-    effect.set_value("APOInterface0", &"{FD7F2B29-24D0-4B5C-B177-592C39F9CA10}")
+    effect.set_value("APOInterface0", &"{FD7F2B29-24D0-4B5C-B177-592C39F9CA10}")?;
+    Ok(replaced)
 }
 
 /// Best effort: a file still in use is picked up by the next update.

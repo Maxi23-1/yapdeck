@@ -5,9 +5,9 @@
 
 use crate::{
     devices::{self, Direction, OpenStream},
-    outlet::{LiveFeed, Outlet, Voice},
+    outlet::{AtomicF32, LiveFeed, Outlet, Voice},
     resample::Resampler,
-    soft_clip, Meters, Route, RATE,
+    soft_clip, Limiter, Meters, Route, RATE,
 };
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::{
@@ -37,6 +37,9 @@ pub enum MicMessage {
     Watch(bool),
     /// Collect the finished voice until the sender is replaced or dropped.
     Record(Option<std::sync::mpsc::Sender<Vec<f32>>>),
+    /// Adds what a program plays, as mono at [`RATE`], until [`MicMessage::Unshare`].
+    Share(u64, Consumer<f32>, Arc<AtomicF32>),
+    Unshare(u64),
     Quit,
 }
 
@@ -44,7 +47,7 @@ pub enum MicMessage {
 pub struct MicSettings {
     pub input: Option<String>,
     pub route: Route,
-    /// Level of your voice while effects are on.
+    /// Level of your voice. 1.0 is what the microphone gives.
     pub voice_gain: f32,
     /// Silence your voice while a sound is playing.
     pub mute_while_playing: bool,
@@ -159,6 +162,12 @@ impl State {
                 self.mixer.recorder = sink;
                 self.close();
             }
+            MicMessage::Share(id, ring, gain) => self.mixer.shared.push(Shared {
+                id,
+                feed: LiveFeed::new(ring, RATE, self.mixer.rate, SHARED_DELAY),
+                gain,
+            }),
+            MicMessage::Unshare(id) => self.mixer.shared.retain(|shared| shared.id != id),
             MicMessage::Quit => {
                 self.close();
                 return false;
@@ -172,7 +181,13 @@ impl State {
     }
 
     fn is_needed(&self) -> bool {
-        self.mixer.effects.is_some() || !self.mixer.outlet.is_silent() || self.listens()
+        self.mixer.effects.is_some()
+            || !self.mixer.outlet.is_silent()
+            || !self.mixer.shared.is_empty()
+            || self.listens()
+            || self.settings.voice_gain != 1.0
+            // Nothing else carries your voice to a virtual microphone.
+            || matches!(self.settings.route, Route::Virtual(_))
     }
 
     fn rest(&mut self) {
@@ -250,9 +265,21 @@ impl State {
     }
 }
 
+/// Queue kept for a program's audio, in seconds. Windows delivers it every 10 ms.
+const SHARED_DELAY: f32 = 0.025;
+
+/// A program whose audio goes out with your voice.
+struct Shared {
+    id: u64,
+    feed: LiveFeed,
+    gain: Arc<AtomicF32>,
+}
+
 /// Turns blocks of microphone audio into blocks for the listener.
 struct Mixer {
     outlet: Outlet,
+    shared: Vec<Shared>,
+    limiter: Limiter,
     effects: Option<Vec<EffectConfig>>,
     chain: Option<Chain>,
     /// The chain being replaced, kept for the length of a crossfade.
@@ -275,6 +302,8 @@ impl Mixer {
     fn new(meters: Arc<Meters>) -> Self {
         Self {
             outlet: Outlet::new(),
+            shared: Vec::new(),
+            limiter: Limiter::new(RATE),
             effects: None,
             chain: None,
             old_chain: None,
@@ -298,6 +327,10 @@ impl Mixer {
             return;
         }
         self.rate = rate;
+        self.limiter = Limiter::new(rate);
+        for shared in &mut self.shared {
+            shared.feed.set_rates(RATE, rate);
+        }
         self.resampler = (rate != RATE).then(|| Resampler::new(RATE as f64, rate as f64));
         self.old_chain = None;
         self.chain = self.build();
@@ -358,10 +391,18 @@ impl Mixer {
         };
         let glide = crate::outlet::glide_for(0.08);
         let replace = self.effects.is_some();
+        let mut shared = [0.0; MAX_BLOCK];
+        for source in &mut self.shared {
+            let gain = source.gain.get();
+            source
+                .feed
+                .pull(count, |n, sample| shared[n] += sample * gain);
+        }
         for (n, to) in out.iter_mut().enumerate() {
             self.voice_gain += (voice_target - self.voice_gain) * glide;
             self.sound_gain += (sound_target - self.sound_gain) * glide;
             let sound = (self.sounds[n * 2] + self.sounds[n * 2 + 1]) * 0.5 * self.sound_gain;
+            let sound = self.limiter.mono(sound + shared[n]);
             voice[n] *= self.voice_gain;
             *to = soft_clip(if replace { voice[n] + sound } else { sound });
         }
@@ -380,7 +421,7 @@ impl Mixer {
         if replace {
             Output::Replace
         } else {
-            Output::Add(if quiet { 0.0 } else { 1.0 })
+            Output::Add(voice_target)
         }
     }
 

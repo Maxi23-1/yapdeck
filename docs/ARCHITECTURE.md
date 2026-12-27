@@ -35,4 +35,21 @@ no effects and makes no decisions. Each block it does one of three things:
 | Mix | microphone + app audio | none |
 | Replace | app audio (the voice after effects, plus sounds) | about one block plus the effects |
 
+Windows has several places for such a component, and drivers differ in which ones they honour. The setup
+tries them from best to worst: once per device, per mode, per stream, and the way of Windows 7. After
+each one it records from the microphone and looks for the component's heartbeat, so "connected" means
+that it was seen working. If nothing works, the device is put back as it was.
+
 If the app stops answering, the component fades back to the plain microphone.
+
+## The mixer
+
+The system already keeps a volume, a mute and an output for every program; the mixer shows and changes
+those (`app/src/mixer`, Windows only). One thread owns all of its COM objects and sleeps while the page
+is closed. The output of a program goes through the internal interface that the Windows settings use,
+because there is no public one.
+
+Letting others hear a program records what that program and its children play (process loopback, Windows
+10 2004 or later) and hands it to the microphone thread as a live feed. It follows the microphone's clock
+like your own voice does when you hear yourself. The recording is taken after the program's volume, so
+that volume is divided out again.

@@ -1,6 +1,7 @@
 //! Command-line access to the setup steps, for development and support.
 //!
-//! `yapdeck-mic-setup attach <library> <endpoint>`, `uninstall`, `restart-audio` or `status`.
+//! `yapdeck-mic-setup attach <library> <endpoint>`, `force <library> <endpoint> <place>`,
+//! `uninstall`, `restart-audio`, `probe <endpoint>` or `status`.
 
 #[cfg(windows)]
 fn main() {
@@ -14,6 +15,10 @@ fn main() {
     if rest.is_empty() || rest == ["status"] {
         println!("library: {:?}", setup::installed_library());
         println!("devices: {:?}", setup::list_attached());
+        return;
+    }
+    if let ["probe", endpoint] = rest[..] {
+        println!("{:?}", setup::probe(endpoint));
         return;
     }
     match setup::run_elevated(&rest) {

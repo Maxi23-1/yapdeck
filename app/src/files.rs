@@ -258,6 +258,37 @@ impl App {
         Ok(changed)
     }
 
+    /// Makes a copy next to each sound, with files of its own so that both can be edited. Hotkeys
+    /// stay with the original.
+    pub fn duplicate_sounds(&self, ids: &[Id]) -> Result<Vec<Sound>> {
+        let originals: Vec<Sound> = {
+            let library = lock(&self.library);
+            let known = ids.iter().filter_map(|id| library.sound(id));
+            known.cloned().collect()
+        };
+        if originals.is_empty() {
+            return Err(AppError::not_found());
+        }
+        let mut copies = Vec::with_capacity(originals.len());
+        for original in originals {
+            let copy = Sound {
+                id: new_id(),
+                hotkey: None,
+                plays: 0,
+                last_played: None,
+                ..original.clone()
+            };
+            fs::copy(self.original_file(&original), self.original_file(&copy))?;
+            if original.edit.is_some() {
+                fs::copy(self.edited_file(&original.id), self.edited_file(&copy.id))?;
+            }
+            // One by one, so that a full disk half way loses nothing.
+            copies.push(lock(&self.library).insert_copy(&original.id, copy));
+        }
+        self.library_changed();
+        Ok(copies)
+    }
+
     pub fn delete_sounds(&self, ids: &[Id]) {
         let mut binned = Vec::new();
         {

@@ -3,11 +3,13 @@
 - [Your microphone](#your-microphone)
 - [Adding sounds](#adding-sounds)
 - [Playing sounds](#playing-sounds)
+- [Changing many sounds at once](#changing-many-sounds-at-once)
 - [Trimming and effects](#trimming-and-effects)
 - [Hotkeys](#hotkeys)
 - [Push to talk](#push-to-talk)
 - [Voices](#voices)
 - [The voice lab](#the-voice-lab)
+- [The mixer](#the-mixer)
 - [Command line](#command-line)
 
 ## Your microphone
@@ -17,9 +19,13 @@ Open **Settings, Audio and mic**.
 **Your real mic** (Windows) is the one to use. Pick your microphone, press **Connect** and accept the
 permission prompt. In Discord, your game or OBS, keep that same microphone selected.
 
+Yapdeck then records for a moment to see whether Windows really lets it in, and tries other ways to
+connect if it does not. Press **Test** to repeat that check at any time. In the rare case that a
+microphone takes none of them, everything is put back as it was and you can use a virtual mic.
+
 **A virtual mic** is for macOS, and for the rare device that does not accept the component. On
-Windows and macOS you install a free virtual cable, choose it in Yapdeck, and then choose the other
-end of it as the microphone in each program. On Linux Yapdeck creates "Yapdeck Mic" and makes it the
+Windows and macOS you install a free virtual cable (the settings link to them), choose it in Yapdeck,
+and then choose the other end of it as the microphone in each program. On Linux Yapdeck creates "Yapdeck Mic" and makes it the
 default while it runs.
 
 **Just for me** plays sounds only in your headphones.
@@ -48,10 +54,19 @@ Click a pad, or press its hotkey. Right-click a pad for everything else.
 or loop until pressed again. Set the default in **Settings, Playback** and exceptions per sound.
 
 The two sliders at the bottom right are how loud sounds are for you and for others. They are
-independent, so you can turn yours down without changing what others hear.
+independent, so you can turn yours down without changing what others hear. The middle is the normal
+level and the far end is five times that. A limiter keeps loud sounds from breaking up.
 
 Start typing anywhere in the library to search it, and press Enter to play the first result.
-Ctrl-click or Shift-click selects several pads. Drag pads onto a collection to file them.
+Drag pads onto a collection to file them.
+
+**Duplicate** makes a copy that you can edit on its own, for a second version with another effect.
+
+## Changing many sounds at once
+
+Press **Select several**, or Ctrl-click and Shift-click pads. With two or more selected, the panel on
+the right changes all of them together: collections, color, emoji, volume, effect, what a press does
+and who hears them. Right-click any of them for the same actions.
 
 ## Trimming and effects
 
@@ -93,6 +108,21 @@ once.
 
 Saving a changed preset keeps it under the same name, and **Back to the original** undoes it.
 **Share as a file** writes a small `.yapvoice` that others can drop into their window.
+
+## The mixer
+
+Every source is a strip with two faders: the left one is what you hear, the right one is what others
+hear in your microphone.
+
+- **Your mic** can be turned up to four times, or muted. Mute has a hotkey in **Settings, Hotkeys**.
+- **Your sounds** are the same two volumes as at the bottom of the window.
+- **Your apps** (Windows) get their volume, a mute, and the device they play on. Send music to your
+  speakers and keep the game in your headphones.
+- **Let others hear it** adds an app to your microphone, such as your music or a video. It keeps
+  playing for you as before, and turning it down for yourself does not turn it down for others.
+
+Do not share the app you are talking in, or people will hear themselves. Sharing an app always ends
+when Yapdeck closes. Some apps with protected audio stay silent for others.
 
 ## Command line
 

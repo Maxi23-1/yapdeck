@@ -179,6 +179,31 @@ impl Library {
         self.sounds.iter_mut().find(|sound| sound.id == id)
     }
 
+    /// Puts `copy` right after the sound it was made from, under a name of its own.
+    pub fn insert_copy(&mut self, original: &str, mut copy: Sound) -> Sound {
+        copy.title = self.free_title(&copy.title);
+        let place = self.sounds.iter().position(|sound| sound.id == original);
+        let place = place.map_or(self.sounds.len(), |place| place + 1);
+        self.sounds.insert(place, copy.clone());
+        copy
+    }
+
+    /// "Horn" becomes "Horn 2", and "Horn 2" becomes "Horn 3".
+    fn free_title(&self, title: &str) -> String {
+        let base = match title.rsplit_once(' ') {
+            Some((base, number)) if number.parse::<u16>().is_ok() && self.has_title(base) => base,
+            _ => title,
+        };
+        (2..)
+            .map(|number| format!("{base} {number}"))
+            .find(|title| !self.has_title(title))
+            .unwrap_or_default()
+    }
+
+    fn has_title(&self, title: &str) -> bool {
+        self.sounds.iter().any(|sound| sound.title == title)
+    }
+
     pub fn collection_mut(&mut self, id: &str) -> Option<&mut Collection> {
         self.collections.iter_mut().find(|c| c.id == id)
     }
@@ -276,6 +301,27 @@ mod tests {
         assert_eq!(order(&library), "dacb");
         library.move_before(&ids(&["d"]), Some("gone"));
         assert_eq!(order(&library), "acbd");
+    }
+
+    #[test]
+    fn copies_follow_their_original_under_a_free_name() {
+        let mut library = library(&["a", "b"]);
+        library.sounds[0].title = "Horn".into();
+        library.sounds[1].title = "Area 51".into();
+        for (original, id, title) in [
+            ("a", "c", "Horn 2"),
+            ("a", "d", "Horn 3"),
+            ("c", "e", "Horn 4"),
+            // Not a copy of a sound called "Area".
+            ("b", "f", "Area 51 2"),
+        ] {
+            let copy = Sound {
+                id: id.into(),
+                ..library.sound(original).unwrap().clone()
+            };
+            assert_eq!(library.insert_copy(original, copy).title, title);
+        }
+        assert_eq!(order(&library), "adcebf");
     }
 
     #[test]

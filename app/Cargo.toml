@@ -35,12 +35,22 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2-zli
 [target.'cfg(windows)'.dependencies]
 yapdeck-bus = { path = "../crates/bus" }
 yapdeck-mic-setup = { path = "../crates/mic-setup" }
+png = "0.18"
+rtrb = "0.4"
 webview2-com = "0.39"
 windows = { version = "0.62", features = [
   "Win32_Devices_Properties",
+  "Win32_Graphics_Gdi",
   "Win32_Media_Audio",
+  "Win32_Media_Audio_Endpoints",
+  "Win32_Storage_FileSystem",
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Threading",
+  "Win32_System_Variant",
+  "Win32_System_WinRT",
+  "Win32_UI_Shell",
 ] }
 windows-core = "0.62"
 windows-sys = { version = "0.61", features = [

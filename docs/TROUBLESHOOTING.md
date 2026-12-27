@@ -8,9 +8,9 @@
    profile. Also check that input sensitivity is not cutting short sounds.
 4. If you use push to talk, sounds only go through while the key is down. See
    [Push to talk](GUIDE.md#push-to-talk).
-5. On Windows, open the microphone's properties and make sure audio enhancements are not disabled.
-6. Press **Disconnect** and then **Connect** in **Settings, Audio and mic**. A driver update can remove
-   the connection.
+5. On Windows, press **Test** in **Settings, Audio and mic**. It tells whether your sounds get through,
+   and fixes the connection if they do not. A driver update can remove it.
+6. If your microphone takes no direct connection at all, choose **A virtual mic** in the same place.
 
 ## Others hear my sounds twice
 
