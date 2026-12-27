@@ -1,150 +1,89 @@
 <script lang="ts">
+  // Two to four songs go in, and one comes out. What is here depends on how things stand: choosing,
+  // waiting, or listening to what was made.
+  import { onMount } from "svelte";
   import Icon from "../components/Icon.svelte";
-  import Slider from "../components/Slider.svelte";
   import Yapper from "../components/Yapper.svelte";
-  import type { Look } from "../lib/api";
-  import { call, pickSavePath } from "../lib/bridge";
-  import { clock, number, t, type Key } from "../lib/i18n.svelte";
-  import { app, attempt, pauseSound, stopSound, toast } from "../lib/state.svelte";
-  import { PARTS, type Mashup, type MashupNames, type MashupNote, type Side } from "./api";
-  import { COLORS, SIDES, added, decks } from "./decks.svelte";
-  import { MASHUP, make, mash, play, silly, swap } from "./maker.svelte";
+  import { call } from "../lib/bridge";
+  import { number, t, type Key } from "../lib/i18n.svelte";
+  import type { Side } from "./api";
+  import { COLORS, decks } from "./decks.svelte";
+  import { MOST, guess, made, make, mash, out, recall, stopMaking } from "./maker.svelte";
+  import MashupResult from "./MashupResult.svelte";
+  import MashupSetup from "./MashupSetup.svelte";
+  import { news } from "./news.svelte";
+  import { SINGERS } from "./presets";
   import { installStems, stems } from "./split.svelte";
+  import { leftOver } from "./time";
 
-  const songs = $derived(mash.songs.map((id) => (id ? decks.byId.get(id) : undefined)));
-  const made = $derived(mash.made);
-  /** The songs of what is on screen, which may not be those that are chosen now. */
-  const pair = $derived(made?.songs.map((id) => decks.byId.get(id)) ?? []);
-  const name = $derived(made ? (pair[0] && pair[1] ? silly(pair[0], pair[1]) : t("dj.mashup")) : "");
-  const current = $derived(!!made && made.songs.every((id, side) => id === mash.songs[side]));
-  const playing = $derived(app.playing.find((item) => item.sound === MASHUP));
-  const at = $derived(playing?.position ?? 0);
-  const LOOKS: Look[] = [{ body: "round", eyes: "big", mouth: "open", top: "ears" }, { body: "bean", eyes: "star", mouth: "smile", top: "antenna" }];
-  const STEPS = ["listen", "split", "plan", "render"];
-  const done = $derived(mash.working ? (STEPS.indexOf(mash.working.step) + mash.working.progress) / STEPS.length : 0);
-  const verdict = (made: Mashup): Key => (made.verdict > 0.7 ? "dj.mash.great" : made.verdict > 0.45 ? "dj.mash.good" : "dj.mash.odd");
-
-  const KINDS = ["intro", "tease", "verse", "build", "drop", "break", "final", "outro"] as const;
-  /** Others only matter to whoever makes it. */
-  const SAID = ["noParts", "unsureBeat", "farTempo", "keysClash", "keysFit", "keysTuned", "tempoClose", "tempoDouble", "bothSing"] as const satisfies MashupNote[];
-  const notes = $derived(made ? SAID.filter((note) => made.notes.includes(note)).slice(0, 3) : []);
-  const names = (): MashupNames => ({
-    title: name,
-    parts: [...PARTS.map((part) => t(`dj.stem.${part}`)), t("dj.wholeSong"), t("dj.effects")],
-    kinds: Object.fromEntries(KINDS.map((kind) => [kind, t(`dj.mash.part.${kind}`)])),
+  const songs = $derived(mash.songs.map((id) => decks.byId.get(id)));
+  /** Two empty places at first, and later one more for as long as there is room. */
+  const places = $derived(Math.min(MOST, Math.max(2, songs.length + (songs.length >= 2 ? 1 : 0))));
+  const result = $derived(made());
+  const making = $derived(news.state.making);
+  /** Another version of the same songs. The one that is there can be heard until it is ready. */
+  const again = $derived(!!making && !!result && making.songs.join() === result.songs.join());
+  const singing = $derived.by(() => {
+    const { mashup } = decks.state;
+    if (!result || !mashup?.playing) return [];
+    return result.parts.find((part) => mashup.at >= part.from && mashup.at < part.to)?.voices ?? [];
   });
+  const mouth = (place: number) => (singing.includes(place) ? 0.45 + 0.4 * Math.sin((decks.state.mashup?.at ?? 0) * 11) : making ? 0.25 : 0);
 
-  const toggle = () => (playing ? pauseSound(MASHUP, !playing.paused) : play(0));
-
-  async function edit() {
-    stopSound(MASHUP);
-    if ((await attempt(call("dj_edit_mashup", { names: names() }).then(() => true))) === true) app.page = "editor";
-  }
-
-  async function save() {
-    const path = await pickSavePath(`${name.replace(/[\\/:*?"<>|]/g, "-")}.mp3`, "mp3");
-    if (path && (await attempt(call("dj_export_mashup", { path }).then(() => true)))) toast(t("dj.saved"));
-  }
-
-  async function keep() {
-    const song = await attempt(call("dj_keep_mashup", { title: name }));
-    if (!song) return;
-    added([song]);
-    toast(t("dj.mash.kept"));
-  }
-
-  async function draft() {
-    const draft = await attempt(call("dj_draft_mashup", { title: name }));
-    if (draft) app.sheet = { type: "draft", draft };
-  }
+  onMount(recall);
+  $effect(recall);
+  $effect(() => void guess([...mash.songs], mash.choices.seconds));
 
   async function getSplitter() {
     await installStems();
-    if (await call("dj_stems_ready").catch(() => false)) make({}, true);
-  }
-
-  function seek(event: PointerEvent) {
-    if (!made) return;
-    const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    play(((event.clientX - box.left) / box.width) * made.duration);
+    if (await call("dj_stems_ready").catch(() => false)) make(true);
   }
 </script>
 
-<section class="mash">
-  <div class="pair">
-    {#each SIDES as side (side)}
-      {const song = $derived(songs[side])}
-      <div class={["slot", { filled: song, over: decks.dragged?.over === side }]} data-deck={side} style:--color={COLORS[side]}>
+<section class="mash" aria-label={t("dj.mashup")}>
+  <div class="slots" dir="ltr">
+    {#each { length: places } as _, place (place)}
+      {const song = $derived(songs[place])}
+      <div class={["slot", { filled: song, more: !song && place >= 2, over: decks.dragged?.over === place }]} data-deck={place} style:--color={COLORS[place]}>
         {#if song}
-          <span class="face"><Yapper look={LOOKS[side]} color={COLORS[side]} open={playing && !playing.paused && made?.parts.find((part) => at >= part.from && at < part.to)?.voice === side ? 0.4 + 0.4 * Math.sin(at * 9) : 0} /></span>
+          <span class={["face", { dances: making, sings: singing.includes(place) }]} style:--turn={place}><Yapper look={SINGERS[place]} color={COLORS[place]} open={mouth(place)} lively /></span>
           <div class="grow">
             <strong class="clip" dir="auto">{song.title}</strong>
-            <span class="clip" dir="auto">{[song.artist, song.bpm ? `${number(song.bpm)} BPM` : null].filter(Boolean).join("  ·  ")}</span>
+            <span class="clip" dir="auto">{[song.bpm ? `${number(song.bpm)} BPM` : null, song.artist].filter(Boolean).join("  ·  ")}</span>
           </div>
-          <button aria-label={t("dj.mash.other")} title={t("dj.mash.other")} onclick={() => (mash.songs[side] = null)}><Icon name="close" /></button>
+          <button aria-label={t("dj.mash.takeOut", { title: song.title })} title={t("dj.mash.takeOut", { title: song.title })} onclick={() => out(song.id)}><Icon name="close" /></button>
         {:else}
-          <p>{t("dj.mash.pick")}</p>
+          <Icon name="plus" size={place < 2 ? 24 : 20} />
+          <p>{t(place < 2 ? "dj.mash.pick" : "dj.mash.another")}</p>
         {/if}
       </div>
-      {#if !side}<b class="plus"><Icon name="plus" size={26} /></b>{/if}
     {/each}
   </div>
 
-  {#if mash.working}
-    <div class="stage working">
-      <h2>{t(`dj.mash.step.${mash.working.step}` as Key)}</h2>
-      <div class="progress" role="progressbar" aria-valuenow={Math.round(done * 100)}><i style:width="{done * 100}%"></i></div>
-      <button class="btn small bare" onclick={() => call("dj_cancel_mashup").catch(() => {})}>{t("action.cancel")}</button>
-    </div>
-  {:else if mash.asking}
-    <div class="stage working">
+  {#if mash.asking}
+    <div class="stage centered">
       <p>{t("dj.mash.noSplit")}</p>
       <div class="row">
         <button class="btn main" disabled={stems.progress !== null} onclick={getSplitter}><Icon name="download" />{stems.progress === null ? t("dj.mash.getSplit") : `${number(stems.progress * 100)}%`}</button>
-        <button class="btn" disabled={stems.progress !== null} onclick={() => make({}, false)}>{t("dj.mash.without")}</button>
+        <button class="btn" disabled={stems.progress !== null} onclick={() => make(false)}>{t("dj.mash.without")}</button>
       </div>
     </div>
-  {:else if made && current}
-    <div class="stage">
-      <div class="result">
-        <button class="play" aria-label={playing && !playing.paused ? t("action.pause") : t("dj.play")} onclick={toggle}><Icon name={playing && !playing.paused ? "pause" : "play"} size={30} /></button>
-        <div class="grow">
-          <h1 class="clip" dir="auto">{name}</h1>
-          <p class="dim num">{t(verdict(made))}  ·  {number(made.bpm)} BPM  ·  {clock(playing ? at : made.duration)}</p>
-          {#if notes.length}<p class="dim small-text">{notes.map((note) => t(`dj.mash.note.${note}`)).join("  ·  ")}</p>{/if}
-        </div>
-        <button class="btn" onclick={() => make()}><Icon name="shuffle" />{t("dj.mash.again")}</button>
-        <button class="btn" onclick={swap}><Icon name="mic" />{t("dj.mash.swap")}</button>
+  {:else if making && !again}
+    <div class="stage centered">
+      <h1 class="num" role="timer">{leftOver(news.left)}</h1>
+      <div class="progress" role="progressbar" aria-label={t(`dj.mash.step.${making.step}` as Key)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(news.done * 100)}>
+        <div style:width="{news.done * 100}%">{#each making.songs as id, place (id)}<i style:background={COLORS[place as Side]}></i>{/each}</div>
       </div>
-      <!-- Who is heard when. -->
-      <div class="plan" dir="ltr">
-        <div class="names small-text dim"><span></span><span>{t("dj.mash.voice")}</span><span>{t("dj.mash.music")}</span></div>
-        <div class="parts" role="presentation" onpointerdown={seek}>
-          {#each made.parts as part (part.from)}
-            <div class="part" style:flex-grow={part.to - part.from}>
-              <span class="clip">{t(`dj.mash.part.${part.kind}` as Key)}</span>
-              {#each [part.voice, part.music] as who, row (row)}<i class={{ quiet: who === null }} style:background={who === null ? undefined : COLORS[who as Side]}></i>{/each}
-            </div>
-          {/each}
-          {#if playing}<b style:left="{(at / made.duration) * 100}%"></b>{/if}
-        </div>
-      </div>
-      <div class="ways">
-        <button class="btn small" onclick={save}><Icon name="download" size={16} />{t("dj.saveFile")}</button>
-        <button class="btn small" onclick={draft}><Icon name="plus" size={16} />{t("dj.toSounds")}</button>
-        <button class="btn small" onclick={keep}><Icon name="list" size={16} />{t("dj.mash.keep")}</button>
-        <button class="btn small" onclick={edit}><Icon name="scissors" size={16} />{t("dj.mash.edit")}</button>
+      <p aria-live="polite">{t(`dj.mash.step.${making.step}` as Key)}</p>
+      <div class="row">
+        <span class="dim small-text">{t("dj.mash.leave")}</span>
+        <button class="btn small" onclick={stopMaking}><Icon name="close" size={16} />{t("action.cancel")}</button>
       </div>
     </div>
+  {:else if result && !mash.changing}
+    <MashupResult mashup={result} />
   {:else}
-    <div class="stage start">
-      <button class="go" disabled={!songs[0] || !songs[1]} onclick={() => make()}>{t("dj.mash.make")}</button>
-      <div class="chaos">
-        <span>{t("dj.mash.safe")}</span>
-        <Slider value={mash.chaos} reset={0.5} label={t("dj.mash.chaos")} oninput={(value) => (mash.chaos = value)} />
-        <span>{t("dj.mash.wild")}</span>
-      </div>
-    </div>
+    <MashupSetup />
   {/if}
 </section>
 
@@ -155,35 +94,51 @@
     gap: 10px;
     flex: none;
   }
-  .pair {
-    position: relative;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+  .slots {
+    display: flex;
     gap: 6px;
   }
   .slot {
     display: flex;
     align-items: center;
-    gap: 16px;
-    height: 108px;
+    justify-content: center;
+    flex: 1 1 0;
+    gap: 12px;
+    height: clamp(76px, 12vh, 132px);
     min-width: 0;
-    padding: 0 40px 0 18px;
-    border-radius: 24px 8px 8px 24px;
+    padding: 0 12px 0 14px;
+    border-radius: 10px;
     background: var(--pane);
     color: var(--dim);
+    transition: flex-grow 0.3s var(--ease), background 0.2s;
+  }
+  .slot:first-child {
+    border-radius: 24px 10px 10px 24px;
   }
   .slot:last-child {
-    padding: 0 18px 0 40px;
-    border-radius: 8px 24px 24px 8px;
+    border-radius: 10px 24px 24px 10px;
   }
   .slot p {
-    flex: 1;
-    text-align: center;
     font-weight: 560;
+    line-height: 18px;
+  }
+  .more {
+    flex: 0 1 132px;
+    gap: 8px;
+  }
+  .more p {
+    font-size: 13px;
+    line-height: 16px;
   }
   .filled {
     background: var(--color);
     color: var(--ink);
+    animation: arrive 0.32s var(--ease);
+  }
+  @keyframes arrive {
+    from {
+      transform: scale(0.94);
+    }
   }
   .over {
     box-shadow: inset 0 0 0 4px var(--color);
@@ -196,173 +151,110 @@
     display: block;
   }
   .slot strong {
-    font-size: 22px;
+    font-size: 18px;
     font-weight: 740;
-    letter-spacing: -0.02em;
-    line-height: 28px;
+    letter-spacing: -0.015em;
+    line-height: 23px;
   }
   .slot .grow span {
-    font-weight: 560;
+    font-size: 13px;
+    font-weight: 580;
   }
   .face {
     flex: none;
-    width: 76px;
-    height: 76px;
+    width: min(64px, 9vh);
+    aspect-ratio: 1;
+  }
+  .sings {
+    animation: bob 0.24s ease-in-out infinite alternate;
+  }
+  .dances {
+    animation: bob 0.42s ease-in-out calc(var(--turn) * -0.17s) infinite alternate;
+  }
+  @keyframes bob {
+    from {
+      transform: translateY(3px) rotate(-5deg);
+    }
+    to {
+      transform: translateY(-4px) rotate(5deg);
+    }
   }
   .slot button {
     display: grid;
     place-items: center;
-    width: 34px;
-    height: 34px;
-    border-radius: 11px;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
   }
   .slot button:hover {
     background: rgb(0 0 0 / 0.12);
-  }
-  .plus {
-    position: absolute;
-    inset: 50% auto auto 50%;
-    display: grid;
-    place-items: center;
-    width: 56px;
-    height: 56px;
-    border-radius: 50%;
-    background: var(--solid);
-    color: var(--on-solid);
-    box-shadow: 0 0 0 6px var(--bg);
-    transform: translate(-50%, -50%);
   }
   .stage {
     display: flex;
     flex-direction: column;
     justify-content: center;
     gap: 14px;
-    min-height: 218px;
+    min-height: 236px;
     padding: 18px 20px;
     border-radius: 24px;
     background: var(--pane);
   }
-  .start,
-  .working {
+  .centered {
     align-items: center;
     text-align: center;
   }
-  .working p {
+  .centered p {
     max-width: 480px;
-  }
-  .go {
-    min-width: 340px;
-    height: 88px;
-    padding: 0 38px;
-    border-radius: 28px;
-    background: var(--accent);
-    color: var(--ink);
-    font-size: 30px;
-    font-weight: 780;
-    letter-spacing: -0.02em;
-    text-align: center;
-    transition: transform 0.14s var(--ease);
-  }
-  .go:hover {
-    transform: scale(1.025);
-  }
-  .go:active {
-    transform: scale(0.97);
-  }
-  .go:disabled {
-    opacity: 0.35;
-    pointer-events: none;
-  }
-  .chaos {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    width: 320px;
-    color: var(--dim);
+    font-size: 15px;
     font-weight: 560;
   }
+  .centered h1 {
+    font-size: 32px;
+  }
   .progress {
-    width: min(460px, 100%);
-    height: 12px;
+    width: min(560px, 100%);
+    height: 16px;
     border-radius: 9px;
     background: var(--hover);
     overflow: hidden;
   }
-  .progress i {
-    display: block;
+  .progress div {
+    display: flex;
+    min-width: 16px;
     height: 100%;
     border-radius: 9px;
-    background: var(--accent);
-    transition: width 0.4s;
+    overflow: hidden;
+    transition: width 0.6s linear;
   }
-  .result {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-  }
-  .play {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 68px;
-    height: 68px;
-    border-radius: 22px;
-    background: var(--accent);
-    color: var(--ink);
-    transition: transform 0.12s var(--ease);
-  }
-  .play:active {
-    transform: scale(0.94);
-  }
-  .plan {
-    display: flex;
-    gap: 12px;
-  }
-  .names,
-  .part {
-    display: grid;
-    grid-template-rows: 18px 24px 24px;
-    gap: 3px;
-  }
-  .names span {
-    align-self: center;
-  }
-  .parts {
-    position: relative;
-    display: flex;
+  .progress i {
     flex: 1;
-    gap: 3px;
-    min-width: 0;
-    cursor: pointer;
   }
-  .part {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-  .part span {
-    font-size: 12px;
-    font-weight: 620;
-    color: var(--dim);
-  }
-  .part i {
-    border-radius: 7px;
-  }
-  .part .quiet {
-    background: var(--raised);
-  }
-  .parts b {
-    position: absolute;
-    inset: 18px auto 0;
-    width: 3px;
-    margin-left: -1px;
-    border-radius: 3px;
-    background: var(--text);
-    box-shadow: 0 0 0 2px var(--pane);
-    pointer-events: none;
-  }
-  .ways {
-    display: flex;
+  .row {
     flex-wrap: wrap;
-    gap: 7px;
+    justify-content: center;
+  }
+  @media (max-width: 900px) {
+    .slot {
+      gap: 8px;
+      padding: 0 8px 0 10px;
+    }
+    .slot strong {
+      font-size: 15px;
+      line-height: 19px;
+    }
+    .slots:has(.slot:nth-child(4)) .face {
+      width: 40px;
+    }
+    .slots:has(.slot:nth-child(3)) .slot p {
+      font-size: 12.5px;
+      line-height: 15px;
+    }
+    .more {
+      flex-basis: 96px;
+      flex-direction: column;
+      gap: 3px;
+      text-align: center;
+    }
   }
 </style>

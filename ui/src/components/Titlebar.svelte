@@ -2,6 +2,7 @@
   import { windowAction } from "../lib/bridge";
   import { untrack } from "svelte";
   import { language, t, type Key } from "../lib/i18n.svelte";
+  import { news } from "../dj/news.svelte";
   import { app, type Page } from "../lib/state.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
   import Logo from "./Logo.svelte";
@@ -18,6 +19,9 @@
   ];
 
   const alert = $derived(app.mixer.micMuted ? "var(--bad)" : app.mixer.sharing.length ? "var(--good)" : null);
+
+  /** A mashup is being made, or is ready and was not seen yet. */
+  const mashup = $derived(news.state.making ? "making" : news.fresh ? "ready" : null);
 
   /** How many names there is room for, which depends on the language as much as on the window. */
   let names = $state<"all" | "current" | "none">("all");
@@ -51,8 +55,8 @@
   {#if !bare}
     <nav>
       {#each TABS as [page, key, icon] (page)}
-        <button aria-current={app.page === page ? "page" : undefined} aria-label={t(key)} title={names === "all" ? undefined : t(key)} onclick={() => (app.page = page)}>
-          <Icon name={icon} size={19} /><span class="name">{t(key)}</span>{#if page === "mixer" && alert}<i style:background={alert}></i>{/if}
+        <button aria-current={app.page === page ? "page" : undefined} aria-label={page === "dj" && mashup ? `${t(key)}, ${t(mashup === "making" ? "dj.mash.isMaking" : "dj.mash.ready")}` : t(key)} title={names === "all" ? undefined : t(key)} onclick={() => (app.page = page)}>
+          <Icon name={icon} size={19} /><span class="name">{t(key)}</span>{#if page === "mixer" && alert}<i style:background={alert}></i>{/if}{#if page === "dj" && mashup}<i class={mashup}></i>{/if}
         </button>
       {/each}
     </nav>
@@ -152,6 +156,19 @@
     width: 7px;
     height: 7px;
     border-radius: 50%;
+  }
+  .ready {
+    background: var(--good);
+  }
+  .making {
+    background: var(--accent);
+    animation: making 0.7s ease-in-out infinite alternate;
+  }
+  @keyframes making {
+    to {
+      opacity: 0.3;
+      transform: scale(0.7);
+    }
   }
   .space {
     flex: 1 0 12px;
