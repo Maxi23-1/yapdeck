@@ -3,7 +3,7 @@
 use crate::{
     app::App,
     error::{AppError, Result},
-    model::{Quick, Voice},
+    model::{Quick, Voice, VoiceBook},
     store::Document,
     util::{lock, Id},
 };
@@ -42,6 +42,19 @@ enum Change {
 }
 
 impl LiveVoice {
+    /// What was on when the app was last closed.
+    pub fn new(book: &VoiceBook) -> Self {
+        let saved = &book.file;
+        let voice = saved.current.as_ref().and_then(|id| book.get(id));
+        Self {
+            on: saved.on,
+            current: saved.current.clone(),
+            quick: saved.quick,
+            chain: voice.map(|voice| voice.chain).unwrap_or_default(),
+            ..Self::default()
+        }
+    }
+
     fn is_active(&self) -> bool {
         self.on && self.current.is_some()
     }

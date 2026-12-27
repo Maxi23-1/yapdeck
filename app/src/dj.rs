@@ -25,7 +25,7 @@ use std::{
         Arc, Condvar, Mutex, OnceLock, PoisonError,
     },
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 use tauri::AppHandle;
 use yapdeck_beat::{Key, Song};
@@ -167,7 +167,8 @@ pub struct Dj {
     is_listening: AtomicBool,
     is_minding: AtomicBool,
     played: Mutex<Vec<Id>>,
-    pads: Mutex<HashMap<Id, Arc<Pcm>>>,
+    /// With the time their file was written, as the user may edit the sound.
+    pads: Mutex<HashMap<Id, (Option<SystemTime>, Arc<Pcm>)>>,
     tape: Mutex<Option<Tape>>,
     /// The last recording, until the next one.
     taped: Mutex<Option<Arc<Pcm>>>,
@@ -693,25 +694,22 @@ impl App {
         let sound = lock(&self.library).sound(id).cloned();
         let sound = sound.ok_or_else(AppError::not_found)?;
         let gain = crate::playback::sound_gain(&sound, &self.settings());
+        let file = self.sound_file(&sound);
+        let written = fs::metadata(&file).and_then(|about| about.modified()).ok();
         let known = lock(&self.dj.pads).get(id).cloned();
         let pcm = match known {
-            Some(pcm) => pcm,
-            None => {
+            Some((same, pcm)) if same == written => pcm,
+            _ => {
                 let name = format!("pad-{}-{}", sound.id, new_id());
                 let store = self.dj_store()?;
-                let pcm = store.decode(&name, &self.sound_file(&sound), PAD, |_| {});
+                let pcm = store.decode(&name, &file, PAD, |_| {});
                 let pcm = pcm.map_err(AppError::unsupported)?;
-                lock(&self.dj.pads).insert(sound.id.clone(), pcm.clone());
+                lock(&self.dj.pads).insert(sound.id.clone(), (written, pcm.clone()));
                 pcm
             }
         };
         self.dj_desk().play_pad(id.to_owned(), pcm, gain, on_beat);
         Ok(())
-    }
-
-    /// The file behind a sound changed, so a pad has to read it again.
-    pub fn forget_pad(&self, id: &str) {
-        lock(&self.dj.pads).remove(id);
     }
 
     /// Level at which others hear the decks.

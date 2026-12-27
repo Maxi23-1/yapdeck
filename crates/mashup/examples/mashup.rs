@@ -40,11 +40,16 @@ fn load(store: &Store, file: &Path, stems: Option<&Path>) -> Result<Source> {
         .and_then(|x| x.to_str())
         .unwrap_or("song")
         .to_owned();
-    let pcm = store.decode(&name, file, 1200.0)?;
+    let pcm = store.decode(&name, file, 1200.0, |_| ())?;
     let parts = match stems {
         Some(folder) => {
             let decode = |part: &str, names: &[&str]| -> Result<Arc<Pcm>> {
-                Ok(store.decode(&format!("{name}-{part}"), &find(folder, names)?, 1200.0)?)
+                Ok(store.decode(
+                    &format!("{name}-{part}"),
+                    &find(folder, names)?,
+                    1200.0,
+                    |_| (),
+                )?)
             };
             let voice = decode("voice", &["voice", "vocals"])?;
             let drums = decode("drums", &["drums"])?;

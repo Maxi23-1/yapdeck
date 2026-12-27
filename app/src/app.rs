@@ -85,23 +85,9 @@ impl App {
         let voices = VoiceBook::new(store::load(&paths.voices()));
         let mut library: Library = store::load(&paths.library());
         library.tidy_playlists();
-        let playback = Playback {
-            queue: store::load::<Queue>(&paths.queue()).ready(&library.known()),
-            ..Playback::default()
-        };
-        let live_voice = LiveVoice {
-            on: voices.file.on,
-            current: voices.file.current.clone(),
-            quick: voices.file.quick,
-            chain: voices
-                .file
-                .current
-                .as_ref()
-                .and_then(|id| voices.get(id))
-                .map(|voice| voice.chain)
-                .unwrap_or_default(),
-            ..LiveVoice::default()
-        };
+        let mut playback = Playback::default();
+        playback.queue = store::load::<Queue>(&paths.queue()).ready(&library.known());
+        let live_voice = LiveVoice::new(&voices);
         let (events, writes) = (handle.clone(), handle.clone());
         Ok(Self {
             engine: Engine::new(yapdeck_engine::Settings::default(), move |event| {
