@@ -269,14 +269,23 @@
     color: var(--text);
     white-space: nowrap;
   }
+  /* The button takes a row of its own where a language needs more room. */
   .pulse {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 6px 10px;
     min-height: 46px;
-    padding: 6px 6px 6px 12px;
+    padding: 6px;
     border-radius: 13px;
     background: var(--raised);
+  }
+  .pulse > :global(svg) {
+    margin-inline-start: 6px;
+  }
+  .pulse .grow {
+    flex: 1000 0 0;
+    min-width: max-content;
   }
   .pulse small {
     display: block;
@@ -284,6 +293,9 @@
     color: var(--dim);
   }
   .pulse button {
+    flex: 1 0 auto;
+    justify-content: center;
+    text-align: center;
     height: 34px;
     padding: 0 12px;
     border-radius: 10px;
