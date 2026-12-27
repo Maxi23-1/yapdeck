@@ -557,8 +557,15 @@ impl App {
         let project: Project = store::load(&folder.join(PROJECT));
         fs::remove_dir_all(folder)?;
         let decoded = Store::new(self.decoded_folder())?;
-        for media in project.media.iter().filter(|media| is_safe_id(&media.id)) {
-            decoded.forget(&media.id);
+        // The project that is open may use the same recordings.
+        let used = self
+            .open_studio()
+            .map_or(Vec::new(), |open| open.live.project().media.clone());
+        let is_used = |id: &str| used.iter().any(|media| media.id == id);
+        for media in project.media {
+            if is_safe_id(&media.id) && !is_used(&media.id) {
+                decoded.forget(&media.id);
+            }
         }
         for sound in &mut lock(&self.library).sounds {
             if sound.project.as_deref() == Some(id) {
