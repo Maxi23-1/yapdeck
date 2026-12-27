@@ -5,15 +5,21 @@ use crate::{
     spectra::{Spectra, INPUT, OUTPUT, SIZE},
     Device, Error, Frame,
 };
-use std::{path::Path, thread};
+use std::{
+    f64::consts::{PI, TAU},
+    path::Path,
+    thread,
+};
 
 /// What the network answers to [`trial`], on the processor. For drums, bass, other and voice: how
 /// much energy there is, and how much it has in common with the input. Both relative to the input.
+/// The energies are more than 1 together, because the network also says things that no sound has;
+/// they vanish when its spectra become sound.
 const EXPECTED: [[f32; 2]; 4] = [
-    [0.0081, 0.0075],
-    [0.0015, 0.0],
-    [1.6744, 0.9412],
-    [0.0025, 0.002],
+    [0.6750, 0.3653],
+    [0.7526, 0.4705],
+    [0.0006, -0.0008],
+    [0.3027, 0.1626],
 ];
 const TOLERANCE: f32 = 0.02;
 
@@ -96,24 +102,33 @@ fn helpers() -> usize {
     (threads / 2).clamp(1, 6)
 }
 
-/// A made-up song that is always the same: a chord that beats, clicks and some noise.
+/// A made-up song that is always the same, in which voice, drums and bass all have something to do.
 fn trial() -> Vec<Frame> {
     let mut random = 1_u32;
     let mut noise = || {
         random = random.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         random as f32 / u32::MAX as f32 - 0.5
     };
+    let wave = |turns: f64| (turns * TAU).sin();
     (0..SIZE)
         .map(|n| {
             let seconds = n as f64 / 44_100.0;
-            let wave = |hz: f64| (seconds * hz * std::f64::consts::TAU).sin() as f32;
-            let beat = 1.0 - (seconds * 2.0).fract() as f32;
-            let chord = (wave(110.0) + wave(220.0) + wave(277.2) + wave(329.6)) * 0.1 * beat;
-            let click = if n % 22_050 < 200 { noise() } else { 0.0 };
-            [
-                chord + click + noise() * 0.05,
-                chord + click + noise() * 0.05,
-            ]
+            let beat = (seconds * 2.0).fract();
+            let kick = wave(beat * (25.0 + 20.0 * (-beat * 20.0).exp())) * (-beat * 8.0).exp();
+            let snare = (-(seconds * 2.0 + 0.5).fract() * 25.0).exp() * 0.5;
+            let bass = wave(seconds * 55.0) + wave(seconds * 110.0) * 0.5;
+            let bass = bass + wave(seconds * 165.0) * 0.3;
+
+            // Sings one long note every two seconds, with vibrato.
+            let note = (seconds % 2.0 / 1.2).min(1.0) * PI;
+            let turns = seconds * 220.0 + wave(seconds * 5.5) * 0.6;
+            let overtones = (1..).zip([0.5, 0.6, 0.9, 0.7, 0.3, 0.2, 0.2, 0.3, 0.2, 0.1]);
+            let voice: f64 = overtones
+                .map(|(k, gain)| wave(turns * k as f64) * gain)
+                .sum();
+
+            let middle = (kick * 0.6 + bass * 0.15 + voice * note.sin() * 0.12) as f32;
+            [0, 1].map(|_| middle + noise() * snare as f32)
         })
         .collect()
 }
