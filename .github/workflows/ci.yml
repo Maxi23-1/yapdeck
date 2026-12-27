@@ -70,7 +70,7 @@ jobs:
             macOS) library=libyapdeck_strong.dylib ;;
             *) library=libyapdeck_strong.so ;;
           esac
-          echo "YAPDECK_STRONG=$PWD/target/debug/$library" >> "$GITHUB_ENV"
+          echo "YAPDECK_STRONG=${GITHUB_WORKSPACE//\\//}/target/debug/$library" >> "$GITHUB_ENV"
       # Also when something is only untidy, to learn everything from one run.
       - run: cargo test --workspace --no-fail-fast
         if: ${{ !cancelled() }}

@@ -17,17 +17,22 @@ const MAX_BYTES: u64 = 60 * 1024 * 1024;
 #[cfg(all(windows, target_arch = "x86_64"))]
 const FILE: Option<(&str, &str)> = Some((
     "yapdeck-strong-filter-windows.zip",
-    "0000000000000000000000000000000000000000000000000000000000000000",
+    "381b81f79ae004d3b98dab3d63d1aaca340bed92ca35d824619f95e1f2c8d3af",
 ));
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 const FILE: Option<(&str, &str)> = Some((
-    "yapdeck-strong-filter-macos.zip",
-    "0000000000000000000000000000000000000000000000000000000000000000",
+    "yapdeck-strong-filter-macos-aarch64.zip",
+    "4deb83dd611f7b58fa3c06ae4da23ff0a3e1bac54cc3a69e2aa69d8c3bf63950",
+));
+#[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+const FILE: Option<(&str, &str)> = Some((
+    "yapdeck-strong-filter-macos-x86_64.zip",
+    "318eb75e08289e21ecc9fc72f9e332fa9e7265a2b4ce4f0b48fd30ceb766dc37",
 ));
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 const FILE: Option<(&str, &str)> = Some((
     "yapdeck-strong-filter-linux.zip",
-    "0000000000000000000000000000000000000000000000000000000000000000",
+    "6e161010b36de525bdc0385c9dc8e7d86f17d89982b39b28ed033326818eda20",
 ));
 #[cfg(not(any(
     all(windows, target_arch = "x86_64"),
