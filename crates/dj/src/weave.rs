@@ -169,8 +169,20 @@ impl Rig {
         let Some(weave) = self.weave.take() else {
             return;
         };
-        let playing = |side: &Side| self.decks[*side].playing;
-        let kept = weave.scene[REST].or(weave.scene[BASS]).filter(playing);
+        // The one whose music is heard already, unless it is about to run down.
+        let promises = |side: Side| {
+            let deck = &self.decks[side];
+            let study = deck.track().and_then(|track| track.study());
+            let ahead = study.map_or(1.0, |study| study.loudness(deck.at(), deck.at() + 15.0));
+            let known = [(REST, 1.4), (BASS, 1.2)];
+            let mut known = known
+                .iter()
+                .filter(|(part, _)| weave.scene[*part] == Some(side));
+            ahead * known.next().map_or(1.0, |(_, weight)| *weight)
+        };
+        let heard = weave.scene.into_iter().flatten();
+        let heard = heard.filter(|side| self.decks[*side].playing);
+        let kept = heard.max_by(|a, b| promises(*a).total_cmp(&promises(*b)));
         let kept = kept.unwrap_or(self.leader);
         let seconds = if now { 0.4 } else { 1.6 };
         for (side, deck) in self.decks.iter_mut().enumerate() {

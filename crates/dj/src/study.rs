@@ -8,7 +8,8 @@ use std::{array::from_fn, sync::Arc};
 const STEP: usize = 2048;
 /// Voice, drums, bass, the rest, and all of it.
 const LANES: usize = PARTS + 1;
-const WHOLE: usize = PARTS;
+/// Not a part, but all of them.
+pub const WHOLE: usize = PARTS;
 
 pub const VOICE: usize = 0;
 pub const DRUMS: usize = 1;

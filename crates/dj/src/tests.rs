@@ -643,6 +643,27 @@ fn a_bass_never_leaves_before_the_next_one_is_there() {
 }
 
 #[test]
+fn a_big_moment_brings_a_song_at_its_own_tempo() {
+    let folder = Folder::new();
+    let mut rig = Rig::new();
+    rig.load(0, folder.split("old", 120.0, 60.0, [55.0, 440.0, 660.0], 9));
+    rig.load(1, folder.split("new", 100.0, 60.0, [73.0, 550.0, 880.0], 9));
+    rig.act(Action::Fader { value: 0.0 });
+    rig.act(Action::Play { deck: 0 });
+    run(&mut rig, 1.0);
+    rig.act(Action::Mix {
+        style: Some(Style::Epic),
+        beats: None,
+        to: None,
+    });
+    while rig.state().blend.is_some() {
+        run(&mut rig, 0.02);
+    }
+    let speed = rig.state().decks[1].speed;
+    assert!((speed - 1.0).abs() < 1e-6, "{speed}");
+}
+
+#[test]
 fn a_song_without_a_singer_has_something_else_to_say() {
     let folder = Folder::new();
     let old = folder.split("old", 120.0, 60.0, [55.0, 440.0, 660.0], 9);

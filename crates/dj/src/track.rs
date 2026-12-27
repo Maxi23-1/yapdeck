@@ -2,7 +2,7 @@
 
 use crate::{
     grid::{Grid, BAR},
-    study::{Study, BASS, DRUMS, VOICE},
+    study::{Study, BASS, DRUMS, VOICE, WHOLE},
     tape::PARTS,
 };
 use std::sync::{Arc, OnceLock, PoisonError, RwLock};
@@ -152,8 +152,9 @@ impl Track {
         self.studies[1].get().or(self.studies[0].get())
     }
 
-    /// Where the song gets going: the first phrase with drums and bass, not later than its best
-    /// part. None if that is not known, or if there is too much to miss before it.
+    /// Where the song gets going: the first phrase with drums and bass, or at least one that is not
+    /// quiet any more if they take too long. Not later than its best part, and None if nothing is
+    /// known.
     pub fn groove(&self, grid: &Grid, first: f64) -> Option<f64> {
         const PHRASE: f64 = 8.0;
         const MOST: f64 = 48.0;
@@ -161,12 +162,12 @@ impl Track {
         let begin = grid.beat_at(first);
         let limit = self.best().unwrap_or(self.end).min(first + MOST);
         let line = |n: u32| grid.time_of(begin + f64::from(n) * PHRASE);
-        let goes = |n: &u32| {
-            let is_there = |part: &usize| study.presence(*part, line(*n), line(n + 1)) > 0.45;
-            [BASS, DRUMS].iter().all(is_there)
-        };
-        let mut phrases = (0..32).take_while(|n| line(*n) <= limit + 0.1);
-        phrases.find(goes).map(line)
+        let has =
+            |n: u32, part: usize, least: f32| study.presence(part, line(n), line(n + 1)) > least;
+        let phrases = || (0..32).take_while(|n| line(*n) <= limit + 0.1);
+        let goes = phrases().find(|n| has(*n, BASS, 0.45) && has(*n, DRUMS, 0.45));
+        goes.or_else(|| phrases().find(|n| has(*n, WHOLE, 0.4)))
+            .map(line)
     }
 
     /// The `beats` beats in which most is sung, as the beat they begin on.

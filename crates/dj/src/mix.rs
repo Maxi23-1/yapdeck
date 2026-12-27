@@ -468,8 +468,14 @@ impl Rig {
 
     /// The new song goes to its best part, after it only lent some of it.
     fn land(&mut self, run: &Run, until: f64) {
-        let lead = self.lead_for(run.new);
+        let mut lead = self.lead_for(run.new);
         let deck = &mut self.decks[run.new];
+        let home = deck.home();
+        if run.style == Style::Epic && (deck.speed() / home - 1.0).abs() > 0.09 {
+            // Out of silence, nobody misses the old tempo, and the song is itself at once.
+            (deck.sync, deck.tempo) = (false, home);
+            lead = None;
+        }
         let place = run.places.best - until * deck.speed();
         if run.style == Style::Epic {
             deck.strike(place, lead);
