@@ -18,6 +18,7 @@ pub use decode::{analyse, bars, decode_all, write_wav, Analysis, Decoder};
 pub use devices::{list as list_devices, raw_id, DeviceInfo, DeviceList, Direction};
 pub use live::LiveOutput;
 pub use noise::{NoiseFilter, NoiseMode, NoiseSettings};
+pub use player::Stream;
 
 use limiter::Limiter;
 use mic::{MicMessage, MicSettings, MicThread};
@@ -226,6 +227,13 @@ impl Engine {
     pub fn play(&self, play: Play) -> u64 {
         let id = self.next_id.fetch_add(1, Relaxed);
         self.tell_player(PlayerMessage::Play(id, play));
+        id
+    }
+
+    /// Plays something that is made on the way. The file in `play` is not looked at.
+    pub fn play_stream(&self, play: Play, stream: Box<dyn Stream>) -> u64 {
+        let id = self.next_id.fetch_add(1, Relaxed);
+        self.tell_player(PlayerMessage::PlayStream(id, play, stream));
         id
     }
 

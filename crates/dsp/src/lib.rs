@@ -15,7 +15,7 @@ mod voice;
 
 pub use catalog::{EffectSpec, ParamSpec, Scale};
 pub use chain::Chain;
-pub use clip::{render_clip, ClipEdit};
+pub use clip::{render_clip, tail_seconds, ClipEdit};
 pub use config::EffectConfig;
 pub use effects::{catalog, prepare_thread};
 pub use presets::{clip_presets, voice_presets, ClipPreset, Look, VoicePreset};

@@ -165,7 +165,7 @@ fn apply_effects(audio: &mut [Vec<f32>], sample_rate: f32, effects: &[EffectConf
 }
 
 /// How long the chain keeps sounding after its input stops.
-fn tail_seconds(effects: &[EffectConfig]) -> f32 {
+pub fn tail_seconds(effects: &[EffectConfig]) -> f32 {
     let parameter = |effect: &EffectConfig, id: &str| {
         let default = catalog()
             .iter()

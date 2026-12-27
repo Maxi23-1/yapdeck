@@ -1,0 +1,14 @@
+[package]
+name = "yapdeck-studio"
+description = "The sound editor: projects with tracks and clips, live mixing, repair tools and export"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+yapdeck-dsp = { path = "../dsp" }
+yapdeck-engine = { path = "../engine" }
+mp3lame-encoder = { version = "0.3", features = ["std"] }
+realfft = "3.5"
+serde = { workspace = true }

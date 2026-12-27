@@ -20,21 +20,59 @@ use std::{
 
 /// Audio decoded ahead of time, per sound and outlet.
 const AHEAD_SECONDS: f32 = 0.4;
-const RING: usize = (RATE as f32 * AHEAD_SECONDS) as usize * 2;
 /// Rings are topped up this often while something plays.
 const TICK: Duration = Duration::from_millis(40);
 /// A sound nobody has pulled for this long is over: there is no device to play it on.
 const UNHEARD: Duration = Duration::from_millis(1500);
 
+/// Where a playing sound comes from: a file, or something that is made while it plays.
+pub trait Stream: Send {
+    /// Appends the next stretch of interleaved stereo at [`RATE`]. False at the end.
+    fn next(&mut self, out: &mut Vec<f32>) -> bool;
+    /// False if it cannot go there.
+    fn seek(&mut self, seconds: f32) -> bool;
+    /// Seconds that are made ahead of time. Changes are heard this much later.
+    fn ahead(&self) -> f32 {
+        AHEAD_SECONDS
+    }
+    /// The moment that is heard after `seconds`, for streams that go around in circles.
+    fn moment(&self, seconds: f32) -> f32 {
+        seconds
+    }
+}
+
+impl Stream for Decoder {
+    fn next(&mut self, out: &mut Vec<f32>) -> bool {
+        matches!(Decoder::next(self, out), Ok(true))
+    }
+
+    fn seek(&mut self, seconds: f32) -> bool {
+        Decoder::seek(self, seconds).is_ok()
+    }
+}
+
 pub enum PlayerMessage {
     Play(u64, Play),
-    Stop { id: u64, fade: f32 },
-    StopSound { sound: String, fade: f32 },
-    StopAll { fade: f32 },
+    /// Instead of the file named in it.
+    PlayStream(u64, Play, Box<dyn Stream>),
+    Stop {
+        id: u64,
+        fade: f32,
+    },
+    StopSound {
+        sound: String,
+        fade: f32,
+    },
+    StopAll {
+        fade: f32,
+    },
     Pause(u64, bool),
     Loop(u64, bool),
     Seek(u64, f32),
-    SoundGain { sound: String, gain: f32 },
+    SoundGain {
+        sound: String,
+        gain: f32,
+    },
     Volumes(Volumes),
     Output(Option<String>),
     OwnVoice(Option<rtrb::Consumer<f32>>, u32),
@@ -65,7 +103,10 @@ struct Playing {
     paused: bool,
     to_monitor: bool,
     to_mic: bool,
-    decoder: Option<Decoder>,
+    /// Gone as soon as the sound is stopped, so that its file can be deleted.
+    stream: Option<Box<dyn Stream>>,
+    /// The stream has nothing more to give.
+    over: bool,
     pending: Vec<f32>,
     monitor: Option<Feed>,
     mic: Option<Feed>,
@@ -137,35 +178,17 @@ impl Player {
             PlayerMessage::Play(id, play) => match Decoder::open(&play.path) {
                 Ok(decoder) => {
                     let duration = decoder.duration().or(play.duration).unwrap_or(0.0);
-                    let mut sound = Playing {
-                        id,
-                        sound: play.sound,
-                        path: play.path,
-                        gain: play.gain,
-                        duration,
-                        looping: play.looping,
-                        paused: false,
-                        to_monitor: play.to_monitor,
-                        to_mic: play.to_mic,
-                        decoder: Some(decoder),
-                        pending: Vec::new(),
-                        monitor: None,
-                        mic: None,
-                        origin: 0.0,
-                        last_heard: (0, Instant::now()),
-                    };
-                    self.start(&mut sound, play.start);
-                    (self.events)(Event::Started {
-                        id,
-                        sound: sound.sound.clone(),
-                    });
-                    playing.push(sound);
+                    playing.push(self.begin(id, play, duration, Box::new(decoder)));
                 }
                 Err(error) => (self.events)(Event::Failed {
                     sound: play.sound,
                     reason: error.to_string(),
                 }),
             },
+            PlayerMessage::PlayStream(id, play, stream) => {
+                let duration = play.duration.unwrap_or(0.0);
+                playing.push(self.begin(id, play, duration, stream));
+            }
             PlayerMessage::Stop { id, fade } => playing
                 .iter_mut()
                 .filter(|p| p.id == id)
@@ -218,24 +241,55 @@ impl Player {
         }
     }
 
+    fn begin(&mut self, id: u64, play: Play, duration: f32, stream: Box<dyn Stream>) -> Playing {
+        let mut sound = Playing {
+            id,
+            sound: play.sound,
+            path: play.path,
+            gain: play.gain,
+            duration,
+            looping: play.looping,
+            paused: false,
+            to_monitor: play.to_monitor,
+            to_mic: play.to_mic,
+            stream: Some(stream),
+            over: false,
+            pending: Vec::new(),
+            monitor: None,
+            mic: None,
+            origin: 0.0,
+            last_heard: (0, Instant::now()),
+        };
+        self.start(&mut sound, play.start);
+        (self.events)(Event::Started {
+            id,
+            sound: sound.sound.clone(),
+        });
+        sound
+    }
+
     /// Points a sound at `seconds` and hooks fresh rings up to its outlets.
     fn start(&mut self, sound: &mut Playing, seconds: f32) {
-        if sound.decoder.is_none() {
-            sound.decoder = Decoder::open(&sound.path).ok();
+        if sound.stream.is_none() {
+            let decoder = Decoder::open(&sound.path).ok();
+            sound.stream = decoder.map(|decoder| Box::new(decoder) as Box<dyn Stream>);
         }
-        if let Some(decoder) = &mut sound.decoder {
-            // The decoder may already be past this point, so even zero needs a seek.
+        if let Some(stream) = &mut sound.stream {
+            // It may already be past this point, so even zero needs a seek.
             if seconds > 0.0 || sound.origin > 0.0 || sound.monitor.is_some() || sound.mic.is_some()
             {
-                let _ = decoder.seek(seconds);
+                stream.seek(seconds);
             }
         }
+        sound.over = sound.stream.is_none();
         sound.pending.clear();
         sound.origin = seconds;
         sound.last_heard = (0, Instant::now());
 
-        let (monitor, monitor_voice) = feed(sound.gain * self.volumes.monitor, sound.to_monitor);
-        let (mic, mic_voice) = feed(sound.gain * self.volumes.mic, sound.to_mic);
+        let ahead = sound.stream.as_ref().map_or(AHEAD_SECONDS, |s| s.ahead());
+        let (monitor, monitor_voice) =
+            feed(sound.gain * self.volumes.monitor, sound.to_monitor, ahead);
+        let (mic, mic_voice) = feed(sound.gain * self.volumes.mic, sound.to_mic, ahead);
         (sound.monitor, sound.mic) = (monitor, mic);
         if sound.paused {
             sound
@@ -268,11 +322,11 @@ impl Player {
     }
 }
 
-fn feed(gain: f32, wanted: bool) -> (Option<Feed>, Option<Voice>) {
+fn feed(gain: f32, wanted: bool, ahead: f32) -> (Option<Feed>, Option<Voice>) {
     if !wanted {
         return (None, None);
     }
-    let (ring, rx) = RingBuffer::new(RING);
+    let (ring, rx) = RingBuffer::new((RATE as f32 * ahead) as usize * 2);
     let control = VoiceControl::new(gain);
     let voice = Voice::new(rx, control.clone());
     (Some(Feed { ring, control }), Some(voice))
@@ -293,6 +347,7 @@ impl Playing {
 
     fn position(&self) -> f32 {
         let at = self.origin + self.frames_played() as f32 / RATE as f32;
+        let at = self.stream.as_ref().map_or(at, |stream| stream.moment(at));
         if self.looping && self.duration > 0.0 {
             at % self.duration
         } else if self.duration > 0.0 {
@@ -303,7 +358,8 @@ impl Playing {
     }
 
     fn stop(&mut self, fade: f32) {
-        self.decoder = None;
+        self.stream = None;
+        self.over = true;
         self.looping = false;
         self.paused = false;
         self.feeds().for_each(|feed| feed.control.stop(fade));
@@ -321,24 +377,17 @@ impl Playing {
 
     /// Tops up the rings. Returns false once the sound is over everywhere.
     fn feed(&mut self) -> bool {
-        while self.pending.is_empty() || self.deliver() {
-            let Some(decoder) = &mut self.decoder else {
+        while !self.over && (self.pending.is_empty() || self.deliver()) {
+            let Some(stream) = &mut self.stream else {
                 break;
             };
-            match decoder.next(&mut self.pending) {
-                Ok(true) => {}
-                _ if self.looping && decoder.seek(0.0).is_ok() => {
-                    if self.duration <= 0.0 {
-                        break;
-                    }
-                }
-                _ => {
-                    self.decoder = None;
-                    break;
-                }
+            if stream.next(&mut self.pending) {
+                continue;
             }
+            // One without a length would start over forever.
+            self.over = !(self.looping && self.duration > 0.0 && stream.seek(0.0));
         }
-        if self.decoder.is_none() && self.pending.is_empty() {
+        if self.over && (self.pending.is_empty() || self.deliver()) {
             self.feeds()
                 .for_each(|feed| feed.control.complete.store(true, Release));
         }
@@ -355,7 +404,7 @@ impl Playing {
         // The microphone copy has nobody to pull it unless some program is recording.
         let monitor_done = self.monitor.is_some() && finished(&self.monitor);
         !(over
-            || (monitor_done && self.decoder.is_none() && self.mic_is_unheard())
+            || (monitor_done && self.over && self.mic_is_unheard())
             || self.last_heard.1.elapsed() > UNHEARD)
     }
 
