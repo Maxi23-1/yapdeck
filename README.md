@@ -13,6 +13,10 @@
   <img src="https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-1d1512" alt="Windows, macOS, Linux">
 </p>
 
+> **Version 0.3.0 is being tested right now.** The sound editor, autotune, Spotify and Tidal search, dragging
+> sounds into other programs and the small installer on this page arrive with it. The download is 0.2.0
+> until then, and Yapdeck tells you when there is an update.
+
 Play any sound and change your voice in Discord, in games and in every other app, **through the microphone
 you already use**. No account, no subscription, no ads, nothing locked.
 
