@@ -1,6 +1,10 @@
 //! Decoded audio on disk, and the overview that waveforms are drawn from.
 
-use crate::{frames, Frame, RATE};
+use crate::{
+    frames,
+    parts::{self, Part, PartsWriter, PARTS},
+    Frame, RATE,
+};
 use std::{
     collections::HashMap,
     fs::{self, File},
@@ -10,7 +14,7 @@ use std::{
         atomic::{AtomicBool, AtomicI64, Ordering::*},
         Arc, Mutex, MutexGuard, PoisonError,
     },
-    time::SystemTime,
+    time::{Duration, SystemTime},
 };
 use yapdeck_dsp::{render_clip, ClipEdit};
 use yapdeck_engine::Decoder;
@@ -20,6 +24,8 @@ pub const PEAK_FRAMES: usize = 256;
 const FRAME_BYTES: usize = 8;
 /// Bytes that go to the disk at once.
 const PORTION: usize = 1 << 18;
+/// The parts of a song are kept this much longer than a recording that was used at the same time.
+const SPLIT_BONUS: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -33,6 +39,8 @@ pub struct Pcm {
     complete: AtomicBool,
     /// Of what has been written so far. Empty once it is complete, as it is a file then.
     overview: Mutex<Vec<u8>>,
+    /// Set if this is only a part of a song.
+    part: Option<Part>,
 }
 
 impl Pcm {
@@ -44,7 +52,18 @@ impl Pcm {
             frames: AtomicI64::new(frames),
             complete: AtomicBool::new(true),
             overview: Mutex::default(),
+            part: None,
         })
+    }
+
+    pub(crate) fn part(file: File, frames: i64, part: Part) -> Self {
+        Self {
+            file,
+            frames: AtomicI64::new(frames),
+            complete: AtomicBool::new(true),
+            overview: Mutex::default(),
+            part: Some(part),
+        }
     }
 
     /// Frames there are, for now.
@@ -83,6 +102,9 @@ impl Pcm {
             return;
         }
         let out = &mut out[(first - from) as usize..(last - from) as usize];
+        if let Some(part) = &self.part {
+            return part.read(&self.file, first, out);
+        }
         let mut bytes = [0u8; 512 * FRAME_BYTES];
         let mut at = first as u64 * FRAME_BYTES as u64;
         for part in out.chunks_mut(512) {
@@ -126,12 +148,12 @@ impl Pcm {
 }
 
 #[cfg(unix)]
-fn read_at(file: &File, bytes: &mut [u8], at: u64) -> io::Result<()> {
+pub(crate) fn read_at(file: &File, bytes: &mut [u8], at: u64) -> io::Result<()> {
     std::os::unix::fs::FileExt::read_exact_at(file, bytes, at)
 }
 
 #[cfg(windows)]
-fn read_at(file: &File, mut bytes: &mut [u8], mut at: u64) -> io::Result<()> {
+pub(crate) fn read_at(file: &File, mut bytes: &mut [u8], mut at: u64) -> io::Result<()> {
     use std::os::windows::fs::FileExt;
     while !bytes.is_empty() {
         let count = file.seek_read(bytes, at)?;
@@ -368,10 +390,45 @@ impl Store {
         })
     }
 
+    /// What a song consists of: voice, drums, bass and the rest. `None` if nobody has told them
+    /// apart yet, or if that was long ago.
+    pub fn parts(&self, song: &str) -> Option<[Arc<Pcm>; PARTS]> {
+        parts::open(&self.path(song).with_extension("split"), &self.get(song)?)
+    }
+
+    pub fn has_parts(&self, song: &str) -> bool {
+        self.path(song).with_extension("split").exists()
+    }
+
+    /// Stores what `fill` writes as the parts of a song. If it fails or returns false, nothing is
+    /// left behind.
+    pub fn write_parts(
+        &self,
+        song: &str,
+        fill: impl FnOnce(&mut PartsWriter) -> io::Result<bool>,
+    ) -> io::Result<Option<[Arc<Pcm>; PARTS]>> {
+        let path = self.path(song).with_extension("split");
+        let unfinished = path.with_extension("splitting");
+        let mut writer = PartsWriter::new(&unfinished)?;
+        let result = fill(&mut writer).and_then(|go_on| {
+            writer.finish()?;
+            if go_on {
+                fs::rename(&unfinished, &path)?;
+            }
+            Ok(go_on)
+        });
+        if !matches!(result, Ok(true)) {
+            let _ = fs::remove_file(unfinished);
+        }
+        Ok(result?.then(|| self.parts(song)).flatten())
+    }
+
     /// Remembers that a recording was of use today, so that it is among the last to go.
     pub fn touch(&self, name: &str) {
-        if let Ok(file) = File::options().write(true).open(self.path(name)) {
-            let _ = file.set_modified(SystemTime::now());
+        for path in [self.path(name), self.path(name).with_extension("split")] {
+            if let Ok(file) = File::options().write(true).open(path) {
+                let _ = file.set_modified(SystemTime::now());
+            }
         }
     }
 
@@ -409,7 +466,12 @@ impl Store {
                 Some("pcm") => {
                     files.push((about.modified().ok(), about.len(), in_use, path));
                 }
-                Some("part") if !in_use => {
+                // To make them again takes much longer.
+                Some("split") => {
+                    let modified = about.modified().ok().map(|time| time + SPLIT_BONUS);
+                    files.push((modified, about.len(), in_use, path));
+                }
+                Some("part" | "splitting") if !in_use => {
                     let _ = fs::remove_file(path);
                 }
                 _ => {}
@@ -517,7 +579,7 @@ pub fn link_or_copy(file: &Path, to: &Path) -> io::Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     pub struct Folder(pub PathBuf);

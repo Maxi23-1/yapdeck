@@ -8,12 +8,14 @@
 mod export;
 mod media;
 mod mixer;
+mod parts;
 mod project;
 pub mod tools;
 
 pub use export::{convert, export, render, save, AudioFile, Format};
 pub use media::{link_or_copy, Pcm, Store, Writer, PEAK_FRAMES};
 pub use mixer::{Live, Mixer, Region};
+pub use parts::{PartsWriter, PARTS};
 pub use project::{Clip, Media, Project, Tempo, Track};
 
 /// A stereo frame.

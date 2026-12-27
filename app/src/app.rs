@@ -13,6 +13,7 @@ use crate::{
     profiles::Profiles,
     recording::Recording,
     remote::Remote,
+    stems::Stems,
     store::{self, Document, Saver},
     studio::Studio,
     talk, timing,
@@ -55,6 +56,7 @@ pub struct App {
     pub decoding: Arc<Semaphore>,
     pub studio: Studio,
     pub dj: Dj,
+    pub stems: Stems,
     pub hotkeys: Hotkeys,
     pub profiles: Profiles,
     pub mic: Mic,
@@ -112,6 +114,7 @@ impl App {
             decoding: Arc::new(Semaphore::new(1)),
             studio: Studio::default(),
             dj: Dj::default(),
+            stems: Stems::default(),
             hotkeys: Hotkeys::default(),
             profiles: Profiles::default(),
             mic: Mic::default(),
@@ -183,7 +186,7 @@ impl App {
 
     /// Leaves nothing behind: no key held down, no unsaved change, no temporary file.
     pub fn shut_down(&self) {
-        self.stop_decks();
+        self.put_decks_away();
         self.engine.stop_all(0.0);
         self.close_mixer();
         talk::hold(None);

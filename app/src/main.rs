@@ -31,6 +31,7 @@ mod recording;
 mod remote;
 mod settings;
 mod share;
+mod stems;
 mod store;
 mod studio;
 mod talk;

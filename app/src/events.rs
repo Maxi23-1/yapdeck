@@ -117,6 +117,15 @@ impl App {
         self.tell_window("djPlaying", || playing);
     }
 
+    /// How far a song was taken apart, or `None` when that is over.
+    pub fn announce_split(&self, id: &str, progress: Option<f32>) {
+        self.tell_window("djSplit", || json!({ "id": id, "progress": progress }));
+    }
+
+    pub fn announce_stems(&self, progress: f32) {
+        self.tell_window("djStems", || progress);
+    }
+
     pub fn announce_tools(&self, progress: f32) {
         self.tell_window("tools", || progress);
     }

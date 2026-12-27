@@ -10,6 +10,7 @@ use crate::{
     error::{AppError, Result},
     files::{extension, title_of, Arrival},
     model::Origin,
+    stems::Parts,
     store::{self, Document},
     util::{is_safe_id, lock, new_id, now_ms, Id},
 };
@@ -35,6 +36,8 @@ use yapdeck_studio::{Pcm, Store};
 const LONGEST: f64 = 3.0 * 60.0 * 60.0;
 /// Decoded songs are kept until they take this much room, in bytes.
 const ROOM: u64 = 3 << 30;
+/// And once the app closes, this much.
+const ROOM_AFTER: u64 = 1 << 30;
 /// Longest sound for a pad, in seconds.
 const PAD: f64 = 60.0;
 /// A song is not chosen again by itself until this many others have played.
@@ -214,11 +217,11 @@ impl App {
         store::save(&self.dj_list(), &songs)
     }
 
-    fn dj_store(&self) -> Result<&Store> {
+    pub fn dj_store(&self) -> Result<&Store> {
         if let Some(store) = self.dj.store.get() {
             return Ok(store);
         }
-        let store = Store::new(self.paths.cache().join("decks"))?;
+        let store = Store::new(self.paths.decks())?;
         Ok(self.dj.store.get_or_init(|| store))
     }
 
@@ -434,6 +437,7 @@ impl App {
 
     /// Songs that nobody has listened to yet, or that can be understood better now.
     pub fn dj_catch_up(&self) {
+        self.check_parts();
         let ids = self.with_crate(|songs| {
             let is_new = |song: &&DjSong| song.heard != yapdeck_beat::VERSION && !song.broken;
             songs.songs.iter().filter(is_new).map(|song| song.id.clone()).collect::<Vec<_>>()
@@ -445,7 +449,7 @@ impl App {
 
     /// Slow the first time: decodes a song and finds its beats. If somebody is already at it, this
     /// waits for them.
-    fn learn(&self, id: &str) -> Result<(Arc<Pcm>, Song)> {
+    pub fn learn(&self, id: &str) -> Result<(Arc<Pcm>, Song)> {
         {
             let mut busy = lock(&self.dj.busy);
             while busy.contains(id) {
@@ -476,7 +480,7 @@ impl App {
                     return Err(AppError::not_found());
                 }
                 self.make_room();
-                store.decode(id, &file, LONGEST).map_err(AppError::unsupported)?
+                store.decode(id, &file, LONGEST, |_| {}).map_err(AppError::unsupported)?
             }
         };
         if known.heard == yapdeck_beat::VERSION {
@@ -513,15 +517,51 @@ impl App {
     }
 
     /// Lets go of songs that were decoded long ago.
-    fn make_room(&self) {
+    pub fn make_room(&self) {
+        if let Ok(store) = self.dj_store() {
+            store.prune(ROOM);
+            self.check_parts();
+        }
+    }
+
+    /// Whether songs are still taken apart, as that may have been long ago.
+    fn check_parts(&self) {
         let Ok(store) = self.dj_store() else { return };
-        let mut used: Vec<Id> = lock(&self.dj.loaded)
-            .iter()
-            .flatten()
-            .map(|track| track.id.clone())
-            .collect();
-        used.extend(lock(&self.dj.busy).iter().cloned());
-        store.prune(ROOM, |name| used.iter().any(|id| name.starts_with(id.as_str())));
+        let changed = self.with_crate(|songs| {
+            let mut changed = Vec::new();
+            for song in &mut songs.songs {
+                let split = store.has_parts(&song.id);
+                if song.split != split {
+                    song.split = split;
+                    changed.push(song.clone());
+                }
+            }
+            changed
+        });
+        for song in &changed {
+            self.announce_dj_song(song);
+        }
+    }
+
+    /// A song was taken apart. If it is on a deck, that is of use right away.
+    pub fn took_apart(&self, id: &str, parts: &Parts) {
+        for track in lock(&self.dj.loaded).iter().flatten() {
+            if track.id == id {
+                let _ = track.stems.set(parts.clone());
+            }
+        }
+        self.change_song(id, |song| song.split = true);
+    }
+
+    /// For when the app closes.
+    pub fn put_decks_away(&self) {
+        self.stop_decks();
+        if let Some(store) = self.dj.store.get() {
+            *lock(&self.dj.loaded) = [None, None];
+            lock(&self.dj.pads).clear();
+            lock(&self.dj.taped).take();
+            store.prune(ROOM_AFTER);
+        }
     }
 
     /// Slow the first time.
@@ -556,6 +596,11 @@ impl App {
         let known = self.dj_song(id)?;
         let title = known.title.clone();
         let track = Arc::new(Track::from_song(id.to_owned(), title, pcm, &song));
+        let store = self.dj_store()?;
+        store.touch(id);
+        if let Some(parts) = store.parts(id) {
+            let _ = track.stems.set(parts);
+        }
         if turn.load(Acquire) != mine {
             return Ok(());
         }
@@ -649,7 +694,7 @@ impl App {
             None => {
                 let name = format!("pad-{}-{}", sound.id, new_id());
                 let store = self.dj_store()?;
-                let pcm = store.decode(&name, &self.sound_file(&sound), PAD);
+                let pcm = store.decode(&name, &self.sound_file(&sound), PAD, |_| {});
                 let pcm = pcm.map_err(AppError::unsupported)?;
                 lock(&self.dj.pads).insert(sound.id.clone(), pcm.clone());
                 pcm

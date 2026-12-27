@@ -15,6 +15,7 @@ yapdeck-dj = { path = "../crates/dj" }
 yapdeck-dsp = { path = "../crates/dsp" }
 yapdeck-engine = { path = "../crates/engine" }
 yapdeck-sources = { path = "../crates/sources" }
+yapdeck-stems = { path = "../crates/stems" }
 yapdeck-studio = { path = "../crates/studio" }
 
 tauri = { version = "2.13.1", features = ["tray-icon"] }

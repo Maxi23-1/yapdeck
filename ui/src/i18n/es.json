@@ -462,6 +462,7 @@
   "error.unsupported": "Este enlace o archivo no es compatible.",
   "error.changed": "Este sitio cambió. Una actualización debería arreglarlo pronto.",
   "error.io": "No se pudo leer o guardar el archivo.",
+  "error.stems": "No se pudo separar esta canción.",
   "error.other": "Algo salió mal.",
   "error.incompatible": "Este micrófono no permite la conexión directa.",
   "error.noMic": "No se encontró ningún micrófono. Conecta uno o elige otro en Ajustes.",

@@ -3,6 +3,7 @@ use crate::{
     dj::{self as decks, Crate, DjSong, DjState, Sheet},
     drafts::DraftInfo,
     error::Result,
+    stems,
     util::Id,
 };
 use std::path::PathBuf;
@@ -114,4 +115,26 @@ pub async fn dj_export(handle: AppHandle, path: PathBuf) -> Result<()> {
 #[command]
 pub async fn dj_draft(handle: AppHandle, title: String) -> Result<DraftInfo> {
     slowly(handle, move |app| app.dj_draft(title)).await
+}
+
+/// Whether what takes songs apart is there, which is a download of its own.
+#[command]
+pub fn dj_stems_ready(app: Yapdeck) -> bool {
+    app.has_stems()
+}
+
+#[command]
+pub async fn dj_install_stems(handle: AppHandle) -> Result<()> {
+    stems::install(&handle).await
+}
+
+/// False if it was cancelled.
+#[command]
+pub async fn dj_split(handle: AppHandle, id: Id) -> Result<bool> {
+    slowly(handle, move |app| Ok(app.split_song(&id, |_| {})?.is_some())).await
+}
+
+#[command]
+pub fn dj_cancel_split(app: Yapdeck, id: Id) {
+    app.cancel_split(&id);
 }

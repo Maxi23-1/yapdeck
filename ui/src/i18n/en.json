@@ -479,6 +479,7 @@
   "error.unsupported": "This link or file is not supported.",
   "error.changed": "This site changed. An update should fix it soon.",
   "error.io": "The file could not be read or saved.",
+  "error.stems": "This song could not be split.",
   "error.other": "Something went wrong.",
   "error.incompatible": "This mic does not allow a direct connection.",
   "error.noMic": "No mic was found. Plug one in, or choose another one in Settings.",
