@@ -54,4 +54,21 @@ export const TOURS: Partial<Record<string, Tour>> = {
       { at: "dj.drop", text: "tour.djDrop" },
     ],
   },
+  decks: {
+    color: 7,
+    look: { body: "bot", eyes: "star", mouth: "open", top: "horns" },
+    steps: [
+      { at: "decks.count", text: "tour.decksCount" },
+      { at: "decks.weave", text: "tour.decksWeave" },
+      { at: "decks.drawers", text: "tour.decksDrawers" },
+    ],
+  },
+  mashup: {
+    color: 9,
+    look: { body: "blob", eyes: "wink", mouth: "teeth", top: "ears" },
+    steps: [
+      { at: "mashup.songs", text: "tour.mashupSongs" },
+      { at: "mashup.presets", text: "tour.mashupPresets" },
+    ],
+  },
 };

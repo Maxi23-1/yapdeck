@@ -11,7 +11,9 @@
   import { clock, t, tn } from "../lib/i18n.svelte";
   import { PALETTE, hashColor } from "../lib/palette";
   import { attempt, describe, toast } from "../lib/state.svelte";
-  import { added, decks, freeSide, load } from "./decks.svelte";
+  import { added, decks, load } from "./decks.svelte";
+  import { put } from "./maker.svelte";
+  import { freeSide } from "./rules";
 
   let { onclose }: { onclose: () => void } = $props();
 
@@ -97,7 +99,7 @@
         <strong class="clip" dir="auto">{hit.title}</strong>
         <span class="dim small-text clip num">{[hit.duration ? clock(hit.duration) : null, hit.author].filter(Boolean).join("  ·  ")}</span>
       </div>
-      {#if !have}<button class="btn small bare" disabled={!!state} onclick={() => get(hit, (id) => load(freeSide(), id))}>{t("dj.getAndLoad")}</button>{/if}
+      {#if !have}<button class="btn small bare" disabled={!!state} onclick={() => get(hit, (id) => (decks.mashing ? put(id) : load(freeSide(decks.state), id)))}>{t("dj.getAndLoad")}</button>{/if}
       <button class={["btn icon small", { have }]} aria-label={have ? t("discover.added") : t("dj.add")} title={have ? t("discover.added") : t("dj.add")} disabled={!!state || have} onclick={() => get(hit)}>
         <span class={{ spin: state === "add" }}><Icon name={have ? "check" : state === "add" ? "reset" : "plus"} /></span>
       </button>

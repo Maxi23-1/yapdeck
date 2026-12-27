@@ -56,7 +56,7 @@
       <Dock />
     {/if}
   </div>
-  {#key app.page}<Tour page={app.page} />{/key}
+  {#if app.page !== "dj"}{#key app.page}<Tour page={app.page} />{/key}{/if}
 {/if}
 
 {#if app.sheet}{#await import("./components/Sheets.svelte") then { default: Sheets }}<Sheets />{/await}{/if}

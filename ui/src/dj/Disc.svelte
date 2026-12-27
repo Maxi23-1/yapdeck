@@ -1,14 +1,17 @@
 <script lang="ts">
-  // The record on the deck, with one of the creatures on its label. Turn it to scratch.
+  // The record on the deck, with one of the creatures on its label. Turn it to scratch, throw it to
+  // let it fly. While it is held it does exactly what the hand does.
   import type { Look } from "../lib/api";
-  import { t } from "../lib/i18n.svelte";
+  import { clock, t } from "../lib/i18n.svelte";
   import Yapper from "../components/Yapper.svelte";
   import type { Side } from "./api";
-  import { COLORS, act, decks } from "./decks.svelte";
+  import { COLORS, act, decks, grab } from "./decks.svelte";
+  import { painted } from "./frames";
+  import { steps, turned, type Hand } from "./hand";
+  import { LETTERS } from "./rules";
 
-  let { side, size = 84 }: { side: Side; size?: number } = $props();
+  let { side }: { side: Side } = $props();
 
-  let node = $state<HTMLElement>();
   const deck = $derived(decks.state.decks[side]);
   const level = $derived(deck.playing ? Math.min(1, deck.level * 1.3) : 0);
 
@@ -29,74 +32,107 @@
 
   /** Degrees in a second: 33 and a third turns in a minute. */
   const TURN = 200;
-  $effect(() => {
-    if (!node || !deck.track) return;
-    const disc = node;
-    let frame = 0;
-    const spin = () => {
-      disc.style.transform = `rotate(${((decks.clocks[side].now() * TURN) % 360).toFixed(1)}deg)`;
-      if (deck.playing || deck.touched) frame = requestAnimationFrame(spin);
-    };
-    spin();
-    return () => cancelAnimationFrame(frame);
-  });
+  const spinning = (vinyl: HTMLElement) =>
+    painted((time) => {
+      const clock = decks.clocks[side];
+      vinyl.style.transform = `rotate(${((clock.now(time) * TURN) % 360).toFixed(2)}deg)`;
+      return clock.busy(time);
+    });
 
-  let last = 0;
-  let holding = false;
-  const angleOf = (event: PointerEvent) => {
-    const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    return (Math.atan2(event.clientY - box.top - box.height / 2, event.clientX - box.left - box.width / 2) * 180) / Math.PI;
-  };
+  let holding = $state(false);
+  let hand: Hand | null = null;
+  let middle = { x: 0, y: 0, radius: 1 };
+  let last: [number, number] = [0, 0];
+  const from = (event: PointerEvent): [number, number] => [event.clientX - middle.x, event.clientY - middle.y];
 
   function down(event: PointerEvent) {
-    if (event.button !== 0 || !deck.track) return;
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-    last = angleOf(event);
+    if (event.button !== 0 || !deck.track || hand) return;
+    const node = event.currentTarget as HTMLElement;
+    const box = node.getBoundingClientRect();
+    middle = { x: box.left + box.width / 2, y: box.top + box.height / 2, radius: box.width / 2 };
+    node.setPointerCapture(event.pointerId);
+    last = from(event);
+    hand = grab(side);
     holding = true;
-    act({ do: "touch", deck: side });
   }
   function move(event: PointerEvent) {
-    if (!holding) return;
-    const now = angleOf(event);
-    const way = ((now - last + 540) % 360) - 180;
-    last = now;
-    if (way) act({ do: "drag", deck: side, by: way / TURN });
+    if (!hand) return;
+    for (const step of steps(event)) {
+      const now = from(step);
+      hand.move(turned(last, now, middle.radius) / TURN, step.timeStamp);
+      last = now;
+    }
   }
-  function up() {
-    if (!holding) return;
+  function up(event: PointerEvent) {
+    hand?.release(event.timeStamp);
+    hand = null;
     holding = false;
-    act({ do: "letGo", deck: side, slip: deck.playing });
+  }
+
+  function key(event: KeyboardEvent) {
+    const beats = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -16, PageUp: 16 }[event.key];
+    if (!beats || !deck.track) return;
+    event.preventDefault();
+    act({ do: "skip", deck: side, beats });
   }
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
-  class={["disc", { empty: !deck.track }]}
-  style:--size="{size}px"
+  class={["disc", { empty: !deck.track, holding }]}
   style:--color={COLORS[side]}
-  title={deck.track ? t("dj.scratch") : undefined}
+  role="slider"
+  tabindex={deck.track ? 0 : -1}
+  aria-label="{t('dj.disc')} {LETTERS[side]}"
+  aria-valuemin={0}
+  aria-valuemax={Math.round(decks.on[side]?.duration ?? 0)}
+  aria-valuenow={Math.round(deck.at)}
+  aria-valuetext={clock(deck.at)}
+  aria-disabled={!deck.track}
+  title={deck.track && !holding ? t("dj.scratch") : undefined}
   onpointerdown={down}
   onpointermove={move}
   onpointerup={up}
   onpointercancel={up}
+  onlostpointercapture={up}
+  onkeydown={key}
 >
-  <div class="vinyl" bind:this={node}>
-    <i></i>
+  <div class="vinyl" {@attach spinning}>
+    <i></i><i class="far"></i>
     <span class="label">{#if deck.track}<Yapper {look} color={COLORS[side]} open={level} />{/if}</span>
   </div>
 </div>
 
 <style>
   .disc {
+    position: relative;
     flex: none;
-    width: var(--size);
-    height: var(--size);
+    width: var(--disc, 104px);
+    aspect-ratio: 1;
     border-radius: 50%;
     touch-action: none;
     cursor: grab;
   }
-  .disc:active {
+  /* A little more than what is seen can be grabbed. */
+  .disc::before {
+    content: "";
+    position: absolute;
+    inset: -7px;
+    border-radius: 50%;
+  }
+  .holding {
     cursor: grabbing;
+  }
+  .disc::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    box-shadow: 0 0 0 0 var(--color);
+    transition: box-shadow 0.14s var(--ease);
+    pointer-events: none;
+  }
+  .holding::after {
+    box-shadow: 0 0 0 3px var(--color);
   }
   .vinyl {
     position: relative;
@@ -105,23 +141,30 @@
     width: 100%;
     height: 100%;
     border-radius: 50%;
-    background: repeating-radial-gradient(circle, #17181b 0 1.5px, #24262a 1.5px 3px);
-    box-shadow: inset 0 0 0 1.5px #2e3036;
+    background: repeating-radial-gradient(circle, #17181b 0 1.5px, #292b30 1.5px 3px);
+    will-change: transform;
   }
-  /* The mark that shows how it turns. */
+  /* The marks that show how it turns. */
   i {
     position: absolute;
-    top: 3px;
-    width: 4px;
-    height: 15%;
-    border-radius: 3px;
+    top: 3%;
+    width: 4%;
+    min-width: 4px;
+    height: 16%;
+    border-radius: 9px;
     background: var(--color);
+  }
+  .far {
+    top: auto;
+    bottom: 3%;
+    height: 7%;
+    opacity: 0.45;
   }
   .label {
     display: grid;
     place-items: center;
-    width: 56%;
-    height: 56%;
+    width: 54%;
+    height: 54%;
     padding: 6% 6% 0;
     border-radius: 50%;
     background: var(--color);
@@ -132,6 +175,9 @@
     opacity: 0.45;
   }
   .empty .label {
+    background: var(--hover);
+  }
+  .empty i {
     background: var(--hover);
   }
 </style>

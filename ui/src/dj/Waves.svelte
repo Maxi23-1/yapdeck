@@ -1,13 +1,16 @@
 <script lang="ts">
-  // Both songs, one above the other, moving past the same line. What is on the line is heard now.
+  // The songs, one above the other, moving past the same line. What is on the line is heard now.
   // Grab a wave to move the record by hand.
-  import { onMount } from "svelte";
+  import { untrack } from "svelte";
   import Icon from "../components/Icon.svelte";
   import { t } from "../lib/i18n.svelte";
   import { app } from "../lib/state.svelte";
   import type { Section, Side } from "./api";
-  import { COLORS, LETTERS, SIDES, act, decks } from "./decks.svelte";
+  import { COLORS, decks, grab } from "./decks.svelte";
   import { drawBeats, drawSections, drawWave, fit, paints, type View } from "./draw";
+  import { painted, wake } from "./frames";
+  import { steps, type Hand } from "./hand";
+  import { LETTERS, share } from "./rules";
 
   let canvas = $state<HTMLCanvasElement>();
   const names = $derived.by((): Record<Section["label"], string> => ({
@@ -24,28 +27,27 @@
   });
 
   const GAP = 4;
-  let shares = [1, 0];
+  const shares = [1, 0, 0, 0];
+  /** The deck whose lane is there, and where the lane is, as parts of the height. */
+  const place = (side: Side, count = decks.sides.length) => ({ top: `calc(${(side / count) * 100}% + ${(side / count) * GAP}px)`, height: `calc(${100 / count}% - ${(GAP * (count - 1)) / count}px)` });
+  let held = $state<Side | null>(null);
 
-  function gains(side: Side): number {
-    const angle = decks.state.fader * (Math.PI / 2);
-    return (side ? Math.sin(angle) : Math.cos(angle)) * decks.state.decks[side].volume;
-  }
-
-  function draw() {
+  function draw(time: number) {
     if (!canvas) return;
     const fitted = fit(canvas);
     if (!fitted) return;
     const { ctx, width, height } = fitted;
-    const lane = (height - GAP) / 2;
+    const lane = (height - GAP * (decks.sides.length - 1)) / decks.sides.length;
+    const slim = lane < 48;
     const middle = width / 2;
-    const time = performance.now();
-    for (const side of SIDES) {
+    let more = false;
+    for (const side of decks.sides) {
       const deck = decks.state.decks[side];
       const paint = looks[side];
       const top = side * (lane + GAP);
       ctx.fillStyle = paint.back;
       ctx.beginPath();
-      ctx.roundRect(0, top, width, lane, 14);
+      ctx.roundRect(0, top, width, lane, slim ? 10 : 14);
       ctx.fill();
       const picture = deck.track ? decks.pictures.get(deck.track) : undefined;
       if (!picture) continue;
@@ -64,13 +66,16 @@
         ctx.globalAlpha = 1;
       }
       // Quieter songs step back, but never out of sight.
-      shares[side] += (gains(side) - shares[side]) * 0.2;
+      const { weave } = decks.state;
+      const wanted = weave ? Number(weave.parts.includes(side)) : share(side, decks.state.fader) * deck.volume;
+      shares[side] += (wanted - shares[side]) * 0.2;
+      if (decks.clocks[side].busy(time) || Math.abs(wanted - shares[side]) > 0.01) more = true;
       ctx.globalAlpha = deck.playing || deck.touched ? 0.34 + 0.66 * Math.min(1, shares[side] * 1.42) : 0.62;
-      const inner = { ...view, top: top + 8, height: lane - 16 };
+      const inner = slim ? { ...view, top: top + 4, height: lane - 8 } : { ...view, top: top + 8, height: lane - 16 };
       drawWave(ctx, picture.wave, picture.sheet.columns, inner, paint, deck.bands);
       ctx.globalAlpha = 1;
       drawBeats(ctx, picture.sheet, view, paint);
-      drawSections(ctx, picture.sheet.sections, view, COLORS[side], names);
+      drawSections(ctx, picture.sheet.sections, view, COLORS[side], names, slim);
       deck.cues.forEach((cue, index) => {
         if (cue === null) return;
         const x = (cue - view.from) / scale;
@@ -88,48 +93,54 @@
       ctx.restore();
       // The needle.
       ctx.fillStyle = paint.text;
-      ctx.fillRect(middle - 1, side * (lane + GAP), 2, side ? lane : lane + GAP);
+      ctx.fillRect(middle - 1, top - (side ? GAP : 0), 2, lane + (side ? GAP : 0));
+      if (side !== held) continue;
+      ctx.strokeStyle = COLORS[side];
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(1.5, top + 1.5, width - 3, lane - 3, slim ? 9 : 13);
+      ctx.stroke();
     }
+    return more;
   }
 
-  onMount(() => {
-    let frame = 0;
-    const loop = () => {
-      draw();
-      frame = requestAnimationFrame(loop);
-    };
-    loop();
-    return () => cancelAnimationFrame(frame);
+  let [wide, high] = $state([0, 0]);
+  $effect(() => {
+    void [looks, names, decks.span, decks.sides, decks.state, decks.pictures.size, held, wide, high];
+    untrack(wake);
   });
 
   // A hand on the record
 
-  let held: { side: Side; x: number; moved: boolean; id: number } | null = null;
+  let hand: Hand | null = null;
+  let [last, finger] = [0, 0];
 
   function down(event: PointerEvent) {
-    if (event.button !== 0 || !canvas) return;
+    if (event.button !== 0 || !canvas || hand) return;
     const box = canvas.getBoundingClientRect();
-    const side: Side = event.clientY - box.top < box.height / 2 ? 0 : 1;
+    const count = decks.sides.length;
+    const side = Math.min(count - 1, Math.max(0, Math.floor(((event.clientY - box.top) / box.height) * count))) as Side;
     if (!decks.state.decks[side].track) return;
-    held = { side, x: event.clientX, moved: false, id: event.pointerId };
-    canvas.setPointerCapture(event.pointerId);
-    act({ do: "touch", deck: side });
+    [last, finger] = [event.clientX, event.pointerId];
+    canvas.setPointerCapture(finger);
+    held = side;
+    hand = grab(side);
   }
 
   function move(event: PointerEvent) {
-    if (!held || !canvas || event.pointerId !== held.id) return;
-    const way = event.clientX - held.x;
-    if (!way) return;
-    held.x = event.clientX;
-    held.moved = true;
-    const scale = (decks.span / canvas.clientWidth) * Math.max(0.25, decks.state.decks[held.side].tempo || 1);
-    act({ do: "drag", deck: held.side, by: -way * scale });
+    if (!hand || !canvas || held === null || event.pointerId !== finger) return;
+    // Seconds in a pixel, as it is drawn.
+    const scale = (decks.span / canvas.clientWidth) * Math.max(0.25, decks.state.decks[held].tempo || 1);
+    for (const step of steps(event)) {
+      hand.move((last - step.clientX) * scale, step.timeStamp);
+      last = step.clientX;
+    }
   }
 
-  function up() {
-    if (!held) return;
-    act({ do: "letGo", deck: held.side, slip: decks.state.decks[held.side].playing });
-    held = null;
+  function up(event: PointerEvent) {
+    if (event.pointerId !== finger) return;
+    hand?.release(event.timeStamp);
+    hand = held = null;
   }
 
   function wheel(event: WheelEvent) {
@@ -138,12 +149,13 @@
   }
 </script>
 
-<div class="waves" dir="ltr">
+<div class="waves" dir="ltr" bind:clientWidth={wide} bind:clientHeight={high}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <canvas bind:this={canvas} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onwheel={wheel}></canvas>
-  {#each SIDES as side (side)}
+  <canvas bind:this={canvas} class={{ held: held !== null }} {@attach () => painted(draw)} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onlostpointercapture={up} onwheel={wheel}></canvas>
+  {#each decks.sides as side (side)}
+    {const { top, height } = $derived(place(side))}
     {const deck = $derived(decks.state.decks[side])}
-    <div class={["lane", { over: decks.dragged?.over === side }]} data-deck={side} style:--color={COLORS[side]}>
+    <div class={["lane", { over: decks.dragged?.over === side }]} data-deck={side} style:--color={COLORS[side]} style:top style:height>
       {#if decks.loading[side] || (deck.track && !decks.pictures.has(deck.track))}
         <p><span class="spin"><Icon name="reset" size={16} /></span>{t("dj.listening")}</p>
       {:else if !deck.track}
@@ -167,19 +179,16 @@
     cursor: grab;
     touch-action: none;
   }
-  canvas:active {
+  .held {
     cursor: grabbing;
   }
   .lane {
     position: absolute;
-    inset: 0 0 calc(50% + 2px);
+    inset-inline: 0;
     display: grid;
     place-items: center;
     border-radius: 14px;
     pointer-events: none;
-  }
-  .lane:last-child {
-    inset: calc(50% + 2px) 0 0;
   }
   .over {
     box-shadow: inset 0 0 0 3px var(--color);
@@ -188,7 +197,8 @@
     display: flex;
     align-items: center;
     gap: 9px;
-    padding: 6px 14px;
+    max-height: 100%;
+    padding: 4px 14px;
     border-radius: 99px;
     background: var(--pane);
     color: var(--dim);

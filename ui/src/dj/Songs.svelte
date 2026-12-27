@@ -8,10 +8,14 @@
   import { openMenu, type MenuItem } from "../lib/menu.svelte";
   import { app, attempt, toast } from "../lib/state.svelte";
   import type { DjSong, Side } from "./api";
-  import { COLORS, LETTERS, SIDES, act, added, decks, enqueue, freeSide, keyColor, keyName, load, match, noteName, setQueue, type Match } from "./decks.svelte";
-  import { mash, put } from "./maker.svelte";
+  import { COLORS, act, added, decks, enqueue, load, setQueue } from "./decks.svelte";
+  import { mash, put, toggle } from "./maker.svelte";
   import Online from "./Online.svelte";
-  import { splitSong, stems } from "./split.svelte";
+  import { LETTERS, freeSide, keyColor, keyName, match, noteName, type Match } from "./rules";
+  import SongDialogs from "./SongDialogs.svelte";
+  import { songMenu } from "./songMenu.svelte";
+  import { stems } from "./split.svelte";
+  import Targets from "./Targets.svelte";
 
   let { raised = $bindable(false) }: { raised?: boolean } = $props();
 
@@ -25,7 +29,7 @@
   const playing = $derived(decks.on[decks.front]);
   const deck = $derived(decks.state.decks[decks.front]);
   /** What the others are compared with: the song that plays, or the one that waits for a partner. */
-  const partner = $derived(decks.mashing ? decks.byId.get(mash.songs[0] ?? mash.songs[1] ?? "") : playing);
+  const partner = $derived(decks.mashing ? decks.byId.get(mash.songs[0] ?? "") : playing);
   const pace = $derived(decks.mashing ? { bpm: partner?.bpm ?? 0, tempo: 1, semitones: 0 } : deck);
   const fits = $derived(new Map(decks.songs.map((song) => [song.id, match(song, partner, pace)])));
   const RANK: Record<Match, number> = { great: 0, good: 1, far: 2 };
@@ -90,23 +94,13 @@
 
   const selection = (id: Id) => (chosen.has(id) ? rows.map((row) => row.id).filter((id) => chosen.has(id)) : [id]);
 
-  function songMenu(song: DjSong): MenuItem[] {
-    const ids = selection(song.id);
-    const one = ids.length === 1;
-    return [
-      ...(one ? SIDES.map((side) => ({ label: t("dj.loadOn", { deck: LETTERS[side] }), dot: COLORS[side], run: () => load(side, song.id) })) : []),
-      { label: t("dj.playNext"), icon: "bolt", divided: one, run: () => enqueue(ids, true) },
-      { label: t("dj.addToQueue"), icon: "list", run: () => enqueue(ids) },
-      ...(one && !song.split ? [{ label: t("dj.split"), icon: "scissors" as const, divided: true, run: () => splitSong(song.id) }] : []),
-      { label: t("dj.remove"), icon: "trash", danger: true, divided: true, run: () => remove(ids) },
-    ];
-  }
-
-  async function remove(ids: Id[]) {
-    await attempt(call("dj_remove", { ids }));
-    decks.songs = decks.songs.filter((song) => !ids.includes(song.id));
-    decks.queue = decks.queue.filter((id) => !ids.includes(id));
-    chosen.clear();
+  /** Of the song at the pointer, or of all that were chosen. */
+  function menuOf(event: MouseEvent, song: DjSong, atPointer: boolean) {
+    if (!chosen.has(song.id)) {
+      chosen.clear();
+      decks.picked = song.id;
+    }
+    openMenu(event, () => songMenu(selection(song.id)), atPointer);
   }
 
   // Dragging to a deck or into the queue
@@ -135,7 +129,7 @@
       const over = decks.dragged?.over;
       decks.dragged = null;
       if (over === "queue") enqueue(selection(song.id));
-      else if (over === 0 || over === 1) decks.mashing ? put(song.id, over) : load(over, song.id);
+      else if (typeof over === "number") decks.mashing ? put(song.id, over) : load(over, song.id);
     };
     addEventListener("pointermove", move);
     addEventListener("pointerup", up);
@@ -152,12 +146,17 @@
       return;
     } else {
       chosen.clear();
-      if (decks.mashing) put(song.id);
+      if (decks.mashing) toggle(song.id);
     }
     decks.picked = song.id;
   }
 
   function keys(event: KeyboardEvent) {
+    const song = decks.picked && decks.byId.get(decks.picked);
+    if (song && decks.mashing && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      return toggle(song.id);
+    }
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (!step) return;
     event.preventDefault();
@@ -216,7 +215,10 @@
         {/each}
       </div>
       <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
-      <div class="rows" role="listbox" tabindex="0" aria-label={t("dj.songs")} onkeydown={keys}>
+      <div class="rows" role="listbox" tabindex="0" aria-label={t("dj.songs")} onkeydown={keys} oncontextmenu={(event) => {
+        const song = event.target === event.currentTarget && decks.byId.get(decks.picked ?? "");
+        if (song) menuOf(event, song, true);
+      }}>
         {#each rows as song (song.id)}
           {const side = $derived(decks.mashing ? mash.songs.indexOf(song.id) : decks.state.decks.findIndex((deck) => deck.track === song.id))}
           {const fit = $derived(fits.get(song.id))}
@@ -229,20 +231,15 @@
             onpointerdown={(event) => grab(event, song)}
             onclick={(event) => pick(event, song)}
             onkeydown={() => {}}
-            ondblclick={() => decks.mashing || load(freeSide(), song.id)}
-            oncontextmenu={(event) => {
-              if (!chosen.has(song.id)) {
-                chosen.clear();
-                decks.picked = song.id;
-              }
-              openMenu(event, () => songMenu(song), true);
-            }}
+            ondblclick={() => decks.mashing || load(freeSide(decks.state), song.id)}
+            oncontextmenu={(event) => menuOf(event, song, true)}
           >
             <span class="name clip">
-              {#if side >= 0}<b style:background={COLORS[side]}>{LETTERS[side]}</b>{/if}
+              {#if side >= 0}<b style:background={COLORS[side]}>{decks.mashing ? side + 1 : LETTERS[side]}</b>{/if}
               <strong class="clip" dir="auto">{song.title}</strong>
               {#if song.artist}<small class="clip" dir="auto">{song.artist}</small>{/if}
-              {#if song.split}<i title={t("dj.isSplit")}><Icon name="scissors" size={14} /></i>{/if}
+              {#if song.edit}<i title={t("dj.isEdited")}><Icon name="scissors" size={14} /></i>{/if}
+              {#if song.split}<i title={t("dj.isSplit")}><Icon name="people" size={14} /></i>{/if}
               {#if song.id in stems.busy}<small class="num">{number(stems.busy[song.id] * 100)}%</small>{/if}
             </span>
             <span class="fit {fit}">{#if fit}{t(`dj.fit.${fit}`)}{/if}</span>
@@ -253,6 +250,7 @@
               <span class="end dim">{song.broken ? "!" : "…"}</span><span></span>
             {/if}
             <span class="num end dim">{clock(song.duration)}</span>
+            <button class="dots" tabindex="-1" aria-haspopup="menu" aria-label={t("dj.songMore", { title: song.title })} title={t("dj.moreSong")} onclick={(event) => (event.stopPropagation(), menuOf(event, song, false))} ondblclick={(event) => event.stopPropagation()}><Icon name="more" /></button>
           </div>
         {/each}
         {#if !rows.length}<p class="none dim">{t("dj.noneFound", { query })}</p>{/if}
@@ -298,8 +296,10 @@
 </div>
 
 {#if online}<Online onclose={() => (online = false)} />{/if}
+<SongDialogs />
 
 {#if decks.dragged}
+  <Targets />
   <div class="ghost clip" style:left="{decks.dragged.x + 12}px" style:top="{decks.dragged.y + 8}px">{decks.dragged.title}</div>
 {/if}
 
@@ -372,7 +372,7 @@
   }
   .row-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 86px 52px 58px 58px;
+    grid-template-columns: minmax(0, 1fr) 86px 52px 58px 52px 30px;
     align-items: center;
     gap: 8px;
     padding: 0 14px;
@@ -444,6 +444,21 @@
   }
   .name i {
     color: var(--faint);
+  }
+  .dots {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 28px;
+    border-radius: 8px;
+    color: var(--faint);
+  }
+  .song:hover .dots,
+  .picked .dots {
+    color: var(--text);
+  }
+  .dots:hover {
+    background: color-mix(in srgb, var(--text) 14%, transparent);
   }
   .fit {
     font-size: 12.5px;
