@@ -142,7 +142,55 @@ export type Action =
   | { do: "drop"; down: boolean }
   | { do: "cancelMix" | "stopPads" | "calm" };
 
+/** What a mashup should be like. */
+export interface Wish {
+  seed: number;
+  /** 0 is safe, 1 is wild. */
+  chaos: number;
+  /** Who sings first. Null: whatever fits best. */
+  firstVoice: Side | null;
+}
+
+export interface MashupPart {
+  kind: "intro" | "verse" | "build" | "drop" | "break" | "final" | "outro";
+  /** Seconds. */
+  from: number;
+  to: number;
+  /** Whose voice and whose music, if any. */
+  voice: Side | null;
+  music: Side | null;
+}
+
+export interface Mashup {
+  id: Id;
+  name: string;
+  songs: [Id, Id];
+  duration: number;
+  bpm: number;
+  /** How well the songs go together, 0 to 1. */
+  verdict: number;
+  /** Why, and what to know about it, as codes. */
+  notes: string[];
+  parts: MashupPart[];
+  wish: Wish;
+}
+
+export type MashupStep = "listen" | "split" | "plan" | "render";
+
 export interface DjCommands {
+  /** Takes up to a few minutes when the songs have to be split first. Null if it was cancelled. */
+  dj_mashup: [{ songs: [Id, Id]; wish: Wish; split: boolean }, Mashup | null];
+  dj_cancel_mashup: [{}, void];
+  /** Plays as the sound "mashup". */
+  dj_play_mashup: [{ at: number; toOthers: boolean }, void];
+  /** Opens it in the sound editor, with a track for each voice and each instrument. */
+  dj_edit_mashup: [{}, void];
+  dj_export_mashup: [{ path: string }, void];
+  /** As a song for the decks. */
+  dj_keep_mashup: [{}, DjSong];
+  /** As a sound that can be tried, added or edited. */
+  dj_draft_mashup: [{}, Draft];
+
   /** The songs and the queue. New songs are listened to from now on. */
   dj_crate: [{}, Crate];
   dj_state: [{}, DjState];
@@ -186,6 +234,7 @@ export interface DjEvents {
   djListening: { left: number };
   djQueue: Id[];
   djPlaying: boolean;
+  djMashup: { step: MashupStep; progress: number };
   /** How far a song has been split, or null when that is over. */
   djSplit: { id: Id; progress: number | null };
   /** How much of what splits songs was downloaded, 0 to 1. */

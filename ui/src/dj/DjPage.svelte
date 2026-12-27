@@ -9,6 +9,7 @@
   import Deck from "./Deck.svelte";
   import { act, decks, watch } from "./decks.svelte";
   import { areKeysShown, listenToKeys, showKeys } from "./keys.svelte";
+  import Mashup from "./Mashup.svelte";
   import Pads from "./Pads.svelte";
   import Songs from "./Songs.svelte";
   import { installStems, stems } from "./split.svelte";
@@ -80,8 +81,9 @@
 <div class={["page", { full: decks.full, raised }]}>
   <div class="top">
     <div class="tabs" role="tablist">
-      <button class="chip" role="tab" aria-selected={!decks.full} title={t("dj.easyAbout")} onclick={() => decks.setFull(false)}>{t("dj.easy")}</button>
-      <button class="chip" role="tab" aria-selected={decks.full} title={t("dj.fullAbout")} onclick={() => decks.setFull(true)}>{t("dj.full")}</button>
+      <button class="chip" role="tab" aria-selected={!decks.full && !decks.mashing} title={t("dj.easyAbout")} onclick={() => ((decks.mashing = false), decks.setFull(false))}>{t("dj.easy")}</button>
+      <button class="chip" role="tab" aria-selected={decks.full && !decks.mashing} title={t("dj.fullAbout")} onclick={() => ((decks.mashing = false), decks.setFull(true))}>{t("dj.full")}</button>
+      <button class="chip" role="tab" aria-selected={decks.mashing} title={t("dj.mashupAbout")} onclick={() => (decks.mashing = true)}>{t("dj.mashup")}</button>
     </div>
     <span class="grow"></span>
     <button class="btn small bare" aria-pressed={areKeysShown()} title={t("dj.keysAbout")} onclick={() => showKeys(!areKeysShown())}><Icon name="keyboard" />{t("dj.keys")}</button>
@@ -98,20 +100,23 @@
     </label>
   </div>
 
-  <Waves />
-
-  <div class="decks">
-    <Deck side={0} />
-    <Center />
-    <Deck side={1} />
-  </div>
+  {#if decks.mashing}
+    <Mashup />
+  {:else}
+    <Waves />
+    <div class="decks">
+      <Deck side={0} />
+      <Center />
+      <Deck side={1} />
+    </div>
+  {/if}
 
   <div class="below" data-tour="dj.songs">
-    <nav>
+    {#if !decks.mashing}<nav>
       <button class="chip" aria-pressed={below === "songs"} onclick={() => (below = "songs")}>{t("dj.songs")}</button>
       <button class="chip" aria-pressed={below === "pads"} onclick={() => (below = "pads")}>{t("tab.sounds")}</button>
-    </nav>
-    {#if below === "songs"}<Songs bind:this={songs} bind:raised />{:else}<Pads />{/if}
+    </nav>{/if}
+    {#if below === "songs" || decks.mashing}<Songs bind:this={songs} bind:raised />{:else}<Pads />{/if}
   </div>
 </div>
 

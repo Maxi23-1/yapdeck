@@ -84,6 +84,8 @@ class Decks {
   dragged = $state<Dragged | null>(null);
   picked = $state<Id | null>(null);
   ready = $state(false);
+  /** Making a new song out of two, instead of playing them. */
+  mashing = $state(false);
 
   byId = $derived(new Map(this.songs.map((song) => [song.id, song])));
   on = $derived(this.state.decks.map((deck) => (deck.track ? this.byId.get(deck.track) : undefined)));
@@ -271,7 +273,7 @@ export const keyColor = (key: SongKey) => PALETTE[(WHEEL(key) + 10) % 12] === "#
 export type Match = "great" | "good" | "far";
 
 /** How well a song goes with the one that plays. */
-export function match(song: DjSong, playing: DjSong | undefined, state: DeckState): Match | null {
+export function match(song: DjSong, playing: DjSong | undefined, state: Pick<DeckState, "bpm" | "tempo" | "semitones">): Match | null {
   if (!playing || playing.id === song.id || !song.bpm || !playing.bpm) return null;
   const pace = state.bpm * state.tempo || playing.bpm;
   const octaves = Math.log2(song.bpm / pace);

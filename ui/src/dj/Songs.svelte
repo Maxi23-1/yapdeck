@@ -9,6 +9,7 @@
   import { app, attempt, toast } from "../lib/state.svelte";
   import type { DjSong, Side } from "./api";
   import { COLORS, LETTERS, SIDES, act, added, decks, enqueue, freeSide, keyColor, keyName, load, match, noteName, setQueue, type Match } from "./decks.svelte";
+  import { mash, put } from "./maker.svelte";
   import Online from "./Online.svelte";
   import { splitSong, stems } from "./split.svelte";
 
@@ -23,7 +24,10 @@
 
   const playing = $derived(decks.on[decks.front]);
   const deck = $derived(decks.state.decks[decks.front]);
-  const fits = $derived(new Map(decks.songs.map((song) => [song.id, match(song, playing, deck)])));
+  /** What the others are compared with: the song that plays, or the one that waits for a partner. */
+  const partner = $derived(decks.mashing ? decks.byId.get(mash.songs[0] ?? mash.songs[1] ?? "") : playing);
+  const pace = $derived(decks.mashing ? { bpm: partner?.bpm ?? 0, tempo: 1, semitones: 0 } : deck);
+  const fits = $derived(new Map(decks.songs.map((song) => [song.id, match(song, partner, pace)])));
   const RANK: Record<Match, number> = { great: 0, good: 1, far: 2 };
 
   const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -131,7 +135,7 @@
       const over = decks.dragged?.over;
       decks.dragged = null;
       if (over === "queue") enqueue(selection(song.id));
-      else if (over === 0 || over === 1) load(over, song.id);
+      else if (over === 0 || over === 1) decks.mashing ? put(song.id, over) : load(over, song.id);
     };
     addEventListener("pointermove", move);
     addEventListener("pointerup", up);
@@ -146,7 +150,10 @@
       const [a, b] = [ids.indexOf(decks.picked), ids.indexOf(song.id)].sort((a, b) => a - b);
       ids.slice(Math.max(0, a), b + 1).forEach((id) => chosen.add(id));
       return;
-    } else chosen.clear();
+    } else {
+      chosen.clear();
+      if (decks.mashing) put(song.id);
+    }
     decks.picked = song.id;
   }
 
@@ -187,7 +194,7 @@
   }
 </script>
 
-<div class="songs">
+<div class={["songs", { alone: decks.mashing }]}>
   <section class="list">
     <div class="bar">
       <label class="find">
@@ -211,7 +218,7 @@
       <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
       <div class="rows" role="listbox" tabindex="0" aria-label={t("dj.songs")} onkeydown={keys}>
         {#each rows as song (song.id)}
-          {const side = $derived(decks.state.decks.findIndex((deck) => deck.track === song.id))}
+          {const side = $derived(decks.mashing ? mash.songs.indexOf(song.id) : decks.state.decks.findIndex((deck) => deck.track === song.id))}
           {const fit = $derived(fits.get(song.id))}
           <div
             id="dj-{song.id}"
@@ -222,7 +229,7 @@
             onpointerdown={(event) => grab(event, song)}
             onclick={(event) => pick(event, song)}
             onkeydown={() => {}}
-            ondblclick={() => load(freeSide(), song.id)}
+            ondblclick={() => decks.mashing || load(freeSide(), song.id)}
             oncontextmenu={(event) => {
               if (!chosen.has(song.id)) {
                 chosen.clear();
@@ -262,7 +269,7 @@
     {/if}
   </section>
 
-  <section class={["queue", { over: decks.dragged?.over === "queue" }]} data-queue>
+  {#if !decks.mashing}<section class={["queue", { over: decks.dragged?.over === "queue" }]} data-queue>
     <button class={["auto", { on: auto.on }]} aria-pressed={auto.on} disabled={!decks.songs.length} title={t("dj.autoAbout")} onclick={toggleAuto}>
       <Icon name={auto.on ? "pause" : "play"} size={18} /><span class="grow">{t("dj.auto")}</span>
       {#if auto.on && auto.leaves !== null}<small class="num">{t("dj.nextIn", { time: clock(Math.max(0, (auto.leaves - deck.at) / (deck.tempo || 1))) })}</small>{/if}
@@ -287,7 +294,7 @@
         <p class="dim small-text">{decks.endless ? t("dj.queueEndless") : t("dj.queueEmpty")}</p>
       {/each}
     </ol>
-  </section>
+  </section>{/if}
 </div>
 
 {#if online}<Online onclose={() => (online = false)} />{/if}
@@ -303,6 +310,9 @@
     gap: 10px;
     flex: 1;
     min-height: 0;
+  }
+  .alone {
+    grid-template-columns: minmax(0, 1fr);
   }
   .list,
   .queue {

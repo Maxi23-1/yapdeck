@@ -1,6 +1,6 @@
 // The decks' part of the stand-in for the Rust side. It moves, but it makes no sound.
 
-import { EFFECTS, STYLES, type Action, type DeckState, type DjSong, type DjState, type Section, type Sheet, type Side } from "../dj/api";
+import { EFFECTS, STYLES, type Action, type Mashup, type DeckState, type DjSong, type DjState, type Section, type Sheet, type Side } from "../dj/api";
 import type { Commands, Events } from "./api";
 
 const params = new URLSearchParams(location.search);
@@ -182,6 +182,23 @@ export const djTable = (emit: Emit): { [K in keyof Commands]?: (args: Commands[K
     taped = state.recording ?? 0;
     state.recording = null;
     return taped + 0.1;
+  },
+  dj_mashup: async ({ songs: pair, wish }): Promise<Mashup> => {
+    for (const step of ["listen", "split", "plan", "render"] as const) {
+      for (let at = 0; at <= 1; at += 0.25) {
+        emit("djMashup", { step, progress: at });
+        await new Promise((done) => setTimeout(done, params.has("slow") ? 900 : 60));
+      }
+    }
+    const first = wish.firstVoice ?? 1;
+    const second: Side = first ? 0 : 1;
+    const plan: [Mashup["parts"][number]["kind"], number, Side | null, Side | null][] = [
+      ["intro", 15, null, second], ["verse", 30, first, second], ["build", 15, first, second], ["drop", 30, first, second], ["break", 15, second, null],
+      ["verse", 30, second, first], ["build", 15, second, first], ["drop", 30, second, first], ["final", 30, first, second], ["outro", 15, null, second],
+    ];
+    let from = 0;
+    const parts = plan.map(([kind, length, voice, music]) => ({ kind, from, to: (from += length), voice, music }));
+    return { id: `mash${wish.seed}`, name: "", songs: pair, duration: from, bpm: 126, verdict: 0.86, notes: ["keysFit", "tempoClose"], parts, wish };
   },
   dj_draft: ({ title }) => ({ id: "draft", title, duration: taped, bars: [], source: null }),
   dj_stems_ready: () => params.has("stems"),
