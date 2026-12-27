@@ -577,10 +577,10 @@
       >
         <span class="ring"><Icon name="check" size={13} /></span><span class="word">{t("sounds.select")}</span>
       </button>
-      <button class="btn icon" aria-label={t("sort.label")} title={t("sort.label")} onclick={(event) => openMenu(event, () => ORDERS.map(([value, key]) => ({ label: t(key), checked: order === value, run: () => (order = value) })))}>
+      <button class="btn icon" aria-label={t("sort.label")} title={t("sort.label")} disabled={!!playlist && !words.length} onclick={(event) => openMenu(event, () => ORDERS.map(([value, key]) => ({ label: t(key), checked: order === value, run: () => (order = value) })))}>
         <Icon name="sort" />
       </button>
-      <button class="btn icon" aria-label={t("pads.view")} title={t("pads.view")} onclick={(event) => openMenu(event, viewMenu)}>
+      <button class="btn icon" aria-label={t("pads.view")} title={t("pads.view")} disabled={!!playlist && !words.length} onclick={(event) => openMenu(event, viewMenu)}>
         <Icon name={list ? "list" : "grid"} />
       </button>
       <button class="btn main add" aria-label={t("sounds.add")} title={t("sounds.add")} onclick={() => (app.sheet = { type: "add" })}><Icon name="plus" /><span class="word">{t("sounds.add")}</span></button>

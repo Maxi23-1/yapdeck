@@ -327,6 +327,7 @@
     padding: 12px 14px 10px;
     border-radius: 16px;
     background: var(--raised);
+    --track: color-mix(in srgb, var(--text), transparent 84%);
     animation: fade 0.14s;
   }
   .tuning .row {

@@ -137,6 +137,10 @@
 
   async function onkeydown(event: KeyboardEvent, item: T, at: number) {
     const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+    const removes = (event.key === "Delete" || event.key === "Backspace") && onremove;
+    if (!step && !removes && event.key !== "Home" && event.key !== "End") return;
+    event.preventDefault();
+    event.stopPropagation();
     if (step && event.altKey && onmove) {
       const to = Math.min(items.length - 1, Math.max(0, at + step));
       move(at, to);
@@ -145,15 +149,13 @@
     } else if (step) focus(at + step);
     else if (event.key === "Home") focus(0);
     else if (event.key === "End") focus(items.length - 1);
-    else if ((event.key === "Delete" || event.key === "Backspace") && onremove) {
+    else {
       const neighbour = items[at + 1] ?? items[at - 1];
-      onremove(item);
+      onremove?.(item);
       current = neighbour?.key ?? null;
       await tick();
       focus(Math.max(0, items.findIndex((other) => other.key === neighbour?.key)));
-    } else return;
-    event.preventDefault();
-    event.stopPropagation();
+    }
   }
 </script>
 

@@ -41,13 +41,13 @@
     transform: scale(0.6);
     transition: opacity 0.12s, transform 0.16s var(--ease);
   }
-  :global(.main):hover .play,
-  :global(.main):focus-visible .play {
+  :global(.sizer:not(.sorting) .main):hover .play,
+  :global(.sizer:not(.sorting) .main):focus-visible .play {
     opacity: 1;
     transform: none;
   }
-  :global(.main):hover .face,
-  :global(.main):focus-visible .face {
+  :global(.sizer:not(.sorting) .main):hover .face,
+  :global(.sizer:not(.sorting) .main):focus-visible .face {
     opacity: 0;
   }
   .text {
