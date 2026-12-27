@@ -30,8 +30,8 @@ use std::{
 };
 use tauri::AppHandle;
 use yapdeck_beat::{Key, Song};
-use yapdeck_dj::{Action, Desk, Grid, Outputs, Rig, Side, State, Track};
-use yapdeck_dsp::ClipEdit;
+use yapdeck_dj::{Action, Desk, Grid, Look, Outputs, Rig, Side, State, Track, DECKS};
+use yapdeck_dsp::{ClipEdit, EffectConfig};
 use yapdeck_engine::Decoder;
 use yapdeck_studio::{link_or_copy, Pcm, Store};
 
@@ -171,9 +171,9 @@ pub struct Dj {
     desk: OnceLock<Desk>,
     store: OnceLock<Store>,
     /// What is on the decks.
-    loaded: Mutex<[Option<Arc<Track>>; 2]>,
+    loaded: Mutex<[Option<Arc<Track>>; DECKS]>,
     /// Goes up with every load, so that of two loads for one deck the later one wins.
-    turns: [AtomicUsize; 2],
+    turns: [AtomicUsize; DECKS],
     /// Songs that somebody is listening to right now.
     busy: Mutex<HashSet<Id>>,
     done: Condvar,
@@ -496,7 +496,7 @@ impl App {
         for (deck, slot) in loaded.iter_mut().enumerate() {
             if slot.as_ref().is_some_and(|track| ids.contains(&track.id)) {
                 *slot = None;
-                self.dj_desk().act(Action::Pause { deck });
+                self.dj_desk().unload(deck);
             }
         }
     }
@@ -879,10 +879,11 @@ impl App {
 
     /// A song was taken apart. If it is on a deck, that is of use right away.
     pub fn took_apart(&self, id: &str, parts: &Parts) {
-        for track in lock(&self.dj.loaded).iter().flatten() {
-            if track.id == id {
-                let _ = track.stems.set(parts.clone());
-            }
+        let loaded = lock(&self.dj.loaded).clone();
+        for track in loaded.iter().flatten().filter(|track| track.id == id) {
+            let _ = track.stems.set(parts.clone());
+            // Whoever mixes wants to know what each of them does.
+            track.warm();
         }
         if self.change_song(id, |song| song.split = true).is_none() {
             // It was deleted meanwhile.
@@ -893,8 +894,11 @@ impl App {
     /// For when the app closes.
     pub fn put_decks_away(&self) {
         self.stop_decks();
+        if let Some(desk) = self.dj.desk() {
+            desk.stop_mashup();
+        }
         if let Some(store) = self.dj.store.get() {
-            *lock(&self.dj.loaded) = [None, None];
+            *lock(&self.dj.loaded) = Default::default();
             lock(&self.dj.pads).clear();
             lock(&self.dj.taped).take();
             self.close_lab();
@@ -961,6 +965,23 @@ impl App {
         });
         self.mind_the_decks();
         Ok(())
+    }
+
+    /// Puts one of the ready-made looks on a deck, or takes it off.
+    pub fn dj_look(&self, deck: Side, look: Option<&str>) -> Result<()> {
+        let look = match look {
+            Some(id) => Some(Look::preset(id).ok_or_else(AppError::not_found)?),
+            None => None,
+        };
+        self.dj_desk().wear(deck, look);
+        Ok(())
+    }
+
+    /// Effects that the user put together, for a whole deck.
+    pub fn dj_effects(&self, deck: Side, effects: &[EffectConfig]) {
+        let look = Look::own(effects);
+        self.dj_desk()
+            .wear(deck, look.has_effects().then_some(look));
     }
 
     pub fn dj_act(&self, action: Action) {
@@ -1091,7 +1112,8 @@ impl App {
                         return false;
                     };
                     let state = desk.peek();
-                    let playing = state.decks.iter().any(|deck| deck.playing);
+                    let playing = state.decks.iter().any(|deck| deck.playing)
+                        || state.mashup.is_some_and(|mashup| mashup.playing);
                     if was_playing != Some(playing) {
                         was_playing = Some(playing);
                         app.announce_dj_playing(playing);

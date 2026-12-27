@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use tauri::{command, ipc::Response, AppHandle};
 use yapdeck_dj::{Action, Side};
 use yapdeck_dsp::ClipEdit;
+use yapdeck_dsp::EffectConfig;
 use yapdeck_sources::SoundHit;
 use yapdeck_studio::Project;
 
@@ -121,6 +122,22 @@ pub async fn dj_wave(handle: AppHandle, id: Id) -> Result<Response> {
 #[command]
 pub async fn dj_load(handle: AppHandle, deck: Side, id: Id) -> Result<()> {
     slowly(handle, move |app| app.dj_load(deck, &id)).await
+}
+
+/// One of the ready-made looks for a whole deck, or none.
+#[command]
+pub async fn dj_look(handle: AppHandle, deck: Side, look: Option<String>) -> Result<()> {
+    slowly(handle, move |app| app.dj_look(deck, look.as_deref())).await
+}
+
+/// Effects of one's own for a whole deck. An empty list takes them off.
+#[command]
+pub async fn dj_effects(handle: AppHandle, deck: Side, effects: Vec<EffectConfig>) -> Result<()> {
+    slowly(handle, move |app| {
+        app.dj_effects(deck, &effects);
+        Ok(())
+    })
+    .await
 }
 
 #[command]

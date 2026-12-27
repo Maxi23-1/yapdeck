@@ -14,3 +14,6 @@ yapdeck-stretch = { path = "../stretch" }
 yapdeck-studio = { path = "../studio" }
 rtrb = "0.4"
 serde = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

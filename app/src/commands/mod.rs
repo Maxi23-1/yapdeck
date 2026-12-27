@@ -167,6 +167,8 @@ pub fn register(builder: Builder<Wry>) -> Builder<Wry> {
         dj::dj_sheet,
         dj::dj_wave,
         dj::dj_load,
+        dj::dj_look,
+        dj::dj_effects,
         dj::dj_pad,
         dj::dj_to_others,
         dj::dj_record,
