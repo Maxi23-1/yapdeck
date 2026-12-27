@@ -144,10 +144,7 @@ fn open(app: &App) -> Result<()> {
     let window = builder.build()?;
     timing::mark("window made");
     #[cfg(windows)]
-    {
-        webview::configure(&window);
-        *lock(&app.window.idle) = idle::Idle::default();
-    }
+    webview::configure(&window);
     restore(app, &window);
 
     let events = window.clone();
@@ -332,6 +329,10 @@ impl App {
             self.engine.stop_recording();
         }
         self.close_project();
+        #[cfg(windows)]
+        {
+            *lock(&self.window.idle) = idle::Idle::default();
+        }
         #[cfg(windows)]
         tauri::async_runtime::spawn(async {
             tokio::time::sleep(SETTLED_AFTER).await;

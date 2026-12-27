@@ -12,6 +12,7 @@
 - [Voices](#voices)
 - [The voice lab](#the-voice-lab)
 - [The mixer](#the-mixer)
+- [Portable version](#portable-version)
 - [Command line](#command-line)
 
 ## Your microphone
@@ -209,6 +210,28 @@ hear in your microphone.
 
 Do not share the app you are talking in, or people will hear themselves. Sharing an app always ends
 when Yapdeck closes, and so do effects and volumes above 100%. Some apps with protected audio stay silent for others.
+
+## Portable version
+
+**Windows.** Unpack `Yapdeck_<version>_x64-portable.zip` and open `yapdeck.exe`. As long as a file called
+`portable.txt` or a folder called `data` is next to the program, everything is kept in `data`: sounds,
+voices, settings and downloads. Some things are different from the installed version:
+
+- It tells you about new versions, but you copy the new files over the old ones yourself. `data` stays.
+- Double-clicking a shared collection does not open it. Drop the file on the window instead.
+- *Start with the computer* works. If you move the folder, open Yapdeck once by hand.
+- Connecting your microphone asks for permission and installs the component in Windows, as always.
+  Disconnect it in the settings before you delete the folder.
+- It needs WebView2, which is part of Windows 11 and of nearly every Windows 10. If it is missing,
+  Yapdeck says so.
+
+An installed and a portable Yapdeck do not share anything and can run side by side.
+
+**Linux.** The `.AppImage` runs without being installed and keeps its data in your home folder. To have it
+all in one place, create a folder with the name of the file plus `.home` next to it, for example
+`Yapdeck.AppImage.home`.
+
+**macOS.** The app can be opened from any folder. Its data is always in your library folder.
 
 ## Command line
 

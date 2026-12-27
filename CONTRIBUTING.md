@@ -43,4 +43,8 @@ Three rules matter more than style:
 To work on the interface alone, `bun run dev` in `ui` opens it in a browser with made-up data. Add
 `?welcome`, `?theme=light` or `?lang=es` to the address to see those versions.
 
+To see how long the app takes to open, start it with `YAPDECK_TIMING=1`. It prints every step to the
+terminal, with the milliseconds since the program was started. `YAPDECK_DATA_DIR` makes it use another data
+folder, so that your own sounds stay out of your experiments.
+
 By contributing you agree that your work is published under the GPL-3.0-or-later license.
