@@ -95,8 +95,8 @@ mod tests {
     fn judges_age() {
         let today = days_since_epoch(2026, 12, 26);
         assert!(is_recent("2026.12.22.232701", today));
-        assert!(is_recent("2026.07.04", today));
-        assert!(!is_recent("2025.12.01", today));
+        assert!(is_recent("2026.11.02", today));
+        assert!(!is_recent("2026.07.04", today));
         assert!(!is_recent("unknown", today));
     }
 }

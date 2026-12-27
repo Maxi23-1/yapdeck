@@ -1,67 +1,98 @@
+![Yapdeck: every sound, every voice, your real mic](docs/images/hero.png)
+
 <p align="center">
-  <img src="docs/images/icon.svg" width="104" alt="">
-</p>
-<h1 align="center">Yapdeck</h1>
-<p align="center">
-  A free, open-source soundboard and real-time voice changer<br>
-  that plays through the microphone you already use.
-</p>
-<p align="center">
-  <a href="https://github.com/Maxi23-1/yapdeck/releases">Download</a> ·
+  <a href="https://github.com/Maxi23-1/yapdeck/releases"><b>Download</b></a> ·
+  <a href="#yapdeck-next-to-the-others">Compare</a> ·
   <a href="docs/GUIDE.md">Guide</a> ·
   <a href="docs/TROUBLESHOOTING.md">Troubleshooting</a> ·
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
+<p align="center">
+  <a href="https://github.com/Maxi23-1/yapdeck/actions/workflows/ci.yml"><img src="https://github.com/Maxi23-1/yapdeck/actions/workflows/ci.yml/badge.svg" alt="Checks"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-f59fe2" alt="GPL-3.0"></a>
+  <img src="https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-1d1512" alt="Windows, macOS, Linux">
+</p>
 
-![The Yapdeck sound library: a grid of solid colour pads](docs/images/sounds.png)
+Play any sound and change your voice in Discord, in games and in every other app, **through the microphone
+you already use**. No account, no subscription, no ads, nothing locked.
+
+![Playing sounds, switching voices, finding a sound online and giving it an effect](docs/images/demo.gif)
 
 > **Status:** the first release is being finished. Until it is on the releases page, you can
-> [build it yourself](#build-it-yourself).
+> [build it yourself](#build-it-yourself). Star the repository to find it again.
 
-## What it does
+## So light you forget it is there
 
-**Sounds**
+![Memory in the tray: Yapdeck 8 MB, Soundpad 58 MB, Soundux 237 MB. Processor while playing: Yapdeck 0.2%, Soundpad 1.4%](docs/images/speed.png)
 
-- Plays into your **real microphone** on Windows. There is nothing to change in Discord or in your
-  games, and nobody has to pick a virtual device.
-- Finds sounds on MyInstants, YouTube, SoundCloud, Voicemod, the Internet Archive, Wikimedia and the
-  BBC. Try one without saving it, trim it, give it an effect, then add it.
-- Takes a link to a whole playlist from YouTube, Spotify, Apple Music, SoundCloud, Deezer or Tidal
-  and lets you choose what to import.
-- Brings your library over from Soundpad and Soundux, hotkeys included.
-- Global hotkeys that work inside games, for the keyboard and the side buttons of your mouse.
-- Evens out loudness, so no sound is ten times louder than the next.
+- **0% CPU** when nothing plays, and 0.8% of one core while it changes your voice live.
+- Closing the window really closes it. An open window takes about 210 MB, nearly all of it the system's
+  web view, and gives everything back when you close it.
+- A 6 MB installer.
 
-**Voices**
+[How this was measured](docs/BENCHMARKS.md), with every number and the ones that do not favor us.
 
-- More than 140 voices, from Helium and Nervous Goat to Late-Night DJ.
-- A voice lab with pitch, formants, autotune, vocoder, harmonies, reverb, distortion and some twenty
-  more effects. Change any preset or build your own, and share it as a file.
-- Your voice stays on your computer. There is no account, no cloud and no tracking.
+## Nothing to set up in Discord
 
-**Everything else**
+![With a virtual microphone you change the microphone in every app. With Yapdeck on Windows you press Connect once](docs/images/setup.png)
 
-- Your phone as a wall of buttons: scan a code, nothing to install. See [the phone guide](docs/PHONE.md).
-- A [Stream Deck plugin](docs/STREAM-DECK.md).
-- 25 languages.
+On Windows, Yapdeck mixes into your real microphone. On macOS and Linux, which offer no way to do that, it
+sets up a virtual one for you. [How it works](#how-the-real-microphone-works).
 
-![The voices: one animated creature for each](docs/images/voices.png)
+## 142 voices, all unlocked
 
-## It stays out of the way
+![All 142 voices, each with its own creature](docs/images/wall.png)
 
-The audio engine is Rust and sleeps when nothing plays. When you close the window to the tray, the
-window is really gone and so is its memory.
+Helium, Dark Lord, Nervous Goat, Walkie-Talkie, Late-Night DJ. Every one can be taken apart in the voice
+lab, with pitch, formants, autotune, vocoder, harmonies, distortion, reverb and more: 32 effects to stack,
+save and share. It all runs on your computer, so your voice never leaves it.
 
-Measured on a Ryzen 7 5800X with Windows 11, with the release build:
+![The voices screen](docs/images/voices.png)
 
-| | CPU, of one core | Memory |
-|---|---|---|
-| In the tray | 0% | 12 MB |
-| In the tray, playing a song | 0.2% | 12 MB |
-| In the tray, changing your voice live | 0.8% | 12 MB |
-| Window open, nothing happening | 0% | 220 MB, nearly all of it the system's web view |
+## Every sound on the internet
 
-The heaviest voice of all takes about 2% of a core.
+- **Search** MyInstants, YouTube, SoundCloud, Voicemod, the Internet Archive, Wikimedia and the BBC in one
+  place. Try a sound on your friends once, without saving it.
+- **Paste a playlist** from Spotify, YouTube, Apple Music, SoundCloud, Deezer or Tidal and pick what to
+  import.
+- **Trim it and ruin it**: Demon, Nightcore, Deep Fried, Underwater and over thirty more, before you add it.
+- **Moving in?** It brings your sounds from Soundpad and Soundux.
+- Global hotkeys that work inside games, collections, favorites, push to talk that presses itself, and
+  loudness evened out so that no sound is ten times louder than the next.
+
+## On your phone and your Stream Deck
+
+![Yapdeck on two phones and on Stream Deck keys](docs/images/remote.png)
+
+The [phone page](docs/PHONE.md) opens in the browser. The [Stream Deck plugin](docs/STREAM-DECK.md) shows
+your pads and voices on the keys.
+
+## Yapdeck next to the others
+
+| | **Yapdeck** | Voicemod | Soundpad | Soundux |
+|---|:---:|:---:|:---:|:---:|
+| Price | **Free** | Free, or Pro | Paid | Free |
+| Open source | ✅ | ❌ | ❌ | ✅ |
+| Soundboard | ✅ | ✅ | ✅ | ✅ |
+| Live voice changer | ✅ | ✅ | ❌ | ❌ |
+| Voices without paying | **All 142** | A selection that rotates daily [¹] | – | – |
+| Make your own voices without paying | ✅ | ❌ [¹] | – | – |
+| Sounds without paying | **Unlimited** | One soundboard, limited slots [¹] | – | Unlimited |
+| Uses your real microphone | ✅ Windows | ❌ [²] | ✅ | ❌ [³] |
+| Windows | ✅ | ✅ | ✅ | ✅ |
+| macOS | ✅ | ✅ | ❌ | ❌ |
+| Linux | ✅ | ❌ | ❌ | ✅ |
+| Minimum RAM it asks for | None | 8 GB [⁴] | 512 MB | – |
+| AI voices | ❌ | ✅ | ❌ | ❌ |
+| Track record | ❌ Brand new | ✅ Years | ✅ Since 2016 | Last release in 2021 [³] |
+
+[¹]: https://support.voicemod.net/hc/en-us/articles/360014300760-Voicemod-Features-Free-vs-PRO
+[²]: https://support.voicemod.net/hc/articles/360013437759
+[³]: https://github.com/Soundux/Soundux
+[⁴]: https://support.voicemod.net/hc/en-us/articles/5641794328594-Voicemod-s-system-requirements-Windows-macOS
+
+Checked on 26 December 2026 against each program's own pages; the small numbers link to them. Something
+out of date or unfair? [Tell us](https://github.com/Maxi23-1/yapdeck/issues) and it gets fixed.
 
 ## Install
 
@@ -129,3 +160,8 @@ Yapdeck is not affiliated with any of the services or programs named here.
 
 [GPL-3.0-or-later](LICENSE). You can use, study, change and share it, and any version you hand to
 others has to stay just as open.
+
+## If it made you laugh
+
+Give it a star. It costs nothing, and it is how other people find a free project with no advertising.
+Ideas, bugs and new sound sources are welcome in the [issues](https://github.com/Maxi23-1/yapdeck/issues).
