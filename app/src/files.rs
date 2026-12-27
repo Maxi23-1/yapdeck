@@ -68,8 +68,15 @@ impl App {
         self.paths.sounds().join(name)
     }
 
-    fn edited_file(&self, id: &str) -> PathBuf {
+    pub fn edited_file(&self, id: &str) -> PathBuf {
         self.paths.sounds().join(format!("{id}.edit.wav"))
+    }
+
+    /// The file from before the sound editor replaced it.
+    pub fn earlier_file(&self, sound: &Sound) -> Option<PathBuf> {
+        let ext = sound.before.as_ref()?;
+        let name = format!("{}.before.{ext}", sound.id);
+        Some(self.paths.sounds().join(name))
     }
 
     /// What is heard when the sound plays.
@@ -147,7 +154,7 @@ impl App {
     }
 
     /// The same for changes that the window hears of in another way.
-    fn library_touched(&self) {
+    pub fn library_touched(&self) {
         self.saver.mark(Document::Library);
         self.refresh_hotkeys();
         self.remote.mark(Topic::Library);
@@ -278,6 +285,8 @@ impl App {
                 hotkey: None,
                 plays: 0,
                 last_played: None,
+                project: None,
+                before: None,
                 ..original.clone()
             };
             fs::copy(self.original_file(&original), self.original_file(&copy))?;
@@ -335,7 +344,8 @@ impl App {
     }
 
     fn move_files(&self, sound: &Sound, from: &Path, to: &Path) {
-        for file in [self.original_file(sound), self.edited_file(&sound.id)] {
+        let files = [self.original_file(sound), self.edited_file(&sound.id)];
+        for file in files.into_iter().chain(self.earlier_file(sound)) {
             let Some(name) = file.file_name() else {
                 continue;
             };
@@ -430,7 +440,7 @@ impl App {
 }
 
 /// File names from titles, numbered where titles repeat.
-fn export_names(sounds: &[Sound]) -> Vec<String> {
+pub fn export_names(sounds: &[Sound]) -> Vec<String> {
     let mut used: HashMap<String, u32> = HashMap::new();
     sounds
         .iter()

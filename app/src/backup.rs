@@ -116,7 +116,7 @@ impl App {
             Err(error) => return Err(error),
         };
         let mut restored = Vec::new();
-        for sound in backup.sounds.into_iter().filter(is_safe) {
+        for mut sound in backup.sounds.into_iter().filter(is_safe) {
             if lock(&self.library).sound(&sound.id).is_some() {
                 continue;
             }
@@ -127,6 +127,8 @@ impl App {
                 complete &= extract(&mut zip, &archived(&edited), &edited)?;
             }
             if complete {
+                // Projects are not part of a backup.
+                (sound.project, sound.before) = (None, None);
                 restored.push(sound);
             }
         }

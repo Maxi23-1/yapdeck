@@ -13,6 +13,7 @@ use crate::{
     recording::Recording,
     remote::Remote,
     store::{self, Document, Saver},
+    studio::Studio,
     talk,
     tray::Tray,
     updates::{self, Updates},
@@ -51,6 +52,7 @@ pub struct App {
     pub jobs: Mutex<HashMap<Id, Running>>,
     pub recording: Mutex<Option<Recording>>,
     pub decoding: Arc<Semaphore>,
+    pub studio: Studio,
     pub hotkeys: Hotkeys,
     pub profiles: Profiles,
     pub mic: Mic,
@@ -106,6 +108,7 @@ impl App {
             jobs: Mutex::default(),
             recording: Mutex::default(),
             decoding: Arc::new(Semaphore::new(1)),
+            studio: Studio::default(),
             hotkeys: Hotkeys::default(),
             profiles: Profiles::default(),
             mic: Mic::default(),
@@ -133,6 +136,7 @@ impl App {
                 let voices = lock(&self.voices).file.clone();
                 store::save(&self.paths.voices(), &voices)
             }
+            Document::Studio => self.save_project(),
         };
         if let Err(error) = result {
             self.problem("storage", error.to_string());

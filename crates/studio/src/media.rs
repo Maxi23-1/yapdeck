@@ -4,7 +4,7 @@ use crate::{frames, Frame, RATE};
 use std::{
     collections::HashMap,
     fs::{self, File},
-    io::{self, BufWriter, Read, Write},
+    io::{self, BufWriter, Write},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
 };
@@ -283,7 +283,7 @@ impl Store {
             pitch: pitch as f32,
             ..ClipEdit::default()
         };
-        self.write(&name, |writer| {
+        let written = self.write(&name, |writer| {
             let pieces = (source.duration() / PIECE).ceil().max(1.0) as usize;
             // The end of one piece, still to be blended with the start of the next.
             let mut last: Vec<Frame> = Vec::new();
@@ -324,13 +324,8 @@ impl Store {
                 last = body[length..extra].to_vec();
             }
             Ok(())
-        })
-    }
-
-    /// Forgets decoded audio that nobody needs any more.
-    pub fn keep_only(&self, wanted: impl Fn(&str) -> bool) {
-        let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
-        open.retain(|name, _| wanted(name));
+        });
+        written.map(drop)
     }
 }
 
@@ -338,12 +333,6 @@ impl Store {
 /// files in the library never change, so sharing them is safe.
 pub fn link_or_copy(file: &Path, to: &Path) -> io::Result<()> {
     fs::hard_link(file, to).or_else(|_| fs::copy(file, to).map(drop))
-}
-
-/// The first bytes of a file, to recognise it by.
-pub fn starts_with(file: &Path, magic: &[u8]) -> bool {
-    let mut start = vec![0; magic.len()];
-    File::open(file).is_ok_and(|mut file| file.read_exact(&mut start).is_ok() && start == magic)
 }
 
 #[cfg(test)]

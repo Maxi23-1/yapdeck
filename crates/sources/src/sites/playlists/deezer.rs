@@ -4,10 +4,10 @@ use reqwest::Url;
 use serde_json::Value;
 
 use super::super::{
-    find_song, host_is, list_at, locate, number_at, text_at, with_query, Audio, Context, Counter,
-    LinkReader, Site, Task,
+    host_is, list_at, number_at, text_at, with_query, Audio, Context, Counter, LinkReader, Site,
+    Task,
 };
-use super::kind_and_id;
+use super::{as_hit, kind_and_id, song_elsewhere};
 use crate::{ImportTrack, LinkImport, SearchPage, SoundHit, SourceError, SourceId, SourceInfo};
 
 const NAME: &str = "Deezer";
@@ -37,15 +37,7 @@ impl Site for Deezer {
     }
 
     fn locate<'a>(&'a self, ctx: &'a Context, hit: &'a SoundHit) -> Task<'a, Audio> {
-        Box::pin(async move {
-            let track = ImportTrack {
-                hit: None,
-                ..hit.clone().into()
-            };
-            let found = find_song(ctx, &track).await?.into_iter().next();
-            let found = found.ok_or(SourceError::NotFound)?;
-            locate(ctx, &found.hit).await
-        })
+        Box::pin(song_elsewhere(ctx, hit))
     }
 }
 
@@ -55,32 +47,33 @@ async fn songs(
     search: Option<&str>,
     page: u32,
 ) -> Result<SearchPage, SourceError> {
-    let index = ((page as usize - 1) * RESULTS).to_string();
-    let limit = RESULTS.to_string();
-    let mut query = vec![("index", index.as_str()), ("limit", limit.as_str())];
-    query.extend(search.map(|text| ("q", text)));
-    let answer = call(ctx, path, &query).await?;
-    let hits: Vec<_> = list_at(&answer, "/data")
-        .iter()
-        .filter_map(parse_hit)
-        .collect();
-    let next = (!hits.is_empty() && answer["next"].is_string()).then_some(page + 1);
+    let (songs, next) = load_songs(ctx, path, search, page, RESULTS).await?;
+    let hits = songs.iter().filter_map(parse_hit).collect();
     Ok(SearchPage { hits, next })
 }
 
+/// One page of songs as Deezer describes them, and the number of the next page.
+pub(super) async fn load_songs(
+    ctx: &Context,
+    path: &str,
+    search: Option<&str>,
+    page: u32,
+    size: usize,
+) -> Result<(Vec<Value>, Option<u32>), SourceError> {
+    let index = ((page as usize - 1) * size).to_string();
+    let limit = size.to_string();
+    let mut query = vec![("index", index.as_str()), ("limit", limit.as_str())];
+    query.extend(search.map(|text| ("q", text)));
+    let answer = call(ctx, path, &query).await?;
+    let songs = list_at(&answer, "/data").to_vec();
+    let next = (!songs.is_empty() && answer["next"].is_string()).then_some(page + 1);
+    Ok((songs, next))
+}
+
 fn parse_hit(song: &Value) -> Option<SoundHit> {
-    let track = parse_track(song, None)?;
-    Some(SoundHit {
-        source: SourceId::Deezer,
-        id: song["id"].as_u64()?.to_string(),
-        title: track.title,
-        author: track.artist,
-        duration: track.duration,
-        page_url: text_at(song, "/link")?,
-        audio_url: None,
-        thumbnail: track.thumbnail,
-        license: None,
-    })
+    let id = song["id"].as_u64()?.to_string();
+    let page = text_at(song, "/link")?;
+    Some(as_hit(SourceId::Deezer, id, page, parse_track(song, None)?))
 }
 
 impl LinkReader for Deezer {

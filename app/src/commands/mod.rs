@@ -4,6 +4,7 @@ mod finding;
 mod library;
 mod mixer;
 mod playing;
+mod studio;
 mod system;
 mod voice;
 
@@ -102,6 +103,29 @@ pub fn register(builder: Builder<Wry>) -> Builder<Wry> {
         mixer::share_program,
         mixer::set_master,
         mixer::program_icon,
+        library::share_files,
+        library::drag_files,
+        library::copy_sounds,
+        library::restore_original,
+        studio::studio_current,
+        studio::studio_new,
+        studio::studio_open,
+        studio::studio_set,
+        studio::studio_projects,
+        studio::studio_delete,
+        studio::studio_add,
+        studio::studio_overview,
+        studio::studio_detail,
+        studio::studio_play,
+        studio::studio_tool,
+        studio::studio_make,
+        studio::studio_silences,
+        studio::studio_loudness,
+        studio::studio_export,
+        studio::studio_save,
+        studio::studio_share,
+        studio::studio_copy,
+        studio::studio_clipboard,
         system::take_opened,
         system::suspend_hotkeys,
         system::running_programs,

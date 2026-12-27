@@ -65,6 +65,11 @@ impl Paths {
         self.root.join("sounds")
     }
 
+    /// What was made in the sound editor, a folder for each project.
+    pub fn projects(&self) -> PathBuf {
+        self.root.join("projects")
+    }
+
     /// Deleted sounds, until the app closes.
     pub fn bin(&self) -> PathBuf {
         self.root.join("bin")

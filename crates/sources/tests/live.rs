@@ -14,6 +14,9 @@ use yapdeck_sources::{
     ImportTrack, LinkImport, LinkKind, SoundHit, SourceError, SourceId, Sources,
 };
 
+/// Sources whose audio comes from YouTube.
+const ONLY_NAMES: [SourceId; 3] = [SourceId::Spotify, SourceId::Tidal, SourceId::Deezer];
+
 fn folder() -> PathBuf {
     std::env::temp_dir().join("yapdeck-live")
 }
@@ -32,7 +35,7 @@ async fn search_and_fetch(app: &Sources, source: SourceId, query: &str) {
         .hits
         .iter()
         // Of songs, the first: the shortest are imitations that nobody else has.
-        .take(if source == SourceId::Deezer { 1 } else { 100 })
+        .take(if ONLY_NAMES.contains(&source) { 1 } else { 100 })
         .min_by(|a, b| length(a.duration).total_cmp(&length(b.duration)))
         .expect("no results");
 
@@ -67,7 +70,9 @@ async fn sites_without_tools() {
     search_and_fetch(&app, SourceId::SoundCloud, "air horn sound").await;
     search_and_fetch(&app, SourceId::YouTube, "air horn sound effect").await;
     search_and_fetch(&app, SourceId::YouTubeMusic, "bad bunny dtmf").await;
-    search_and_fetch(&app, SourceId::Deezer, "daft punk one more time").await;
+    for source in ONLY_NAMES {
+        search_and_fetch(&app, source, "daft punk one more time").await;
+    }
 }
 
 /// Searching again and importing several at once used to get YouTube to refuse.
@@ -112,6 +117,8 @@ async fn pages_and_trending() {
         SourceId::Voicemod,
         SourceId::SoundCloud,
         SourceId::YouTubeMusic,
+        SourceId::Spotify,
+        SourceId::Tidal,
         SourceId::Deezer,
     ] {
         let first = app.search(source, "horn", 1).await.unwrap();
@@ -129,8 +136,16 @@ async fn pages_and_trending() {
             "{source:?}"
         );
     }
-    for source in [SourceId::MyInstants, SourceId::Voicemod, SourceId::Deezer] {
-        assert!(!app.trending(source, 1).await.unwrap().hits.is_empty());
+    for source in [
+        SourceId::MyInstants,
+        SourceId::Voicemod,
+        SourceId::Spotify,
+        SourceId::Tidal,
+        SourceId::Deezer,
+    ] {
+        let hits = app.trending(source, 1).await.unwrap().hits;
+        assert!(!hits.is_empty(), "{source:?}");
+        assert!(hits.iter().any(|hit| hit.thumbnail.is_some()), "{source:?}");
     }
 }
 

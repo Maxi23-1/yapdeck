@@ -5,6 +5,7 @@ use crate::{
     imports::ImportProgress,
     model::Sound,
     remote::{Message, Topic},
+    studio::MediaNews,
     util::lock,
     window,
 };
@@ -87,6 +88,10 @@ impl App {
 
     pub fn announce_import(&self, progress: &ImportProgress) {
         self.tell_window("import", || progress.clone());
+    }
+
+    pub fn announce_media(&self, news: MediaNews) {
+        self.tell_window("media", || news);
     }
 
     pub fn announce_tools(&self, progress: f32) {

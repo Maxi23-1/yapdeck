@@ -151,9 +151,36 @@ impl Http {
         parse(url, &body)
     }
 
+    /// Like `json`, with one more header.
+    pub async fn json_as(
+        &self,
+        url: &Url,
+        (name, value): (&str, &str),
+    ) -> Result<Value, SourceError> {
+        let body = self
+            .read(url, |client| client.get(url.clone()).header(name, value))
+            .await?;
+        parse(url, &body)
+    }
+
     pub async fn post(&self, url: &Url, body: &Value) -> Result<Value, SourceError> {
         let body = self
             .read(url, |client| client.post(url.clone()).json(body))
+            .await?;
+        parse(url, &body)
+    }
+
+    /// Like `post`, with a token that says who is asking.
+    pub async fn post_as(
+        &self,
+        url: &Url,
+        body: &Value,
+        token: &str,
+    ) -> Result<Value, SourceError> {
+        let body = self
+            .read(url, |client| {
+                client.post(url.clone()).bearer_auth(token).json(body)
+            })
             .await?;
         parse(url, &body)
     }

@@ -11,8 +11,8 @@ mod mixer;
 mod project;
 pub mod tools;
 
-pub use export::{export, render, Format};
-pub use media::{Pcm, Store, PEAK_FRAMES};
+pub use export::{convert, export, render, save, AudioFile, Format};
+pub use media::{link_or_copy, Pcm, Store, Writer, PEAK_FRAMES};
 pub use mixer::{Live, Mixer, Region};
 pub use project::{Clip, Media, Project, Track};
 

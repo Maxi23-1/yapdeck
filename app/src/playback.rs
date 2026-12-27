@@ -10,7 +10,7 @@ use crate::{
     util::{lock, now_ms, random_below, Id},
 };
 use std::{collections::HashMap, path::PathBuf};
-use yapdeck_engine::{Event, NowPlaying, Play};
+use yapdeck_engine::{Event, NowPlaying, Play, Stream};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Press {
@@ -201,7 +201,7 @@ impl App {
                             to_mic: sound.target != Some(Target::Me) && self.reaches_others(),
                             duration: Some(sound.duration),
                         };
-                        self.start(&mut playback, play);
+                        self.start(&mut playback, play, None);
                     }
                 }
             }
@@ -234,12 +234,19 @@ impl App {
             to_mic: preview.to_others && self.reaches_others(),
             duration: Some(preview.duration),
         };
-        self.start(&mut lock(&self.playback), play);
+        self.start(&mut lock(&self.playback), play, None);
+        self.playing_changed();
+    }
+
+    /// Plays something that is made on the way, instead of whatever plays under the same name.
+    pub fn play_stream(&self, play: Play, stream: Box<dyn Stream>) {
+        self.stop_sound(&play.sound);
+        self.start(&mut lock(&self.playback), play, Some(stream));
         self.playing_changed();
     }
 
     /// The caller holds the lock, so the engine's answer cannot overtake the entry made here.
-    fn start(&self, playback: &mut Playback, play: Play) {
+    fn start(&self, playback: &mut Playback, play: Play, stream: Option<Box<dyn Stream>>) {
         let mut active = Active {
             id: 0,
             sound: play.sound.clone(),
@@ -254,7 +261,10 @@ impl App {
             // Before the sound, so that its beginning is not cut off.
             talk::hold(self.talk_key());
         }
-        active.id = self.engine.play(play);
+        active.id = match stream {
+            Some(stream) => self.engine.play_stream(play, stream),
+            None => self.engine.play(play),
+        };
         playback.active.push(active);
     }
 

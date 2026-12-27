@@ -37,12 +37,14 @@ pub(crate) struct Context {
     pub continuations: Cache<(String, u32), String>,
     pub youtube_visitor: youtube::Visitor,
     pub soundcloud: soundcloud::Session,
+    pub spotify: playlists::SpotifySession,
 }
 
 impl Context {
     pub fn new(tools: Tools) -> Self {
         Self {
             youtube_visitor: Default::default(),
+            spotify: Default::default(),
             soundcloud: soundcloud::Session::new(tools.cache_dir()),
             http: Http::new(),
             ytdlp: YtDlp::new(tools),
@@ -101,12 +103,14 @@ pub(crate) trait LinkReader: Send + Sync {
 /// Confidence that makes looking for a better match unnecessary.
 const SURE: f32 = 0.6;
 
-const SITES: [&dyn Site; 6] = [
+const SITES: [&dyn Site; 8] = [
     &youtube::YouTube,
     &youtube_music::YouTubeMusic,
+    &playlists::Spotify,
+    &playlists::Tidal,
+    &playlists::Deezer,
     &myinstants::MyInstants,
     &soundcloud::SoundCloud,
-    &playlists::Deezer,
     &voicemod::Voicemod,
 ];
 

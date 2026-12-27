@@ -53,6 +53,8 @@ pub enum Document {
     Library,
     Settings,
     Voices,
+    /// The project in the sound editor.
+    Studio,
 }
 
 /// Writes changed documents a moment later on its own thread, which sleeps in between.

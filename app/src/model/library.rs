@@ -67,6 +67,10 @@ pub struct Sound {
     pub last_played: Option<u64>,
     /// Of the original file, which is `sounds/<id>.<ext>`.
     pub ext: String,
+    /// The project it was made with in the sound editor.
+    pub project: Option<Id>,
+    /// Extension of the file it had before the sound editor replaced it, `sounds/<id>.before.<ext>`.
+    pub before: Option<String>,
     /// LUFS, after edits.
     pub loudness: f32,
     /// Linear, after edits.
@@ -95,6 +99,8 @@ impl Default for Sound {
             plays: 0,
             last_played: None,
             ext: String::new(),
+            project: None,
+            before: None,
             loudness: -16.0,
             peak: 1.0,
         }

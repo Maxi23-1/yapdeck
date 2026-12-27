@@ -248,7 +248,10 @@ impl Job {
     async fn download(&self, track: &ImportTrack) -> Result<Arrival> {
         let on_youtube = |hit: &SoundHit| {
             use SourceId::*;
-            matches!(hit.source, YouTube | YouTubeMusic | Deezer)
+            matches!(
+                hit.source,
+                YouTube | YouTubeMusic | Spotify | Tidal | Deezer
+            )
         };
         if !track.hit.as_ref().is_none_or(on_youtube) || !self.youtube_blocked.load(Relaxed) {
             let first = async {

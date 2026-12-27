@@ -38,6 +38,12 @@ pub struct Draft {
     analysis: Analysis,
 }
 
+impl Draft {
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+}
+
 /// Downloads a search result into the cache and checks that it can be played.
 pub async fn download(handle: &AppHandle, hit: &SoundHit) -> Result<Arrival> {
     let (sources, folder) = app::with(handle, |app| (app.sources().clone(), app.paths.cache()));
@@ -166,7 +172,7 @@ impl App {
         }
         for entry in fs::read_dir(self.paths.cache())?.flatten() {
             let path = entry.path();
-            if used.contains(&path) {
+            if used.contains(&path) || path == self.decoded_folder() && self.has_project() {
                 continue;
             }
             // Files that are playing are left for later.

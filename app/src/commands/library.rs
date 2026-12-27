@@ -5,6 +5,7 @@ use crate::{
     model::{Collection, Sound},
     packs::{AddedPack, PackInfo},
     patch::{patched, Patch},
+    share,
     util::{lock, new_id, Id},
 };
 use serde::Serialize;
@@ -173,4 +174,26 @@ pub async fn reveal_sound(handle: AppHandle, id: Id) -> Result<()> {
 #[command]
 pub async fn add_starter_sounds(handle: AppHandle) -> Result<()> {
     slowly(handle, |app| app.add_starter_sounds()).await
+}
+
+/// Copies of sounds that other programs can take. Made when a drag starts, to be there when it
+/// leaves the window.
+#[command]
+pub async fn share_files(handle: AppHandle, ids: Vec<Id>) -> Result<Vec<PathBuf>> {
+    slowly(handle, move |app| app.shared_files(&ids)).await
+}
+
+#[command]
+pub async fn drag_files(handle: AppHandle, files: Vec<PathBuf>) -> Result<bool> {
+    share::drag(&handle, files).await
+}
+
+#[command]
+pub async fn copy_sounds(handle: AppHandle, ids: Vec<Id>) -> Result<()> {
+    slowly(handle, move |app| share::copy(&app.shared_files(&ids)?)).await
+}
+
+#[command]
+pub async fn restore_original(handle: AppHandle, id: Id) -> Result<Sound> {
+    slowly(handle, move |app| app.restore_original(&id)).await
 }

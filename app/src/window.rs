@@ -290,6 +290,7 @@ impl App {
         if lock(&self.recording).take().is_some() {
             self.engine.stop_recording();
         }
+        self.close_project();
         let drafts: Vec<_> = lock(&self.drafts).keys().cloned().collect();
         drafts.iter().for_each(|id| self.drop_draft(id));
         #[cfg(windows)]

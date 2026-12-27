@@ -1,6 +1,6 @@
 //! Turns a project into an audio file.
 
-use crate::{Frame, Live, Mixer, Region};
+use crate::{Frame, Live, Mixer, Pcm, Region};
 use mp3lame_encoder::{
     max_required_buffer_size, Bitrate, Builder, Encoder, FlushNoGap, InterleavedPcm, Quality,
 };
@@ -10,7 +10,7 @@ use std::{
     path::Path,
     sync::Arc,
 };
-use yapdeck_engine::RATE;
+use yapdeck_engine::{Decoder, RATE};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
@@ -155,4 +155,31 @@ fn header(bytes: u32) -> [u8; 44] {
     put(b"data");
     put(&bytes.to_le_bytes());
     header
+}
+
+/// Writes a recording from the store as a file that lasts.
+pub fn save(pcm: &Pcm, path: &Path) -> io::Result<()> {
+    let mut file = AudioFile::create(path, Format::of(path))?;
+    let mut audio = vec![[0.0; 2]; 4096];
+    let mut at = 0;
+    while at < pcm.frames() {
+        let count = (pcm.frames() - at).min(audio.len() as i64) as usize;
+        pcm.read(at, &mut audio[..count]);
+        file.push(&audio[..count])?;
+        at += count as i64;
+    }
+    file.finish()
+}
+
+/// Writes any audio file again in another format.
+pub fn convert(from: &Path, to: &Path) -> io::Result<()> {
+    let unreadable = |error| io::Error::new(io::ErrorKind::InvalidData, format!("{error}"));
+    let mut decoder = Decoder::open(from).map_err(unreadable)?;
+    let mut file = AudioFile::create(to, Format::of(to))?;
+    let mut samples = Vec::new();
+    while decoder.next(&mut samples).map_err(unreadable)? {
+        file.push(samples.as_chunks::<2>().0)?;
+        samples.clear();
+    }
+    file.finish()
 }

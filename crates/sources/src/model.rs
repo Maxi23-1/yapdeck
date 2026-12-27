@@ -8,8 +8,10 @@ use serde::{Deserialize, Serialize};
 pub enum SourceId {
     YouTube,
     YouTubeMusic,
-    SoundCloud,
+    Spotify,
+    Tidal,
     Deezer,
+    SoundCloud,
     MyInstants,
     Voicemod,
     Link,
