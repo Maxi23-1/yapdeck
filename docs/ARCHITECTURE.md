@@ -12,6 +12,11 @@ crates/strong    The strong noise filter, a library that is downloaded on demand
 crates/apo       Windows Audio Processing Object. Mixes the app's audio into the real microphone.
 crates/engine    Playback, mixing, devices, live voice chain.
 crates/studio    The sound editor: projects, their mixer, export and repairs.
+crates/beat      Listens to a song: tempo, beats, key, loudness and parts.
+crates/stretch   Changes tempo and pitch independently, live or for a whole recording.
+crates/dj        Two decks and a mixer: sync, loops, scratching, effects, automatic transitions.
+crates/stems     Takes a song apart into voice, drums, bass and the rest.
+crates/mashup    Makes one song out of two.
 app              Tauri shell: commands, library, hotkeys, remote server, tray.
 ui               Svelte front end.
 integrations     Stream Deck plugin.
@@ -109,6 +114,26 @@ The timeline is a canvas that is only painted when something changed (`ui/src/st
 drawn once into tiles for a few fixed zoom levels and stretched in between (`tiles.ts`), so moving around costs
 the same with ten pieces and with hundreds. The line that shows what is playing is an element of its own, and
 moving it paints nothing.
+
+## The decks
+
+`crates/dj` has two layers. The `Rig` knows nothing about sound cards: it takes actions and makes blocks of 128
+frames, so all of it is tested without playing anything. The `Desk` runs one on a thread of its own, which exists
+only while something is on the decks, and writes to a ring that is kept nearly empty (`Feed`), so a hand on a
+record is heard at once. What others hear is a second ring next to it.
+
+A song is decoded once to the cache and listened to once (`crates/beat`). What was learned stays in the data
+folder in `dj`, together with cues and corrected beats. Decoded songs stay in the cache, up to 3 GB while the app
+runs and 1 GB after it. The page never sends more than an action, and asks for the state with every frame it draws.
+
+Synced decks do not chase each other: the follower takes its place from the beat grid of the leader and
+corrects the last thousandths by changing its speed a little. Tempo changes go through a time stretcher, and
+scratching goes around it, straight to the recording.
+
+The voice, the drums and the bass of a song are kept with 16 bits in one file next to it. The rest is the song
+minus those three, worked out while reading (`crates/studio/src/parts.rs`). So a song whose parts are all on is
+exactly the original, and turning a part down subtracts it. The network that does the work comes as a separate
+download (`app/src/stems.rs`) and is dropped from memory soon after the last song.
 
 ## Files for other programs
 

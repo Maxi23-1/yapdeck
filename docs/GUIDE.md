@@ -13,6 +13,7 @@
 - [Voices](#voices)
 - [The voice lab](#the-voice-lab)
 - [The mixer](#the-mixer)
+- [DJ](#dj)
 - [Portable version](#portable-version)
 - [Command line](#command-line)
 
@@ -236,6 +237,34 @@ hear in your microphone.
 
 Do not share the app you are talking in, or people will hear themselves. Sharing an app always ends
 when Yapdeck closes, and so do effects and volumes above 100%. Some apps with protected audio stay silent for others.
+
+## DJ
+
+Two decks, a mixer, and an app that already knows every song. **Easy** shows what you need to have fun, **Full**
+shows everything, and nothing stops when you switch between them.
+
+**Bring songs** with **Add**: files, folders, your longer sounds, or anything you find online. Yapdeck listens
+to each one once and learns its tempo, beats, key and parts. Your files stay where they are.
+
+- **MIX** goes over to the other deck, on the beat. It picks a way that fits the two songs, or the one you
+  choose next to it. Press it again to begin right away.
+- **Mix by itself** plays your queue and mixes every song into the next. *Best parts* plays only the best of
+  each, *Never stop* goes on with songs that fit.
+- **Fits** in the list tells you which songs go well with the one that is playing.
+- **DROP**: hold it to build up tension, let go, and the best part hits.
+- **Turn the record** to scratch, or click the wave to jump. Jumps stay on the beat unless you switch that off.
+- **Split a song** into voice, drums, bass and music, and switch off any of them. This needs one download of
+  about 35 MB, and then about a minute per song. It happens on your computer.
+- **Your sounds** are there as pads and wait for the next beat.
+- **Correct the beat** in the menu of a deck, if Yapdeck got it wrong. It is remembered.
+- **Play to others** sends the mix through your microphone. It is off until you press it.
+- **Record** keeps the mix. Save it as MP3 or WAV, or add it to your sounds.
+
+The keyboard is a controller: hold Alt to see which key does what. A and L play, Space mixes, B is DROP.
+
+**Mashup** makes a new song out of two. Drag them in and press the button. *Another version* tries again,
+*Swap singers* turns it around, and the slider goes from safe to wild. Open the result in the editor to change
+anything about it, or put it on a deck.
 
 ## Portable version
 
