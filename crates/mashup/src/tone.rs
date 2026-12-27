@@ -249,9 +249,9 @@ impl<'a> Voice<'a> {
 
     pub fn process(&mut self, audio: &mut [Frame]) {
         /// Where the compressor begins, and how much of what is above it stays.
-        const EDGE: f32 = LEVEL + 1.0;
-        const STAYS: f32 = 1.0 / 3.0;
-        const MAKE_UP: f32 = 1.2;
+        const EDGE: f32 = LEVEL - 6.0;
+        const STAYS: f32 = 0.45;
+        const MAKE_UP: f32 = 3.8;
         for piece in audio.chunks_mut(PIECE) {
             let (beat, next) = self.clock.beats(piece.len());
             self.moves.process(piece, beat, next);

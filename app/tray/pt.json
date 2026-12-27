@@ -3,5 +3,8 @@
   "stop": "Parar todos os sons",
   "voice": "Efeitos de voz",
   "hotkeys": "Atalhos",
-  "quit": "Sair"
+  "quit": "Sair",
+  "unwritable": "O Yapdeck não consegue salvar nada aqui:",
+  "moveIt": "Mova a pasta do Yapdeck para outro lugar, como a área de trabalho, e abra de novo.",
+  "needsWebview": "O Yapdeck precisa do WebView2, uma parte gratuita do Windows que falta neste computador. Aperte OK para baixá-la da Microsoft e depois abra o Yapdeck de novo."
 }

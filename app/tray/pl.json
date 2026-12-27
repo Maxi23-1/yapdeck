@@ -3,5 +3,8 @@
   "stop": "Zatrzymaj wszystkie dźwięki",
   "voice": "Efekty głosu",
   "hotkeys": "Skróty klawiszowe",
-  "quit": "Zakończ"
+  "quit": "Zakończ",
+  "unwritable": "Yapdeck nie może tutaj niczego zapisać:",
+  "moveIt": "Przenieś folder Yapdeck w inne miejsce, na przykład na pulpit, i otwórz go ponownie.",
+  "needsWebview": "Yapdeck potrzebuje WebView2, darmowego składnika Windows, którego brakuje na tym komputerze. Naciśnij OK, żeby pobrać go od Microsoftu, a potem otwórz Yapdeck ponownie."
 }

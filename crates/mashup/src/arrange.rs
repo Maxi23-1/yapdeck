@@ -42,6 +42,8 @@ pub struct Cell {
     /// How well it fits, 0 to about 1.
     pub fit: f32,
     pub harmony: f32,
+    /// What chance adds, so that every version is another one.
+    luck: f32,
 }
 
 /// Which way round the songs are used.
@@ -227,9 +229,17 @@ impl Search<'_> {
             (1.0 + (level(at, slot.bars) - level(0, view.len())) / 8.0).clamp(0.0, 1.0)
         };
         let late = at as f32 / view.len() as f32;
+        // A song that holds its breath in the middle of a drop leaves a hole.
+        let hole = if share(&view.stops, at, slot.bars) > 0.0 {
+            0.35
+        } else {
+            0.0
+        };
         match slot.kind {
-            Kind::Drop | Kind::Final => 0.5 * energy + 0.3 * drums + 0.2 * bass,
-            Kind::Verse => 0.4 * (1.0 - (energy - 0.55).abs() * 1.4) + 0.4 * drums + 0.2 * bass,
+            Kind::Drop | Kind::Final => 0.5 * energy + 0.3 * drums + 0.2 * bass - hole,
+            Kind::Verse => {
+                0.4 * (1.0 - (energy - 0.55).abs() * 1.4) + 0.4 * drums + 0.2 * bass - hole
+            }
             Kind::Build => 0.5 * drums + 0.3 * energy + 0.2 * chords(),
             Kind::Break | Kind::Tease => 0.8 * chords() + 0.2 * (1.0 - energy),
             Kind::Intro => 0.5 * drums + 0.3 * chords() + 0.2 * (1.0 - late),
@@ -282,10 +292,11 @@ impl Search<'_> {
                 voice: 0,
                 music: *at,
                 backing: Backing::Full,
-                fit: fit + luck(0, *at),
+                fit: *fit,
+                luck: luck(0, *at),
                 harmony: 1.0,
             }));
-            cells.sort_by(|a, b| b.fit.total_cmp(&a.fit));
+            cells.sort_by(|a, b| (b.fit + b.luck).total_cmp(&(a.fit + a.luck)));
             return cells;
         };
         let voice = self.views[singer];
@@ -340,8 +351,7 @@ impl Search<'_> {
                     let bad = if short > 0.0 { 0.06 + 2.0 * short } else { 0.0 };
                     // Beyond a point nobody hears that it is even better.
                     let fit =
-                        0.52 * harmony.min(0.8) / 0.8 + 0.36 * fit + 0.12 * groove - price - bad
-                            + luck(at, *from);
+                        0.52 * harmony.min(0.8) / 0.8 + 0.36 * fit + 0.12 * groove - price - bad;
                     cells.push(Cell {
                         slot,
                         voice: at,
@@ -349,11 +359,12 @@ impl Search<'_> {
                         backing,
                         fit,
                         harmony,
+                        luck: luck(at, *from),
                     });
                 }
             }
         }
-        cells.sort_by(|a, b| b.fit.total_cmp(&a.fit));
+        cells.sort_by(|a, b| (b.fit + b.luck).total_cmp(&(a.fit + a.luck)));
         cells
     }
 
@@ -478,7 +489,11 @@ impl Search<'_> {
                         slot: *slot,
                         ..*cell
                     };
-                    next.push((n, cell, state.score + (cell.fit + step) * weight(*slot)));
+                    next.push((
+                        n,
+                        cell,
+                        state.score + (cell.fit + cell.luck + step) * weight(*slot),
+                    ));
                 }
             }
             next.sort_by(|a, b| b.2.total_cmp(&a.2));

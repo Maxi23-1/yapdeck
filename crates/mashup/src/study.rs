@@ -305,10 +305,22 @@ fn strike(beats: &[f64], fine: &[[f32; 2]]) -> (Vec<f64>, f32) {
         return (beats.to_vec(), 0.0);
     }
 
+    // Most hits are close together. Ghost notes and early cymbals are not.
+    let crowd = |at: f64| -> f64 {
+        let near = found
+            .iter()
+            .filter(|x| x.1 >= clear && (x.0 - at).abs() < 5.0);
+        near.map(|x| x.1.min(clear * 2.0)).sum()
+    };
+    let usual = (-REACH..=REACH)
+        .map(|at| at as f64)
+        .max_by(|a, b| crowd(*a).total_cmp(&crowd(*b)))
+        .unwrap_or(0.0);
+
     // A line through the neighbourhood of each beat, which those far from it hardly pull.
     let smooth = |width: f64| -> Vec<f64> {
-        let mut path = vec![0.0; beats.len()];
-        for spread in [12.0, 6.0, 4.0, 4.0] {
+        let mut path = vec![usual; beats.len()];
+        for spread in [8.0, 6.0, 4.0, 4.0] {
             let last = path.clone();
             for (k, value) in path.iter_mut().enumerate() {
                 let near = (width * 2.5) as usize;
@@ -319,11 +331,7 @@ fn strike(beats: &[f64], fine: &[[f32; 2]]) -> (Vec<f64>, f32) {
                         continue;
                     }
                     let away = i as f64 - k as f64;
-                    let wrong = if spread == 12.0 {
-                        0.0
-                    } else {
-                        (off - last[i]) / spread
-                    };
+                    let wrong = (off - last[i]) / spread;
                     let weight = size.min(clear * 2.0) * (-0.5 * (away / width).powi(2)).exp()
                         / (1.0 + wrong * wrong);
                     n += weight;
@@ -502,17 +510,6 @@ pub fn study(source: &Source, keep_on: &(dyn Fn(f32) -> bool + Sync)) -> Option<
     let beat = 60.0 / f64::from(song.bpm.max(1.0));
     let (lines, voice_top) = lines(&curves[VOICE].loud, beat);
     let sung: f64 = lines.iter().map(|line| line.to - line.from).sum();
-    let mut mix: Vec<f32> = (0..curves[REST].loud.len())
-        .map(|at| {
-            curves
-                .iter()
-                .map(|part| part.loud.get(at).unwrap_or(&0.0))
-                .sum()
-        })
-        .collect();
-    let loudest = place(&mut mix, 0.95);
-    let sings = sung > 0.12 * song.duration && db(voice_top) > db(loudest) - 18.0;
-
     // Quiet stretches do not count, as when loudness is measured.
     let mut music: Vec<f32> = (0..curves[REST].loud.len())
         .map(|at| {
@@ -523,6 +520,9 @@ pub fn study(source: &Source, keep_on: &(dyn Fn(f32) -> bool + Sync)) -> Option<
         })
         .collect();
     let gate = place(&mut music, 0.9) * 0.05;
+    // A voice is louder than its music. What leaks into its part when nobody sings is not.
+    let loudest = place(&mut music, 0.95);
+    let sings = sung > 0.12 * song.duration && db(voice_top) > db(loudest) - 4.0;
     let loud: Vec<f32> = music.into_iter().filter(|x| *x > gate).collect();
     let music = lufs(loud.iter().sum::<f32>() / loud.len().max(1) as f32);
 

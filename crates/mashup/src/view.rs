@@ -1,7 +1,7 @@
 //! A song seen in bars: where its phrases begin, where a voice can come in and leave, and how
 //! exciting each moment is.
 
-use crate::study::{db, lufs, Details, Line, Notes, BASS, DRUMS, REST, TICKS, VOICE};
+use crate::study::{db, lufs, Details, Line, Notes, Tick, BASS, DRUMS, REST, TICKS, VOICE};
 use yapdeck_beat::{Label, Song};
 
 #[derive(Clone, Copy, Default)]
@@ -44,6 +44,8 @@ pub struct View<'a> {
     pub hook: Vec<f32>,
     pub has_drums: Vec<bool>,
     pub has_bass: Vec<bool>,
+    /// Whether the music stops for a moment.
+    pub stops: Vec<bool>,
     /// Bars since the last phrase began, for each bar.
     pub since: Vec<usize>,
     /// How a voice can come in before each bar, and leave there. One more than there are bars.
@@ -172,6 +174,7 @@ impl<'a> View<'a> {
             hook: Vec::new(),
             has_drums: Vec::new(),
             has_bass: Vec::new(),
+            stops: Vec::new(),
             since: Vec::new(),
             entries: Vec::new(),
             exits: Vec::new(),
@@ -179,6 +182,15 @@ impl<'a> View<'a> {
             bars,
         };
         // A last bar without its end is of no use.
+        view.stops = ticks
+            .chunks_exact(ticks_in_bar)
+            .map(|ticks| {
+                let music = |tick: &Tick| tick.loud[DRUMS] + tick.loud[BASS] + tick.loud[REST];
+                ticks
+                    .iter()
+                    .any(|tick| lufs(music(tick)) < details.music - 18.0)
+            })
+            .collect();
         while view.first + view.bars.len() * 4 >= view.beats.len() && !view.bars.is_empty() {
             view.bars.pop();
         }

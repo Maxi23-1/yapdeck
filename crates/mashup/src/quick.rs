@@ -9,7 +9,7 @@ use crate::{
         mood, Beats, Change, Clip, Effect, Kind, Lane, Plan, Reason, Section, Stem, Warning, LEVEL,
         VERSION,
     },
-    study::Details,
+    study::{Details, REST},
     view::View,
     Error, Source, Wish,
 };
@@ -51,7 +51,9 @@ pub fn plan(pair: [&Source; 2], details: [&Details; 2], wish: &Wish) -> Result<P
     let first = wish
         .first_voice
         .map_or_else(|| usize::from(share(&[wish.seed, 3]) < 0.5), |n| n.min(1));
-    let pace = pace(own[1 - first], own[first], true);
+    let mut pace = pace(own[1 - first], own[first], true);
+    // Both are heard as a whole, so both give in the same.
+    pace.bpm = own[1 - first] * (pace.apart / 2.0).exp();
     let mut times = [1.0; 2];
     times[first] = pace.times;
     let views = [0, 1].map(|n| View::new(&pair[n].song, details[n], times[n]));
@@ -211,7 +213,8 @@ fn write_down(
         let runs_on =
             last.is_some_and(|last| last.song == turn.song && last.bar + last.bars == turn.bar);
         let lane = &mut lanes[turn.song];
-        let level = LEVEL - view.loud + mood(turn.kind) * 0.7;
+        let is = view.loudness(turn.bar..turn.bar + turn.bars, &[REST]);
+        let level = (LEVEL + mood(turn.kind) * 0.7 - is).clamp(-20.0, 6.0 + LEVEL - view.loud);
         if runs_on {
             if let Some(clip) = lane.clips.last_mut() {
                 clip.beats += end - at;

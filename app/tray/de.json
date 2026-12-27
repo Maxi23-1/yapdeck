@@ -3,5 +3,8 @@
   "stop": "Alle Sounds stoppen",
   "voice": "Stimmeffekte",
   "hotkeys": "Tastenkürzel",
-  "quit": "Beenden"
+  "quit": "Beenden",
+  "unwritable": "Yapdeck kann hier nichts speichern:",
+  "moveIt": "Verschieb den Yapdeck-Ordner an einen anderen Ort, zum Beispiel auf den Desktop, und öffne ihn dann erneut.",
+  "needsWebview": "Yapdeck braucht WebView2, einen kostenlosen Teil von Windows, der auf diesem Computer fehlt. Drück OK, um ihn bei Microsoft zu holen, und öffne dann Yapdeck erneut."
 }
