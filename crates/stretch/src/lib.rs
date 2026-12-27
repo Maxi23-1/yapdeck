@@ -2,106 +2,81 @@
 //!
 //! [`Stretch`] works on a stream, for music that plays. [`warp`] does a whole piece at once and
 //! follows a map from moments of the source to moments of the result, so that every beat lands
-//! exactly where it should. The work is done by signalsmith-stretch, see `vendor`.
+//! exactly where it should.
 
-use std::{ffi::c_int, ptr::NonNull};
+mod attack;
+mod formant;
+mod tape;
+mod vocoder;
 
-#[repr(C)]
-struct Raw {
-    _private: [u8; 0],
-}
-
-extern "C" {
-    fn yd_stretch_new(channels: c_int, block: c_int, interval: c_int, spread: bool) -> *mut Raw;
-    fn yd_stretch_free(stretch: *mut Raw);
-    fn yd_stretch_input_latency(stretch: *const Raw) -> c_int;
-    fn yd_stretch_output_latency(stretch: *const Raw) -> c_int;
-    fn yd_stretch_pitch(stretch: *mut Raw, semitones: f32, tonality: f32, keep_formants: bool);
-    fn yd_stretch_start(
-        stretch: *mut Raw,
-        input: *const f32,
-        known: c_int,
-        run: c_int,
-        output_frames: c_int,
-    );
-    fn yd_stretch_process(
-        stretch: *mut Raw,
-        input: *const f32,
-        input_frames: c_int,
-        output: *mut f32,
-        output_frames: c_int,
-    );
-}
+use attack::Attacks;
+use tape::{Reader, Tape};
+use vocoder::{Vocoder, OVERLAP};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shape {
-    /// Frames that are looked at together, and how far apart those looks are.
+    pub rate: f32,
+    /// Frames that are looked at together, a multiple of eight.
     pub block: usize,
-    pub interval: usize,
-    /// Spreads the work evenly, for sound that is made while it plays.
-    pub spread: bool,
 }
 
 impl Shape {
+    /// Crisp drums and little to wait for when the speed changes.
     pub fn live(rate: f32) -> Self {
-        Self {
-            spread: true,
-            ..Self::fine(rate)
-        }
+        Self::of(rate, 0.064)
     }
 
+    /// Smoother notes and slightly softer drums.
     pub fn fine(rate: f32) -> Self {
+        Self::of(rate, 0.0854)
+    }
+
+    fn of(rate: f32, seconds: f32) -> Self {
         Self {
-            block: (rate * 0.12) as usize,
-            interval: (rate * 0.03) as usize,
-            spread: false,
+            rate,
+            block: (rate * seconds / 64.0).round() as usize * 64,
         }
     }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Pitch {
+    /// Up to an octave up or down.
     pub semitones: f32,
     /// Keeps the size of a voice, so that it does not turn into a chipmunk.
     pub keep_formants: bool,
 }
 
-/// Samples go in and out interleaved.
+/// Samples go in and out interleaved. It gets no memory after it was made.
 pub struct Stretch {
-    raw: NonNull<Raw>,
     channels: usize,
-    shape: Shape,
+    /// Frames between two grains.
+    hop: usize,
     latency: (usize, usize),
+    tape: Tape,
+    attacks: Attacks,
+    vocoder: Vocoder,
+    /// Middle of the last grain, before it was moved for an attack.
+    last: f64,
+    /// Frames of the last step that already went out.
+    taken: usize,
 }
-
-// SAFETY: it owns everything it points to and shares nothing.
-unsafe impl Send for Stretch {}
 
 impl Stretch {
     pub fn new(channels: usize, shape: Shape) -> Self {
-        assert!(channels > 0 && shape.interval > 0 && shape.block >= shape.interval);
-        // SAFETY: the sizes are positive. Null is checked below.
-        let raw = unsafe {
-            yd_stretch_new(
-                channels as c_int,
-                shape.block as c_int,
-                shape.interval as c_int,
-                shape.spread,
-            )
-        };
-        let raw = NonNull::new(raw).expect("no memory for a stretcher");
-        // SAFETY: `raw` was just made.
-        let latency = unsafe {
-            (
-                yd_stretch_input_latency(raw.as_ptr()) as usize,
-                yd_stretch_output_latency(raw.as_ptr()) as usize,
-            )
-        };
+        let block = shape.block;
+        assert!(channels > 0 && block >= 64 && block.is_multiple_of(2 * OVERLAP));
+        let half = (block / 2) as f64 * Reader::MOST;
+        let ahead = half as usize + Reader::REACH + Attacks::reach(shape.rate) + 1;
         Self {
-            raw,
             channels,
-            shape,
-            latency,
+            hop: block / OVERLAP,
+            latency: (ahead, block / 2),
+            tape: Tape::new(channels, 2 * ahead + 8 * block),
+            attacks: Attacks::new(shape.rate),
+            vocoder: Vocoder::new(channels, block, shape.rate),
+            last: 0.0,
+            taken: block / OVERLAP,
         }
     }
 
@@ -112,17 +87,9 @@ impl Stretch {
     }
 
     pub fn set_pitch(&mut self, pitch: Pitch) {
-        // Above this the harmonics are not moved, which keeps hiss and cymbals natural.
-        const TONALITY: f32 = 8000.0 / 48_000.0;
-        // SAFETY: `raw` lives as long as `self`.
-        unsafe {
-            yd_stretch_pitch(
-                self.raw.as_ptr(),
-                pitch.semitones,
-                TONALITY,
-                pitch.keep_formants,
-            );
-        }
+        let ratio = 2f64.powf(f64::from(pitch.semitones) / 12.0);
+        self.vocoder.reader.set_ratio(ratio);
+        self.vocoder.keep_formants = pitch.keep_formants;
     }
 
     /// How many frames [`Self::start`] wants from the place where it starts on.
@@ -133,49 +100,68 @@ impl Stretch {
     /// How many frames [`Self::start`] wants from before that place. With them it is in full swing
     /// from the first moment, and does not have to fade in.
     pub fn past(&self, speed: f64) -> usize {
-        let before = (self.shape.block + self.shape.interval) as f64;
-        (before + speed * self.latency.1 as f64) as usize + 1
+        // As far as it looks ahead, a step more to compare with, and where the first grain is.
+        self.latency.0 + (self.hop as f64 * (Reader::MOST + speed)).ceil() as usize
     }
 
     /// Forgets what came before. `input` is [`Self::past`] and then [`Self::lead`]. The next frame
     /// that comes out is the one between the two, and what goes in next is what follows `input`.
     pub fn start(&mut self, input: &[f32], speed: f64) {
-        let frames = input.len() / self.channels;
-        assert_eq!(frames, self.past(speed) + self.lead(speed));
-        let out = self.latency.1 * 2;
-        let run = (speed * out as f64).round() as usize;
-        // SAFETY: `input` holds that many frames, and it is only read.
-        unsafe {
-            yd_stretch_start(
-                self.raw.as_ptr(),
-                input.as_ptr(),
-                (frames - run) as c_int,
-                run as c_int,
-                out as c_int,
-            );
-        }
+        let past = self.past(speed);
+        assert_eq!(input.len() / self.channels, past + self.lead(speed));
+        self.tape.clear();
+        self.attacks.clear();
+        self.vocoder.clear();
+        self.feed(input);
+        // The grains that began earlier but reach into what comes out first.
+        let middle = |n: usize| {
+            let from = n as f64 * self.hop as f64 - self.latency.1 as f64;
+            past as f64 + from * speed
+        };
+        let middles: [f64; OVERLAP - 1] = std::array::from_fn(|n| middle(n + 1));
+        self.last = middle(0);
+        middles.into_iter().for_each(|middle| self.step(middle));
+        self.taken = self.hop;
     }
 
     /// The speed is the length of `input` against that of `output`.
     pub fn process(&mut self, input: &[f32], output: &mut [f32]) {
-        let (from, to) = (input.len() / self.channels, output.len() / self.channels);
-        // SAFETY: both hold as many frames as is said, and `input` is only read.
-        unsafe {
-            yd_stretch_process(
-                self.raw.as_ptr(),
-                input.as_ptr(),
-                from as c_int,
-                output.as_mut_ptr(),
-                to as c_int,
-            );
+        let frames = output.len() / self.channels;
+        let speed = (input.len() / self.channels) as f64 / frames.max(1) as f64;
+        let before = self.tape.fed as f64;
+        let (mut done, mut fed) = (0, 0);
+        while done < frames {
+            if self.taken == self.hop {
+                let now = done as f64 * speed;
+                let next = now as usize * self.channels;
+                self.feed(&input[fed..next]);
+                fed = next;
+                self.step(before + now - self.latency.0 as f64);
+                self.taken = 0;
+            }
+            let count = (self.hop - self.taken).min(frames - done);
+            let out = &mut output[done * self.channels..(done + count) * self.channels];
+            for channel in 0..self.channels {
+                let made = self.vocoder.made(channel).skip(self.taken);
+                let slots = out[channel..].iter_mut().step_by(self.channels);
+                slots.zip(made).for_each(|(slot, x)| *slot = x);
+            }
+            self.taken += count;
+            done += count;
         }
+        self.feed(&input[fed..]);
     }
-}
 
-impl Drop for Stretch {
-    fn drop(&mut self) {
-        // SAFETY: nobody uses it any more.
-        unsafe { yd_stretch_free(self.raw.as_ptr()) }
+    fn feed(&mut self, input: &[f32]) {
+        self.tape.push(input);
+        self.attacks.push(input, self.channels);
+    }
+
+    fn step(&mut self, middle: f64) {
+        let speed = (middle - self.last) / self.hop as f64;
+        self.last = middle;
+        let (at, attack) = self.attacks.hold(middle, speed, self.hop as f64);
+        self.vocoder.step(&self.tape, at.round() as i64, attack);
     }
 }
 
@@ -298,7 +284,7 @@ mod tests {
             .map(|(n, at)| (*at, n as f64 * 22_000.0))
             .collect();
         let output = warp(&input, 2, &map, Pitch::default(), Shape::fine(RATE));
-        for beat in 1..8 {
+        for (beat, at) in beats.iter().enumerate().take(8).skip(1) {
             // The middle of the energy near the beat, against that of the click itself.
             let centre = |samples: &[f32], at: usize| {
                 let around = &samples[(at - 2400) * 2..(at + 2400) * 2];
@@ -310,7 +296,7 @@ mod tests {
                 }
                 sum / all - 2400.0
             };
-            let wanted = centre(&input, beats[beat] as usize);
+            let wanted = centre(&input, *at as usize);
             let got = centre(&output, beat * 22_000);
             let off = (got - wanted) / 48.0;
             assert!(off.abs() < 6.0, "beat {beat} is {off:.1} ms off");
@@ -342,7 +328,7 @@ mod tests {
         }
     }
 
-    /// Prints how much of the time it needs. `cargo test -p yapdeck-stretch --release -- --nocapture`
+    /// Prints how much of the time it needs. `cargo test -p yapdeck-stretch -- --nocapture`
     #[test]
     fn is_quick_enough_for_live_music() {
         let input = sine(330.0, 10.0);
@@ -350,7 +336,7 @@ mod tests {
             let mut stretch = Stretch::new(2, shape);
             let mut out = [0.0; 256];
             let (mut worst, begin) = (0.0f64, std::time::Instant::now());
-            for piece in input.chunks_exact(256) {
+            for piece in input.as_chunks::<256>().0 {
                 let one = std::time::Instant::now();
                 stretch.process(piece, &mut out);
                 worst = worst.max(one.elapsed().as_secs_f64());
@@ -363,5 +349,95 @@ mod tests {
             );
             assert!(share < 0.5);
         }
+    }
+
+    fn noise(seed: u32) -> impl FnMut() -> f32 {
+        let mut state = seed;
+        move || {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            state as f32 / u32::MAX as f32 - 0.5
+        }
+    }
+
+    #[test]
+    fn stems_still_add_up() {
+        let mut noise = noise(5);
+        let voice = sine(311.0, 2.0);
+        let drums = (0..voice.len()).map(|n| noise() * (-((n / 2 % 12_000) as f32) / 900.0).exp());
+        let all: Vec<f32> = voice
+            .iter()
+            .zip(drums)
+            .flat_map(|(a, b)| [*a, b, a + b])
+            .collect();
+        let map = [(0.0, 0.0), (48_000.0, 45_000.0), (96_000.0, 96_000.0)];
+        let pitch = Pitch {
+            semitones: -2.0,
+            keep_formants: true,
+        };
+        let out = warp(&all, 6, &map, pitch, Shape::fine(RATE));
+        for x in out.chunks(3) {
+            assert!((x[0] + x[1] - x[2]).abs() < 1e-3, "{x:?}");
+        }
+    }
+
+    #[test]
+    fn the_same_speed_changes_nothing() {
+        let mut noise = noise(9);
+        let input: Vec<f32> = (0..96_000).map(|_| noise()).collect();
+        let map = [(0.0, 0.0), (48_000.0, 48_000.0)];
+        let out = warp(&input, 2, &map, Pitch::default(), Shape::live(RATE));
+        let off = out
+            .iter()
+            .zip(&input)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f32::max);
+        assert!(off < 1e-3, "{off}");
+    }
+
+    /// The bright part of a voice stays where it is.
+    #[test]
+    fn a_higher_voice_is_not_a_smaller_one() {
+        // Pulses at 120 Hz that ring at 900 Hz.
+        let input: Vec<f32> = (0..96_000)
+            .flat_map(|n| {
+                let t = (n % 400) as f32 / RATE;
+                [(std::f32::consts::TAU * 900.0 * t).sin() * (-t * 500.0).exp() * 0.5; 2]
+            })
+            .collect();
+        let map = [(0.0, 0.0), (96_000.0, 96_000.0)];
+        let level = |samples: &[f32], hertz: f32| {
+            let (mut re, mut im) = (0.0, 0.0);
+            for (n, frame) in samples[40_000..136_000].chunks(2).enumerate() {
+                let turn = std::f32::consts::TAU * hertz * n as f32 / RATE;
+                re += frame[0] * turn.cos();
+                im += frame[0] * turn.sin();
+            }
+            10.0 * (re * re + im * im + 1e-6).log10()
+        };
+        let ring = |keep_formants: bool| {
+            let pitch = Pitch {
+                semitones: 12.0,
+                keep_formants,
+            };
+            let out = warp(&input, 2, &map, pitch, Shape::live(RATE));
+            // Partials are at multiples of 240 Hz now.
+            level(&out, 960.0) - level(&out, 1920.0)
+        };
+        let (moved, kept) = (ring(false), ring(true));
+        assert!(moved < 0.0 && kept > 5.0, "{moved} {kept}");
+    }
+
+    #[test]
+    fn gets_over_broken_sound() {
+        let mut input = sine(330.0, 2.0);
+        input[20_000..20_010].fill(f32::NAN);
+        let map = [(0.0, 0.0), (90_000.0, 96_000.0)];
+        let out = warp(&input, 2, &map, Pitch::default(), Shape::live(RATE));
+        let level = out[100_000..]
+            .iter()
+            .fold(0.0f32, |most, x| most.max(x.abs()));
+        assert!((0.4..0.7).contains(&level), "{level}");
     }
 }
