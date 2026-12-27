@@ -542,7 +542,7 @@ impl App {
         let cues =
             cues.map(|cue| cue.and_then(|at| moved(at, before.edit.as_ref(), edit.as_ref())));
         let cues = cues.collect();
-        self.hold(id);
+        self.reserve_song(id);
         self.erase(id);
         let stored = match audio {
             Some(audio) => self.dj_store().and_then(|store| {
@@ -554,7 +554,7 @@ impl App {
         self.change_song(id, |song| {
             (song.edit, song.cues, song.heard, song.split) = (edit, cues, 0, false);
         });
-        self.release(id);
+        self.free_song(id);
         stored?;
         self.learn(id)?;
 
@@ -756,9 +756,9 @@ impl App {
     /// Slow the first time: decodes a song and finds its beats. If somebody is already at it, this
     /// waits for them.
     pub fn learn(&self, id: &str) -> Result<(Arc<Pcm>, Song)> {
-        self.hold(id);
+        self.reserve_song(id);
         let result = self.learn_now(id);
-        self.release(id);
+        self.free_song(id);
         if self.dj_song(id).is_err() {
             // It was deleted meanwhile.
             self.erase(id);
@@ -773,7 +773,7 @@ impl App {
     }
 
     /// Waits until nobody else works on a song, and keeps others from it until it is released.
-    fn hold(&self, id: &str) {
+    fn reserve_song(&self, id: &str) {
         let mut busy = lock(&self.dj.busy);
         while busy.contains(id) {
             busy = self
@@ -785,7 +785,7 @@ impl App {
         busy.insert(id.to_owned());
     }
 
-    fn release(&self, id: &str) {
+    fn free_song(&self, id: &str) {
         lock(&self.dj.busy).remove(id);
         self.dj.done.notify_all();
     }
