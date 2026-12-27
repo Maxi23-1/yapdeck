@@ -418,7 +418,7 @@ export interface RemoteInfo {
 }
 
 export interface AppError {
-  /** offline, timeout, blocked, notFound, needsTools, unsupported, changed, io, declined, incompatible, other */
+  /** offline, timeout, blocked, notFound, needsTools, unsupported, changed, io, declined, incompatible, noMic, micSilent, other */
   kind: string;
   detail?: string;
 }
@@ -460,6 +460,28 @@ export interface Project {
   media: Media[];
   volume: number;
   effects: EffectConfig[];
+  /** null until somebody chooses one. */
+  tempo: Tempo | null;
+}
+
+/** The pulse that a project is made to. */
+export interface Tempo {
+  bpm: number;
+  /** Where the first bar begins. */
+  start: number;
+}
+
+/** The pulse of a recording, at its own speed. */
+export interface Beats {
+  bpm: number;
+  /** Moment of every beat. */
+  beats: number[];
+  /** The first beat that begins a bar. */
+  downbeat: number;
+  /** Counted in semitones from C. */
+  key: { tonic: number; minor: boolean } | null;
+  /** 0 to 1 */
+  confidence: number;
 }
 
 export interface Track {
@@ -588,8 +610,9 @@ export interface Commands extends DjCommands {
   studio_set: [{ project: Project }, void];
   studio_projects: [{}, ProjectInfo[]];
   studio_delete: [{ id: Id }, void];
+  /** Decoding goes on in the background, see the "media" event. Until then the duration may be a little off. */
   studio_add: [{ from: AddMedia }, Media];
-  /** Three bytes for every 256 samples: lowest, highest (both signed) and average level. */
+  /** Three bytes for every 256 samples: lowest, highest (both signed) and average level. Of what is decoded already. */
   studio_overview: [{ media: Id }, ArrayBuffer];
   /** `count` pairs of 16-bit numbers: lowest and highest. */
   studio_detail: [{ media: Id; from: number; to: number; count: number }, ArrayBuffer];
@@ -599,6 +622,8 @@ export interface Commands extends DjCommands {
   studio_make: [{ what: "beep" | "noise"; seconds: number; hertz: number }, Media];
   studio_silences: [{ media: Id; from: number; to: number; below: number; shortest: number }, [number, number][]];
   studio_loudness: [{ media: Id; from: number; to: number }, { loudness: number; peak: number }];
+  /** Finds the pulse and the key of a recording. Takes a moment. */
+  studio_beats: [{ media: Id }, Beats];
   /** The extension decides the format: mp3 or wav. */
   studio_export: [{ from: number | null; to: number | null; path: string }, void];
   /** Into a sound of the library, or as a new one. */
@@ -720,8 +745,8 @@ export interface Events extends DjEvents {
   mic: MicStatus;
   mixer: MixerState;
   import: ImportProgress;
-  /** A recording of the open project was decoded, or could not be. */
-  media: { name: string; ready: boolean };
+  /** A recording of the open project is being decoded, or one at another speed is ready. `duration` is what there is so far. */
+  media: { name: string; state: "growing" | "ready" | "failed"; duration: number };
   opened: null;
   /** The browser engine has grown a lot and nobody is there. */
   heavy: null;

@@ -13,12 +13,15 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::HashSet,
     fs,
+    hash::{DefaultHasher, Hasher},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Condvar, Mutex, PoisonError},
+    time::{Duration, Instant},
 };
 use tauri::AppHandle;
-use yapdeck_engine::{NoiseMode, Play};
+use yapdeck_engine::{work_quietly, Decoder, NoiseMode, Play};
 use yapdeck_studio::{
     link_or_copy,
     tools::{self, Made, Part, Stretch},
@@ -30,6 +33,12 @@ pub const STUDIO: &str = "studio";
 const PROJECT: &str = "project.json";
 /// Copies longer than this are MP3s, in seconds.
 const LONG: f64 = 40.0;
+/// Bytes of decoded audio that are kept, about 45 minutes. A song is decoded again in a second.
+const MOST_DECODED: u64 = 1 << 30;
+/// Recordings up to this many bytes are recognised by what is in them.
+const RECOGNISED: u64 = 48 << 20;
+/// How often the window hears about a recording that is being decoded.
+const NEWS_EVERY: Duration = Duration::from_millis(90);
 
 #[derive(Default)]
 pub struct Studio {
@@ -41,8 +50,34 @@ pub struct Studio {
 struct Open {
     live: Arc<Live>,
     folder: PathBuf,
-    /// Held while recordings are decoded, so that each is decoded once.
-    preparing: Mutex<()>,
+    work: Mutex<Work>,
+    /// Some work was finished.
+    done: Condvar,
+}
+
+/// What happens in the background, by the names that recordings have in the [`Store`].
+#[derive(Default)]
+struct Work {
+    /// Recordings that the project does not list yet, because the window has just asked for them.
+    added: Vec<Media>,
+    busy: HashSet<String>,
+    failed: HashSet<String>,
+    workers: usize,
+}
+
+enum Job {
+    Decode(Media),
+    /// At the speed and pitch of a clip, under this name.
+    Stretch(Clip, String),
+}
+
+impl Job {
+    fn name(&self) -> &str {
+        match self {
+            Self::Decode(media) => &media.id,
+            Self::Stretch(_, name) => name,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -60,7 +95,18 @@ pub struct ProjectInfo {
 #[derive(Clone, Debug, Serialize)]
 pub struct MediaNews {
     pub name: String,
-    pub ready: bool,
+    pub state: MediaState,
+    /// Seconds that have been decoded.
+    pub duration: f64,
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MediaState {
+    /// The start of it can be heard and drawn.
+    Growing,
+    Ready,
+    Failed,
 }
 
 /// Where a new recording comes from.
@@ -104,19 +150,32 @@ pub struct Loudness {
     peak: f32,
 }
 
+/// The pulse of a recording, at its own speed.
+#[derive(Clone, Debug, Serialize)]
+pub struct Beats {
+    bpm: f32,
+    /// Moment of every beat, in seconds.
+    beats: Vec<f32>,
+    /// The first beat that begins a bar.
+    downbeat: usize,
+    key: Option<MusicKey>,
+    /// 0 to 1
+    confidence: f32,
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct MusicKey {
+    /// Semitones above C.
+    tonic: u8,
+    minor: bool,
+}
+
 /// What is on the clipboard.
 #[derive(Clone, Debug, Serialize)]
 pub struct Copied {
     /// It was copied in the editor, which still knows its clips.
     own: bool,
     files: Vec<PathBuf>,
-}
-
-fn undecodable(error: std::io::Error) -> AppError {
-    match error.kind() {
-        std::io::ErrorKind::InvalidData => AppError::unsupported(error),
-        _ => error.into(),
-    }
 }
 
 /// Keeps recordings that a clip still shows. The rest only served to undo things.
@@ -143,53 +202,156 @@ fn media_file(media: &Media) -> String {
     format!("{}.{}", media.id, media.ext)
 }
 
+/// A name for a recording that only the same recording has, so that it is decoded once, however often
+/// it is added and to however many projects.
+fn recognise(file: &Path) -> std::io::Result<Id> {
+    if fs::metadata(file)?.len() > RECOGNISED {
+        return Ok(new_id());
+    }
+    let bytes = fs::read(file)?;
+    let mut hasher = DefaultHasher::new();
+    hasher.write(&bytes);
+    Ok(format!("{:016x}{:x}", hasher.finish(), bytes.len()))
+}
+
 impl Open {
-    /// Decodes what is still missing. Safe to call as often as things change.
-    fn prepare(&self, handle: &AppHandle) {
-        let _turn = lock(&self.preparing);
-        let store = &self.live.store;
-        let mut failed: Vec<String> = Vec::new();
-        loop {
-            // Looked up again every time, because the user goes on working meanwhile.
-            let project = self.live.project();
-            let mut missing = project
-                .media
-                .iter()
-                .filter(|media| store.get(&media.id).is_none());
-            let next = missing.find(|media| !failed.contains(&media.id));
-            if let Some(media) = next {
-                let file = self.folder.join(media_file(media));
-                let done = store.decode(&media.id, &file, f64::from(audio::LONGEST));
-                self.tell(handle, &media.id, done.is_ok(), &mut failed);
-                continue;
-            }
-            let clips = project.tracks.iter().flat_map(|track| &track.clips);
-            let next = clips
-                .map(|clip| (clip, Store::variant(&clip.media, clip.speed, clip.pitch)))
-                .find(|(_, name)| store.get(name).is_none() && !failed.contains(name));
-            let Some((clip, name)) = next else {
-                return;
-            };
-            let done = store.make_variant(&clip.media, clip.speed, clip.pitch);
-            self.tell(handle, &name, done.is_ok(), &mut failed);
+    fn new(project: Project, folder: PathBuf, store: Store) -> Self {
+        Self {
+            live: Arc::new(Live::new(project, store)),
+            folder,
+            work: Mutex::default(),
+            done: Condvar::new(),
         }
     }
 
-    fn tell(&self, handle: &AppHandle, name: &str, ready: bool, failed: &mut Vec<String>) {
-        if ready {
-            self.live.arrived();
-        } else {
-            failed.push(name.to_owned());
+    /// What is still missing and nobody works on. Recordings come first, because everything else is
+    /// made from them.
+    fn waiting(&self, work: &Work) -> Vec<Job> {
+        let store = &self.live.store;
+        // Looked up again every time, because the user goes on working meanwhile.
+        let project = self.live.project();
+        let is_free = |name: &str| {
+            !work.busy.contains(name) && !work.failed.contains(name) && store.get(name).is_none()
+        };
+        let mut names = HashSet::new();
+        let mut jobs = Vec::new();
+        for media in project.media.iter().chain(&work.added) {
+            if names.insert(media.id.clone()) && is_free(&media.id) {
+                jobs.push(Job::Decode(media.clone()));
+            }
         }
-        let name = name.to_owned();
-        app::with(handle, |app| app.announce_media(MediaNews { name, ready }));
+        for clip in project.tracks.iter().flat_map(|track| &track.clips) {
+            let name = Store::variant(&clip.media, clip.speed, clip.pitch);
+            let is_new = name != clip.media && names.insert(name.clone());
+            if is_new && is_free(&name) && store.get(&clip.media).is_some() {
+                jobs.push(Job::Stretch(clip.clone(), name));
+            }
+        }
+        jobs
     }
+
+    /// Sees to it that what is missing gets made, on as many threads as there is work for. Safe to
+    /// call as often as things change.
+    fn prepare(self: &Arc<Self>, handle: &AppHandle) {
+        let cores = std::thread::available_parallelism().map_or(2, usize::from);
+        let most = (cores / 2).clamp(1, 4);
+        let mut work = lock(&self.work);
+        let wanted = self.waiting(&work).len().min(most - work.workers);
+        for _ in 0..wanted {
+            let (open, handle) = (self.clone(), handle.clone());
+            let thread = std::thread::Builder::new().name("decoder".into());
+            let started = thread.spawn(move || {
+                work_quietly();
+                open.work_off(&handle);
+            });
+            work.workers += usize::from(started.is_ok());
+        }
+    }
+
+    fn work_off(self: &Arc<Self>, handle: &AppHandle) {
+        loop {
+            let job = {
+                let mut work = lock(&self.work);
+                let Some(job) = self.waiting(&work).into_iter().next() else {
+                    work.workers -= 1;
+                    break;
+                };
+                work.busy.insert(job.name().to_owned());
+                job
+            };
+            let made = self.make(handle, &job);
+            {
+                let mut work = lock(&self.work);
+                work.busy.remove(job.name());
+                if made.is_err() {
+                    work.failed.insert(job.name().to_owned());
+                }
+            }
+            self.done.notify_all();
+            match made {
+                Ok(duration) => {
+                    self.live.arrived();
+                    tell(handle, job.name(), MediaState::Ready, duration);
+                }
+                Err(_) => tell(handle, job.name(), MediaState::Failed, 0.0),
+            }
+            // There may be work now that had to wait for this.
+            self.prepare(handle);
+        }
+        self.live.store.tidy(MOST_DECODED);
+    }
+
+    /// Returns how many seconds there are now.
+    fn make(&self, handle: &AppHandle, job: &Job) -> std::io::Result<f64> {
+        let store = &self.live.store;
+        let media = match job {
+            Job::Decode(media) => media,
+            Job::Stretch(clip, name) => {
+                store.make_variant(&clip.media, clip.speed, clip.pitch)?;
+                return Ok(store.get(name).map_or(0.0, |pcm| pcm.duration()));
+            }
+        };
+        let file = self.folder.join(media_file(media));
+        let mut told: Option<Instant> = None;
+        let pcm = store.decode(&media.id, &file, f64::from(audio::LONGEST), |pcm| {
+            if told.is_none() {
+                self.live.arrived();
+            }
+            if told.is_none_or(|at| at.elapsed() > NEWS_EVERY) {
+                told = Some(Instant::now());
+                tell(handle, &media.id, MediaState::Growing, pcm.duration());
+            }
+        })?;
+        Ok(pcm.duration())
+    }
+
+    /// Waits until a recording, or everything there is work for, has been made or cannot be.
+    fn settle(&self, only: Option<&str>) {
+        let is_missing = |work: &mut Work| {
+            let concerns = |name: &str| only.is_none_or(|only| only == name);
+            work.workers > 0
+                && (work.busy.iter().any(|name| concerns(name))
+                    || self.waiting(work).iter().any(|job| concerns(job.name())))
+        };
+        let settled = self.done.wait_while(lock(&self.work), is_missing);
+        drop(settled.unwrap_or_else(PoisonError::into_inner));
+    }
+}
+
+fn tell(handle: &AppHandle, name: &str, state: MediaState, duration: f64) {
+    let name = name.to_owned();
+    let news = MediaNews {
+        name,
+        state,
+        duration,
+    };
+    app::with(handle, |app| app.announce_media(news));
 }
 
 impl App {
     /// Decoded audio. Made again whenever it is needed.
     pub fn decoded_folder(&self) -> PathBuf {
-        self.paths.cache().join("editor")
+        self.paths.decoded()
     }
 
     pub fn has_project(&self) -> bool {
@@ -268,7 +430,7 @@ impl App {
         if let Some(sound) = sound {
             let file = self.sound_file(&sound);
             let media = Media {
-                id: new_id(),
+                id: recognise(&file)?,
                 name: sound.title.clone(),
                 ext: extension(&file),
                 duration: f64::from(sound.duration),
@@ -295,20 +457,15 @@ impl App {
     fn enter(&self, project: Project, folder: PathBuf) -> Result<Project> {
         self.close_project();
         let store = Store::new(self.decoded_folder())?;
-        let open = Arc::new(Open {
-            live: Arc::new(Live::new(project.clone(), store)),
-            folder,
-            preparing: Mutex::default(),
-        });
+        for clip in project.tracks.iter().flat_map(|track| &track.clips) {
+            store.touch(&clip.media);
+            store.touch(&Store::variant(&clip.media, clip.speed, clip.pitch));
+        }
+        let open = Arc::new(Open::new(project.clone(), folder, store));
         *lock(&self.studio.open) = Some(open.clone());
         fs::write(self.last_project_file(), &project.id)?;
-        self.prepare_media(open);
+        open.prepare(&self.handle);
         Ok(project)
-    }
-
-    fn prepare_media(&self, open: Arc<Open>) {
-        let handle = self.handle.clone();
-        std::thread::spawn(move || open.prepare(&handle));
     }
 
     /// Takes over what the window changed.
@@ -320,17 +477,9 @@ impl App {
         }
         project.tidy();
         project.media.retain(|media| is_safe_id(&media.id));
-        let clips = project.tracks.iter().flat_map(|track| &track.clips);
-        let is_ready = |clip: &Clip| {
-            let name = Store::variant(&clip.media, clip.speed, clip.pitch);
-            open.live.store.get(&name).is_some()
-        };
-        let is_complete = clips.into_iter().all(is_ready);
         open.live.set(project);
         self.saver.mark(Document::Studio);
-        if !is_complete {
-            self.prepare_media(open);
-        }
+        open.prepare(&self.handle);
         Ok(())
     }
 
@@ -387,7 +536,12 @@ impl App {
             self.stop_sound(STUDIO);
             lock(&self.studio.open).take();
         }
+        let project: Project = store::load(&folder.join(PROJECT));
         fs::remove_dir_all(folder)?;
+        let decoded = Store::new(self.decoded_folder())?;
+        for media in project.media.iter().filter(|media| is_safe_id(&media.id)) {
+            decoded.forget(&media.id);
+        }
         for sound in &mut lock(&self.library).sounds {
             if sound.project.as_deref() == Some(id) {
                 sound.project = None;
@@ -397,41 +551,67 @@ impl App {
         Ok(())
     }
 
-    /// Slow: brings a recording into the project and decodes it.
+    /// Brings a recording into the project. It is decoded in the background, which the window follows
+    /// in the news.
     pub fn add_media(&self, from: AddMedia) -> Result<Media> {
         let open = self.open_studio()?;
-        let (file, name) = match from {
+        let (file, name, known) = match from {
             AddMedia::File { path } => {
+                let known = Decoder::open(&path).map_err(AppError::unsupported)?;
                 let name = title_of(&path);
-                (path, name)
+                (path, name, known.duration())
             }
             AddMedia::Sound { id } => {
                 let library = lock(&self.library);
                 let sound = library.sound(&id).ok_or_else(AppError::not_found)?;
-                (self.sound_file(sound), sound.title.clone())
+                let file = self.sound_file(sound);
+                (file, sound.title.clone(), Some(sound.duration))
             }
             AddMedia::Draft { id } => {
                 let drafts = lock(&self.drafts);
                 let draft = drafts.get(&id).ok_or_else(AppError::not_found)?;
-                (draft.path.clone(), draft.title().to_owned())
+                let title = draft.title().to_owned();
+                (draft.path.clone(), title, Some(draft.duration()))
             }
         };
         let mut media = Media {
-            id: new_id(),
+            id: recognise(&file)?,
             name,
             ext: extension(&file),
-            duration: 0.0,
+            duration: f64::from(known.unwrap_or(0.0).min(audio::LONGEST)),
         };
-        let longest = f64::from(audio::LONGEST);
-        let decoded = open.live.store.decode(&media.id, &file, longest);
-        media.duration = decoded.map_err(undecodable)?.duration();
-        fs::copy(&file, open.folder.join(media_file(&media)))?;
+        let project = open.live.project();
+        if let Some(twin) = project.media.iter().find(|other| other.id == media.id) {
+            media.ext.clone_from(&twin.ext);
+        }
+        let copy = open.folder.join(media_file(&media));
+        if !copy.exists() {
+            // Nothing changes the files in our folder, but anybody may change those outside.
+            if file.starts_with(&self.paths.root) {
+                link_or_copy(&file, &copy)?;
+            } else {
+                fs::copy(&file, &copy)?;
+            }
+        }
+        {
+            let mut work = lock(&open.work);
+            work.failed.remove(&media.id);
+            work.added.push(media.clone());
+        }
+        open.prepare(&self.handle);
+        // Without a length in the file, only decoding all of it tells.
+        if known.is_none() || open.live.store.get(&media.id).is_some() {
+            media.duration = self.recording(&media.id)?.1.duration();
+        }
         Ok(media)
     }
 
+    /// Slow if it is still being decoded.
     fn recording(&self, media: &str) -> Result<(Arc<Open>, Arc<Pcm>)> {
         let open = self.open_studio()?;
-        let pcm = open.live.store.get(media).ok_or_else(AppError::not_found)?;
+        open.settle(Some(media));
+        let pcm = open.live.store.get(media);
+        let pcm = pcm.ok_or_else(|| AppError::unsupported("it could not be decoded"))?;
         Ok((open, pcm))
     }
 
@@ -444,7 +624,11 @@ impl App {
 
     pub fn media_detail(&self, media: &str, from: f64, to: f64, count: usize) -> Result<Vec<u8>> {
         const MOST: usize = 8192;
-        let (_, pcm) = self.recording(media)?;
+        let pcm = self.open_studio()?.live.store.begun(media);
+        let pcm = pcm.ok_or_else(AppError::not_found)?;
+        if !pcm.is_complete() && pcm.duration() < to {
+            return Err(AppError::not_found());
+        }
         let detail = pcm.detail(from, to, count.clamp(1, MOST));
         Ok(detail.into_iter().flat_map(i16::to_le_bytes).collect())
     }
@@ -552,15 +736,23 @@ impl App {
         Ok(Loudness { loudness, peak })
     }
 
+    /// Slow: listens to a whole recording.
+    pub fn find_beats(&self, media: &str) -> Result<Beats> {
+        self.recording(media)?;
+        Err(AppError::unsupported("beats are not found yet"))
+    }
+
     pub fn export_project(&self, region: Option<Region>, path: &Path) -> Result<()> {
-        let live = self.open_studio()?.live.clone();
-        yapdeck_studio::export(live, region, path, Format::of(path))?;
+        let open = self.open_studio()?;
+        open.settle(None);
+        yapdeck_studio::export(open.live.clone(), region, path, Format::of(path))?;
         Ok(())
     }
 
     /// Writes some clips to a file for other programs. They come as a small project of their own.
     pub fn share_clips(&self, mut clips: Project) -> Result<PathBuf> {
-        self.open_studio()?;
+        let open = self.open_studio()?;
+        open.settle(None);
         clips.tidy();
         let length = clips.length();
         if length <= 0.0 {
@@ -570,8 +762,7 @@ impl App {
         fs::create_dir_all(&folder)?;
         let ext = if length > LONG { "mp3" } else { "wav" };
         let path = folder.join(format!("{}.{ext}", file_name(&clips.name)));
-        let store = Store::new(self.decoded_folder())?;
-        let live = Arc::new(Live::new(clips, store));
+        let live = Arc::new(Live::new(clips, open.live.store.clone()));
         yapdeck_studio::export(live, None, &path, Format::of(&path))?;
         Ok(path)
     }
@@ -596,6 +787,7 @@ impl App {
     /// Slow: turns the project into a sound of the library, or into the new version of one.
     pub fn save_sound(&self, sound: Option<&str>, options: AddOptions) -> Result<Sound> {
         let open = self.open_studio()?;
+        open.settle(None);
         let project = open.live.project();
         let fresh = self.paths.cache().join(format!("made-{}.wav", new_id()));
         yapdeck_studio::export(open.live.clone(), None, &fresh, Format::Wav)?;
@@ -744,6 +936,18 @@ mod tests {
         left.sort();
         assert_eq!(left, ["a.mp3", "project.json", "project.json.bak"]);
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn recordings_are_recognised_by_their_contents() {
+        let file = std::env::temp_dir().join(format!("yapdeck-test-{}", new_id()));
+        let id = |contents: &str| {
+            fs::write(&file, contents).unwrap();
+            recognise(&file).unwrap()
+        };
+        let (one, same, other) = (id("one"), id("one"), id("two"));
+        assert!(one == same && one != other && is_safe_id(&one));
+        fs::remove_file(file).unwrap();
     }
 
     #[test]

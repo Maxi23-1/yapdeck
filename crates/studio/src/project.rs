@@ -21,6 +21,15 @@ pub struct Project {
     pub volume: f32,
     /// On the whole mix.
     pub effects: Vec<EffectConfig>,
+    /// What the window draws beats and bars by. The mixer does not care.
+    pub tempo: Option<Tempo>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Tempo {
+    pub bpm: f64,
+    /// Where the first bar begins.
+    pub start: f64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -84,6 +93,7 @@ impl Default for Project {
             media: Vec::new(),
             volume: 1.0,
             effects: Vec::new(),
+            tempo: None,
         }
     }
 }
@@ -200,6 +210,9 @@ impl Project {
             };
         };
         level(&mut self.volume);
+        self.tempo = self
+            .tempo
+            .filter(|tempo| (1.0..=1000.0).contains(&tempo.bpm) && tempo.start.is_finite());
         self.tracks.truncate(MOST_TRACKS);
         for track in &mut self.tracks {
             level(&mut track.volume);
@@ -329,6 +342,10 @@ mod tests {
     #[test]
     fn odd_numbers_are_put_right() {
         let mut project = Project {
+            tempo: Some(Tempo {
+                bpm: 0.0,
+                start: 0.0,
+            }),
             volume: f32::NAN,
             tracks: vec![Track {
                 clips: vec![
@@ -346,6 +363,7 @@ mod tests {
         let starts: Vec<f64> = project.tracks[0].clips.iter().map(|c| c.start).collect();
         assert_eq!(starts, [0.0, 5.0]);
         assert_eq!(project.length(), 6.0);
+        assert_eq!(project.tempo, None);
     }
 
     #[test]

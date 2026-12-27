@@ -61,6 +61,7 @@ const collections: Collection[] = [
   { id: "memes", name: "Memes", color: 9, emoji: "😂", hotkey: null }, { id: "react", name: "Reactions", color: 7, emoji: "👏", hotkey: null },
   { id: "fails", name: "Fails", color: 0, emoji: "💀", hotkey: null }, { id: "games", name: "Games", color: 4, emoji: "🎮", hotkey: null },
   { id: "music", name: "Music", color: 2, emoji: "🎵", hotkey: null },
+  ...Array.from({ length: Number(params.get("shelves") ?? 0) }, (_, at) => ({ id: `more${at}`, name: `Collection ${at + 1}`, color: at % 12, emoji: null, hotkey: null })),
 ];
 
 const spec = (kind: string, name: string, group: string, list: [string, string, number, number, number, string, number?][]): EffectSpec => ({
@@ -139,7 +140,7 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
   ...studioTable((duration, position) => {
     playing = [...playing.filter((item) => item.sound !== "studio"), { id: nextId++, sound: "studio", position, duration, paused: false, looping: false, at: now() - position }];
     emit("playing", advance());
-  }),
+  }, (news) => emit("media", news)),
   stop: ({ id }) => { playing = playing.filter((item) => item.id !== id); emit("playing", advance()); },
   pause: ({ id, paused }) => { playing = playing.map((item) => (item.id === id ? { ...item, paused } : item)); emit("playing", advance()); },
   stop_all: () => { playing = []; emit("playing", []); },

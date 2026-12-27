@@ -128,6 +128,8 @@ const ERRORS: Record<string, Key> = {
   changed: "error.changed",
   io: "error.io",
   incompatible: "error.incompatible",
+  noMic: "error.noMic",
+  micSilent: "error.micSilent",
 };
 
 export function describe(error: unknown): string {

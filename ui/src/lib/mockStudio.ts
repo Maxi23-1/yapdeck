@@ -1,13 +1,14 @@
 // The sound editor's part of the stand-in for the Rust side.
 
-import type { Commands, Media, Project } from "./api";
+import type { Commands, Events, Media, Project } from "./api";
 
 const params = new URLSearchParams(location.search);
-const media = new Map<string, Media & { seed: number }>();
+/** `known` is how much of it has been decoded, in seconds. */
+const media = new Map<string, Media & { seed: number; known: number }>();
 let made = 0;
 
 function make(name: string, duration: number): Media {
-  const item = { id: `media${++made}`, name, ext: "mp3", duration, seed: made * 7.3 };
+  const item = { id: `media${++made}`, name, ext: "mp3", duration, seed: made * 7.3, known: duration };
   media.set(item.id, item);
   return { id: item.id, name, ext: "mp3", duration };
 }
@@ -28,7 +29,7 @@ function example(): Project {
   const [voice, music, horn] = [make("Voice message", 14), make("Party song", 42), make("Air horn", 2.1)];
   const track = (id: string, color: number, clips: ReturnType<typeof clip>[], more = {}) => ({ id, name: "", color, volume: 1, pan: 0, muted: false, solo: false, effects: [], clips, ...more });
   return {
-    id: "project", name: "Party intro", sound: params.has("fresh") ? null : "s0", volume: 1, effects: [], media: [voice, music, horn],
+    id: "project", name: "Party intro", sound: params.has("fresh") ? null : "s0", volume: 1, effects: [], tempo: null, media: [voice, music, horn],
     tracks: [
       track("t1", 9, [clip(voice, 0.6, 0, 5), clip(voice, 5.6, 6.2, 4.2, { speed: 1.25, effects: [{ kind: "reverb", enabled: true, params: {} }] })]),
       track("t2", 6, [clip(music, 0, 3, 13, { fadeIn: 1.4, fadeOut: 2.5, points: [[0, 1], [5, 0.5], [9, 0.5], [10, 1.2]] })], { volume: 0.6 }),
@@ -37,22 +38,47 @@ function example(): Project {
   };
 }
 
-let project: Project | null = params.has("project") ? example() : null;
+/** As much as somebody makes in an evening. */
+function big(): Project {
+  const project = example();
+  const [voice, first, second] = [make("Long recording", 460), make("A song from beginning to end", 213), make("Another song", 198)];
+  project.media = [voice, first, second];
+  project.tracks[0].clips = Array.from({ length: 64 }, (_, at) => clip(voice, at * 4.7, at * 7.05, 4.7, { speed: 1.5 }));
+  project.tracks[1].clips = [0, 30, 55, 90, 130, 170].map((from, at) => clip(first, from + at * 4, from, [30, 25, 35, 40, 40, 43][at]));
+  project.tracks[2].clips = [clip(second, 12, 0, 198)];
+  return project;
+}
 
-export const studioTable = (play: (length: number, at: number) => void): { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } => ({
+let project: Project | null = params.has("project") ? (params.get("project") === "big" ? big() : example()) : null;
+
+/** Decodes a little at a time, to see how that looks. */
+function decode(item: Media, tell: (news: Events["media"]) => void) {
+  const entry = media.get(item.id)!;
+  entry.known = 0;
+  const timer = setInterval(() => {
+    entry.known = Math.min(item.duration, entry.known + item.duration / 12);
+    const isReady = entry.known >= item.duration;
+    tell({ name: item.id, state: isReady ? "ready" : "growing", duration: entry.known });
+    if (isReady) clearInterval(timer);
+  }, 90);
+  return item;
+}
+
+export const studioTable = (play: (length: number, at: number) => void, tell: (news: Events["media"]) => void): { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } => ({
   studio_current: () => project,
   studio_new: ({ sound }) => {
     const item = sound ? make("Bonk", 6) : null;
-    project = { id: `project${++made}`, name: item?.name ?? "", sound, volume: 1, effects: [], media: item ? [item] : [], tracks: item ? [{ ...example().tracks[0], clips: [clip(item, 0, 0, 6)] }] : [] };
+    project = { id: `project${++made}`, name: item?.name ?? "", sound, volume: 1, effects: [], tempo: null, media: item ? [item] : [], tracks: item ? [{ ...example().tracks[0], clips: [clip(item, 0, 0, 6)] }] : [] };
     return project;
   },
   studio_open: () => (project = example()),
   studio_set: (args) => void (project = args.project),
   studio_projects: () => [{ id: "a", name: "Party intro", sound: null, duration: 13, changed: 1 }, { id: "b", name: "", sound: null, duration: 74, changed: 0 }],
-  studio_add: ({ from }) => make(from.type === "file" ? from.path.split(/[\\/]/).at(-1)! : "Added sound", 5),
+  studio_add: ({ from }) => decode(make(from.type === "file" ? from.path.split(/[\\/]/).at(-1)! : "Added sound", 5), tell),
   studio_overview: ({ media: id }) => {
-    const { duration, seed } = media.get(id)!;
-    const bytes = new Int8Array(Math.ceil(duration * 187.5) * 3);
+    const { known, seed } = media.get(id)!;
+    if (!known) throw { kind: "notFound" };
+    const bytes = new Int8Array(Math.ceil(known * 187.5) * 3);
     for (let at = 0; at < bytes.length; at += 3) {
       const top = level(seed, at / 3 / 187.5) * 127;
       const wobble = 0.72 + 0.28 * Math.abs(Math.sin(at * 12.9898));
@@ -76,6 +102,12 @@ export const studioTable = (play: (length: number, at: number) => void): { [K in
   studio_make: ({ seconds }) => make("", seconds),
   studio_silences: ({ from }) => [[from + 1, from + 1.6], [from + 3, from + 3.5]],
   studio_loudness: () => ({ loudness: -20, peak: 0.5 }),
+  studio_beats: async ({ media: id }) => {
+    await new Promise((done) => setTimeout(done, 500));
+    const { duration, seed } = media.get(id)!;
+    const bpm = 96 + ((seed * 13) % 60);
+    return { bpm, beats: Array.from({ length: Math.floor((duration * bpm) / 60) - 1 }, (_, at) => 0.21 + (at * 60) / bpm), downbeat: 1, key: { tonic: Math.round(seed) % 12, minor: made % 2 === 0 }, confidence: 0.9 };
+  },
   studio_clipboard: () => ({ own: true, files: ["x"] }),
   studio_save: ({ sound }) => ({ id: sound ?? "s1", title: project!.name }),
   studio_share: () => "x.mp3",

@@ -14,9 +14,10 @@
   import Library from "./Library.svelte";
   import SaveSheet from "./SaveSheet.svelte";
   import { studio } from "./studio.svelte";
+  import Tempo from "./Tempo.svelte";
   import Timeline from "./Timeline.svelte";
-  import { waves } from "./waves.svelte";
 
+  let tempo = $state<ReturnType<typeof Tempo> | null>(null);
   let timeline = $state<ReturnType<typeof Timeline> | null>(null);
   let projects = $state.raw<ProjectInfo[]>([]);
   let saving = $state(false);
@@ -39,8 +40,7 @@
       studio.carried = null;
       studio.settle();
       flush();
-      // The pictures of the sounds are only of use here.
-      waves.forget();
+      studio.forgetPictures();
     };
   });
   // Another sound was chosen while the page was open already.
@@ -119,7 +119,7 @@
     return chosen.length ? Math.max(...chosen.map(edit.endOf)) - Math.min(...chosen.map((clip) => clip.start)) : 0;
   });
   const gain = (by: number) => studio.change((clip) => ({ ...clip, gain: Math.min(5, Math.max(0, clip.gain * by)) }));
-  const adjust = () => ((studio.scope = "clips"), (studio.panel = "adjust"));
+  const adjust = () => ((studio.scope = "clips"), studio.showPanel("adjust"));
 
   function more(): MenuItem[] {
     const { range, chosen } = studio;
@@ -148,6 +148,9 @@
       { label: t("action.delete"), icon: "trash", danger: true, divided: true, note: "Del", run: () => studio.delete() },
     ];
   }
+
+  /** Around the cursor, if that is on screen. */
+  const zoom = (by: number) => studio.view.zoom(by, (studio.cursor - studio.view.from) * studio.view.scale);
 
   function areaMenu(_at: number, _clip: Clip | null): MenuItem[] {
     if (selected) return more();
@@ -180,9 +183,9 @@
         KeyS: save,
         KeyO: addFiles,
         KeyE: () => studio.split(),
-        Equal: () => studio.zoom(1.5),
-        Minus: () => studio.zoom(1 / 1.5),
-        Digit0: () => studio.fit(),
+        Equal: () => zoom(1.5),
+        Minus: () => zoom(1 / 1.5),
+        Digit0: () => studio.view.fit(true),
       };
       if (keys[event.code]) act(keys[event.code]);
       return;
@@ -195,29 +198,32 @@
     }
     // A focused slider keeps its arrows.
     if (target instanceof HTMLInputElement && event.code.startsWith("Arrow")) return;
-    const nudge = (by: number) => studio.go(studio.cursor + (by * (event.shiftKey ? 60 : 6)) / studio.scale);
+    const nudge = (by: number) => studio.go(studio.cursor + (by * (event.shiftKey ? 60 : 6)) / studio.view.scale);
     const keys: Record<string, () => unknown> = {
       Space: () => studio.toggle(),
       KeyS: () => studio.split(),
       KeyL: () => (studio.looping = !studio.looping),
       KeyR: () => studio.record(),
       KeyV: () => (studio.lines = !studio.lines),
-      KeyF: () => studio.fit(),
+      KeyT: () => tempo?.tap(),
+      KeyP: () => studio.showPanel(studio.panelOpen ? null : studio.panel),
+      KeyF: () => studio.view.fit(true),
       Delete: () => studio.delete(event.shiftKey ? !studio.range : !!studio.range),
       Backspace: () => studio.delete(event.shiftKey ? !studio.range : !!studio.range),
       Escape: () => studio.setRange(null),
-      Home: () => (studio.go(0), studio.scroll(0)),
-      End: () => (studio.go(studio.length), studio.show(studio.length)),
+      Home: () => (studio.go(0), studio.view.glide(0)),
+      End: () => (studio.go(studio.length), studio.view.show(studio.length)),
       ArrowLeft: () => nudge(-1),
       ArrowRight: () => nudge(1),
-      Equal: () => studio.zoom(1.5),
-      NumpadAdd: () => studio.zoom(1.5),
-      Minus: () => studio.zoom(1 / 1.5),
-      NumpadSubtract: () => studio.zoom(1 / 1.5),
+      Equal: () => zoom(1.5),
+      NumpadAdd: () => zoom(1.5),
+      Minus: () => zoom(1 / 1.5),
+      NumpadSubtract: () => zoom(1 / 1.5),
     };
     if (keys[event.code]) act(keys[event.code]);
   }
 
+  const panelName = $derived(studio.panelOpen ? t("studio.hidePanel") : t("studio.showPanel"));
   const shownTime = $derived(studio.playing?.position ?? studio.cursor);
 </script>
 
@@ -247,7 +253,7 @@
         </button>
       {/if}
 
-      <div class="group">
+      <div class="group past">
         {@render tool("undo", t("action.undo"), `${ctrl}Z`, () => studio.undo(), { off: !studio.canUndo })}
         {@render tool("redo", t("studio.redo"), `${ctrl}Y`, () => studio.redo(), { off: !studio.canRedo })}
       </div>
@@ -267,10 +273,12 @@
         {@render tool("people", t("studio.toOthers"), "", () => (studio.toOthers = !studio.toOthers), { on: studio.toOthers })}
       </div>
 
-      <div class="group">
-        {@render tool("minus", t("studio.zoomOut"), "-", () => studio.zoom(1 / 1.5))}
-        {@render tool("fit", t("studio.zoomFit"), "F", () => studio.fit())}
-        {@render tool("plus", t("studio.zoomIn"), "+", () => studio.zoom(1.5))}
+      <Tempo bind:this={tempo} />
+
+      <div class="group zoom">
+        {@render tool("minus", t("studio.zoomOut"), "-", () => zoom(1 / 1.5))}
+        {@render tool("fit", t("studio.zoomFit"), "F", () => studio.view.fit(true))}
+        {@render tool("plus", t("studio.zoomIn"), "+", () => zoom(1.5))}
       </div>
 
       <div class="save">
@@ -293,15 +301,15 @@
           <div class="actions" role="toolbar" aria-label={t("studio.actions")}>
             <span class="what num">{studio.range ? label(span, 0.01) : tn("studio.pieces", studio.clips.size)}</span>
             {#if studio.range}
-              <button onclick={() => studio.delete()} title="Del"><Icon name="trash" size={17} />{t("studio.takeOut")}</button>
-              <button onclick={() => studio.keepOnly()}><Icon name="check" size={17} />{t("studio.keepOnly")}</button>
-              <button onclick={() => studio.silence()} title="Shift Del"><Icon name="speakerOff" size={17} />{t("studio.silence")}</button>
+              <button onclick={() => studio.delete()} title="Del" aria-label={t("studio.takeOut")}><Icon name="trash" size={17} /><span class="word">{t("studio.takeOut")}</span></button>
+              <button onclick={() => studio.keepOnly()} aria-label={t("studio.keepOnly")}><Icon name="check" size={17} /><span class="word">{t("studio.keepOnly")}</span></button>
+              <button onclick={() => studio.silence()} title="Shift Del" aria-label={t("studio.silence")}><Icon name="speakerOff" size={17} /><span class="word">{t("studio.silence")}</span></button>
             {:else}
-              <button onclick={() => studio.delete()} title="Del"><Icon name="trash" size={17} />{t("action.delete")}</button>
-              <button onclick={() => studio.duplicate()} title="{ctrl}D"><Icon name="copy" size={17} />{t("sound.duplicate")}</button>
-              <button onclick={() => studio.split()} title="S"><Icon name="scissors" size={17} />{t("studio.split")}</button>
+              <button onclick={() => studio.delete()} title="Del" aria-label={t("action.delete")}><Icon name="trash" size={17} /><span class="word">{t("action.delete")}</span></button>
+              <button onclick={() => studio.duplicate()} title="{ctrl}D" aria-label={t("sound.duplicate")}><Icon name="copy" size={17} /><span class="word">{t("sound.duplicate")}</span></button>
+              <button onclick={() => studio.split()} title="S" aria-label={t("studio.split")}><Icon name="scissors" size={17} /><span class="word">{t("studio.split")}</span></button>
             {/if}
-            <button onclick={adjust}><Icon name="wand" size={17} />{t("studio.effects")}</button>
+            <button onclick={adjust} aria-label={t("studio.effects")}><Icon name="wand" size={17} /><span class="word">{t("studio.effects")}</span></button>
             <span class="loud">
               <button aria-label={t("studio.quieter")} title={t("studio.quieter")} onclick={() => gain(1 / 1.25)}><Icon name="minus" size={16} /></button>
               <Icon name="speaker" size={17} />
@@ -310,7 +318,7 @@
             <button class="dots" aria-label={t("studio.moreActions")} title={t("studio.moreActions")} onclick={(event) => openMenu(event, more)}><Icon name="more" size={18} /></button>
           </div>
         {:else}
-          <p class="hint">{studio.lines ? t("studio.hintLines") : t("studio.hint")}</p>
+          <p class="hint">{studio.lines ? t("studio.hintLines") : studio.pointed === "name" ? t("studio.hintNames") : t("studio.hint")}</p>
         {/if}
       </div>
     {:else if studio.loaded}
@@ -334,14 +342,17 @@
     {/if}
   </section>
 
-  <aside>
-    <div class="tabs" role="tablist">
-      <button role="tab" aria-selected={studio.panel === "sounds"} onclick={() => (studio.panel = "sounds")}>{t("tab.sounds")}</button>
-      <button role="tab" aria-selected={studio.panel === "adjust"} disabled={studio.empty} onclick={() => (studio.panel = "adjust")}>{t("studio.adjust")}</button>
+  <aside class={{ closed: !studio.panelOpen }}>
+    <button class="handle" aria-expanded={studio.panelOpen} aria-controls="panel" aria-label={panelName} title="{panelName} (P)" onclick={(event) => (event.currentTarget.blur(), studio.showPanel(studio.panelOpen ? null : studio.panel))}><Icon name="back" size={16} /></button>
+    <div class="panel" id="panel" inert={!studio.panelOpen}>
+      <div class="tabs" role="tablist">
+        <button role="tab" aria-selected={studio.panel === "sounds"} onclick={() => (studio.panel = "sounds")}>{t("tab.sounds")}</button>
+        <button role="tab" aria-selected={studio.panel === "adjust"} disabled={studio.empty} onclick={() => (studio.panel = "adjust")}>{t("studio.adjust")}</button>
+      </div>
+      <!-- Kept, so that a search is still there after a look at the adjustments. -->
+      <div class="tab" hidden={studio.panel !== "sounds"}><Library target={() => timeline?.target() ?? (studio.empty && studio.carried && studio.carried.x < innerWidth - 340 ? { at: 0, track: null } : null)} /></div>
+      {#if studio.panel === "adjust"}<div class="tab"><Adjust /></div>{/if}
     </div>
-    <!-- Kept, so that a search is still there after a look at the adjustments. -->
-    <div class="tab" hidden={studio.panel !== "sounds"}><Library target={() => timeline?.target() ?? (studio.empty && studio.carried && studio.carried.x < innerWidth - 340 ? { at: 0, track: null } : null)} /></div>
-    {#if studio.panel === "adjust"}<div class="tab"><Adjust /></div>{/if}
   </aside>
 </div>
 
@@ -352,6 +363,7 @@
 
 <style>
   .page {
+    overflow: hidden;
     flex: 1;
     display: flex;
     min-width: 0;
@@ -363,6 +375,7 @@
     flex-direction: column;
     min-width: 0;
     padding: 4px 0 0 18px;
+    container: work / inline-size;
   }
   .bar {
     display: flex;
@@ -454,12 +467,52 @@
     border-start-start-radius: 4px;
     border-end-start-radius: 4px;
   }
+  /* Two rows where one is not enough: what is used all the time stays on top. */
+  @container work (max-width: 800px) {
+    .bar {
+      flex-wrap: wrap;
+      gap: 4px 10px;
+      padding-bottom: 8px;
+    }
+    .bar .title {
+      flex: 1 1 90px;
+    }
+    .transport {
+      flex: none;
+    }
+    .save {
+      flex: 1;
+      justify-content: flex-end;
+    }
+    .bar::after {
+      content: "";
+      order: 1;
+      width: 100%;
+    }
+    .group,
+    .bar > :global(.chip) {
+      order: 2;
+    }
+    .zoom {
+      margin-inline-start: auto;
+    }
+  }
+  @container work (max-width: 700px) {
+    .word {
+      display: none;
+    }
+  }
   .foot {
     display: grid;
     place-items: center;
     flex: none;
     height: 62px;
     padding-inline-end: 14px;
+  }
+  @media (max-height: 600px) {
+    .foot {
+      height: 52px;
+    }
   }
   .hint {
     font-size: 13px;
@@ -592,13 +645,63 @@
     max-width: 260px;
   }
   aside {
+    --wide: 324px;
+    position: relative;
+    display: flex;
+    flex: none;
+    width: var(--wide);
+    min-height: 0;
+    transition: margin 0.26s var(--ease);
+  }
+  .closed {
+    margin-inline-end: calc(-1 * var(--wide));
+  }
+  .panel {
+    flex: 1;
     display: flex;
     flex-direction: column;
-    flex: none;
-    width: 324px;
-    min-height: 0;
-    border-radius: 22px 0 0 0;
+    min-width: 0;
+    border-start-start-radius: 22px;
     background: var(--pane);
+  }
+  .handle {
+    position: absolute;
+    z-index: 2;
+    inset-inline-start: -17px;
+    top: calc(50% - 34px);
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 68px;
+    border-start-start-radius: 11px;
+    border-end-start-radius: 11px;
+    background: var(--raised);
+    color: var(--dim);
+    transition: background 0.12s, color 0.12s;
+  }
+  /* Easier to hit than it looks. */
+  .handle::after {
+    content: "";
+    position: absolute;
+    inset: -10px -4px;
+  }
+  .closed .handle {
+    color: var(--text);
+  }
+  .handle:hover {
+    background: var(--solid);
+    color: var(--on-solid);
+  }
+  .handle > :global(svg) {
+    transition: rotate 0.26s var(--ease);
+    rotate: 180deg;
+  }
+  .closed .handle > :global(svg),
+  :global([dir="rtl"]) .handle > :global(svg) {
+    rotate: 0deg;
+  }
+  :global([dir="rtl"]) .closed .handle > :global(svg) {
+    rotate: 180deg;
   }
   .tabs {
     display: flex;
@@ -648,7 +751,7 @@
   }
   @media (max-width: 1180px) {
     aside {
-      width: 280px;
+      --wide: 280px;
     }
     .bar {
       gap: 6px;

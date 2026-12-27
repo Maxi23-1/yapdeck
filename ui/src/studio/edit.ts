@@ -91,6 +91,13 @@ export function trim(clip: Clip, start: number, end: number, duration: number): 
   return { ...next, fadeIn: Math.min(clip.fadeIn, next.length), fadeOut: Math.min(clip.fadeOut, next.length) };
 }
 
+/** For when a recording turns out to be longer or shorter than it seemed. Clips up to its end follow. */
+export function remeasure(clip: Clip, before: number, now: number): Clip {
+  const end = clip.from + clip.length * clip.speed;
+  if (end < Math.min(before, now) - 0.001) return clip;
+  return { ...clip, length: Math.max(LEAST, whole((now - clip.from) / clip.speed)) };
+}
+
 /** Cuts clips in two at a moment. The first half keeps its id. */
 export function splitAt(clips: Clip[], at: number): Clip[] {
   return clips.flatMap((clip) => {

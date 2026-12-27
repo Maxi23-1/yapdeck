@@ -135,8 +135,9 @@ sound from the list on the right, a result from one of the services, or files fr
 | To | Do this |
 |---|---|
 | Choose a part | Drag over the sound. Drag across several tracks to choose all of them |
+| Choose whole pieces | Drag along their names, also down over other tracks. **Ctrl** or **Shift** adds more |
 | Take the part out | **Del**. The rest moves together. **Shift+Del** leaves silence instead |
-| Move a piece | Drag its name. It snaps to its neighbours, and overlapping a little blends the two |
+| Move a piece | Click its name, then drag it. It snaps to its neighbours, and overlapping a little blends the two |
 | Make it shorter or longer | Drag its edges. Nothing you trim is lost |
 | Fade in or out | Drag the white dots in its corners |
 | Cut in two | **S**, at the cursor or around the chosen part |
@@ -145,6 +146,9 @@ sound from the list on the right, a result from one of the services, or files fr
 | Undo and redo | **Ctrl+Z**, **Ctrl+Y** |
 | Play and stop | **Space**. With a part chosen, only that part plays |
 | Zoom | Ctrl with the mouse wheel. **F** shows everything |
+| Move around | The mouse wheel, dragging with the middle button, or the strip above the tracks |
+| Make room | **P** hides and shows the panel on the right |
+| Set the tempo | **T**, then press **T** in time with the music, or type it. Beats and bars appear, and pieces snap to them |
 
 **Adjust** changes what is chosen, its track, or everything: volume, speed, pitch, any ready-made effect, any
 voice, or a chain of your own. Below, **Clean up** has the repairs. When the noise is unusual, choose a moment

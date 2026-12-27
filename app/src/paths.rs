@@ -124,19 +124,44 @@ impl Paths {
         self.root.join("cache")
     }
 
+    /// Decoded audio of the sound editor. The number goes up when the files change, and with it the
+    /// old ones go.
+    pub fn decoded(&self) -> PathBuf {
+        self.cache().join("editor-2")
+    }
+
+    /// Decoded songs of the decks.
+    pub fn decks(&self) -> PathBuf {
+        self.cache().join("decks-1")
+    }
+
+    /// Everything temporary, except for decoded audio, which outlives the app.
+    fn leftovers(&self) -> Vec<PathBuf> {
+        let kept = [self.decoded(), self.decks()];
+        [self.cache(), self.bin()]
+            .iter()
+            .flat_map(|folder| fs::read_dir(folder).into_iter().flatten().flatten())
+            .map(|entry| entry.path())
+            .filter(|path| !kept.contains(path))
+            .collect()
+    }
+
     /// What a run that ended badly left behind. That may be gigabytes, so it is only put aside here
     /// and deleted while the app goes on starting.
     fn clear_leftovers(&self) -> io::Result<()> {
         let aside = self.root.join("old");
-        let _ = fs::create_dir(&aside);
-        for folder in [self.cache(), self.bin()] {
-            let name = folder.file_name().unwrap_or_default();
-            let moved = fs::rename(&folder, aside.join(name));
-            if moved.is_err() {
-                remove_all(&folder)?;
-            }
-            fs::create_dir_all(&folder)?;
+        let leftovers = self.leftovers();
+        if !leftovers.is_empty() {
+            fs::create_dir_all(&aside)?;
         }
+        for path in leftovers {
+            let name = path.file_name().unwrap_or_default();
+            if fs::rename(&path, aside.join(name)).is_err() {
+                remove(&path)?;
+            }
+        }
+        fs::create_dir_all(self.cache())?;
+        fs::create_dir_all(self.bin())?;
         std::thread::spawn(move || {
             // What cannot be deleted now goes with the next start.
             let _ = fs::remove_dir_all(aside);
@@ -146,18 +171,18 @@ impl Paths {
 
     /// For when the app closes.
     pub fn empty_temporary(&self) -> io::Result<()> {
-        for folder in [self.cache(), self.bin()] {
-            remove_all(&folder)?;
-            fs::create_dir_all(&folder)?;
+        for path in self.leftovers() {
+            remove(&path)?;
         }
         Ok(())
     }
 }
 
-fn remove_all(folder: &Path) -> io::Result<()> {
-    match fs::remove_dir_all(folder) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
+fn remove(path: &Path) -> io::Result<()> {
+    if path.is_dir() {
+        fs::remove_dir_all(path)
+    } else {
+        fs::remove_file(path)
     }
 }
 
@@ -239,5 +264,23 @@ mod tests {
             browser: None,
         };
         assert!(paths.prepare().is_err());
+    }
+
+    #[test]
+    fn only_decoded_audio_outlives_the_app() {
+        let root = std::env::temp_dir().join(format!("yapdeck-test-{}", crate::util::new_id()));
+        let paths = Paths {
+            root: root.clone(),
+            browser: None,
+        };
+        fs::create_dir_all(paths.decoded()).unwrap();
+        fs::create_dir_all(paths.cache().join("share")).unwrap();
+        fs::create_dir_all(paths.bin()).unwrap();
+        fs::write(paths.decoded().join("a.pcm"), "x").unwrap();
+        fs::write(paths.cache().join("draft.mp3"), "x").unwrap();
+        paths.empty_temporary().unwrap();
+        assert!(paths.decoded().join("a.pcm").exists() && paths.bin().exists());
+        assert_eq!(fs::read_dir(paths.cache()).unwrap().count(), 1);
+        fs::remove_dir_all(root).unwrap();
     }
 }

@@ -1,7 +1,9 @@
 // Paints the timeline. Waveforms are too many shapes for the page itself, so they go on a canvas.
 
-import type { Clip } from "../lib/api";
+import type { Clip, Tempo } from "../lib/api";
 import { envelope, lineAt, sourceAt } from "./edit";
+import { BAR, beatOf, gridStep } from "./tempo";
+import { tiles } from "./tiles";
 import { waves } from "./waves.svelte";
 
 export const RULER = 26;
@@ -72,6 +74,26 @@ export function drawRuler(context: CanvasRenderingContext2D, theme: Theme, from:
   context.globalAlpha = 1;
 }
 
+/** Beats, and stronger the bars, over all tracks. */
+export function drawBeats(context: CanvasRenderingContext2D, theme: Theme, tempo: Tempo, from: number, scale: number, width: number, height: number) {
+  const step = gridStep(tempo, scale);
+  const length = beatOf(tempo) * step;
+  context.fillStyle = theme.text;
+  for (let line = Math.max(0, Math.ceil((from - tempo.start) / length)); ; line++) {
+    const x = Math.round((tempo.start + line * length - from) * scale);
+    if (x > width) break;
+    const isBar = (line * step) % BAR === 0;
+    const isStrong = step >= BAR ? (line * step) % (BAR * 4 * Math.max(1, step / BAR)) === 0 : isBar;
+    context.globalAlpha = isStrong ? 0.3 : 0.1;
+    context.fillRect(x, RULER, 1, height);
+    if (isStrong) {
+      context.globalAlpha = 0.9;
+      context.fillRect(x - 1, RULER - 4, 3, 4);
+    }
+  }
+  context.globalAlpha = 1;
+}
+
 export interface Look {
   color: string;
   selected: boolean;
@@ -110,12 +132,14 @@ export function drawClip(
   context.roundRect(x0, y, w, height, Math.min(9, w / 2));
   context.fill();
   context.shadowColor = "transparent";
-  context.clip();
 
+  const corner = Math.min(9, w / 2);
   context.fillStyle = look.selected ? "rgb(255 255 255 / 0.42)" : "rgb(0 0 0 / 0.1)";
-  context.fillRect(x0, y, w, STRIP);
+  context.beginPath();
+  context.roundRect(x0, y, w, STRIP, [corner, corner, 0, 0]);
+  context.fill();
 
-  drawWave(context, clip, left, Math.max(0, Math.floor(x0)), Math.min(width, Math.ceil(x1)), scale, y + STRIP, height - STRIP);
+  drawWave(context, clip, left, Math.max(0, x0), Math.min(width, x0 + w), scale, y + STRIP, height - STRIP);
 
   // What the name says, at the part of the clip that is on screen.
   const at = Math.max(left, 0) + 9;
@@ -173,66 +197,62 @@ export function drawClip(
   }
 }
 
+/** Widths of the beginnings of every name, because measuring them in each frame takes long. */
+const widths = new Map<string, number[]>();
+
 function shorten(context: CanvasRenderingContext2D, text: string, room: number): string {
-  if (context.measureText(text).width <= room) return text;
-  let [low, high] = [0, text.length];
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2);
-    if (context.measureText(`${text.slice(0, middle).trimEnd()}…`).width <= room) low = middle;
-    else high = middle - 1;
+  let known = widths.get(text);
+  if (!known) {
+    known = Array.from({ length: Math.min(text.length, 200) + 1 }, (_, count) => context.measureText(text.slice(0, count)).width);
+    widths.set(text, known);
   }
-  return low ? `${text.slice(0, low).trimEnd()}…` : "";
+  if (known.at(-1)! <= room) return text;
+  const dots = 10;
+  const count = known.findLastIndex((width) => width + dots <= room);
+  return count > 0 ? `${text.slice(0, count).trimEnd()}…` : "";
 }
 
-/** Two shapes: how far the wave reaches, and in it the average, which shows where it is loud. */
+/** After the font has arrived. */
+export const forgetWidths = () => widths.clear();
+
+/** Stretches of a clip with the level of each: long where nothing changes, a few pixels in a fade. */
+function* levels(clip: Clip, from: number, to: number, step: number): Generator<[from: number, to: number, level: number]> {
+  if (!clip.points.length && !clip.fadeIn && !clip.fadeOut) return yield [from, to, clip.gain];
+  let [start, level] = [from, -1];
+  for (let at = from; at < to; at += step) {
+    const next = clip.gain * envelope(clip, Math.min(at + step / 2, to));
+    if (Math.abs(next - level) < 0.004) continue;
+    if (at > start) yield [start, at, level];
+    [start, level] = [at, next];
+  }
+  yield [start, to, level];
+}
+
+/** How far the wave reaches, and in it the average, which shows where it is loud. */
 function drawWave(context: CanvasRenderingContext2D, clip: Clip, left: number, x0: number, x1: number, scale: number, y: number, height: number) {
-  const middle = y + height / 2;
-  const reach = height / 2 - 4;
-  const perStep = scale / clip.speed;
-  const overview = waves.overview(clip.media, perStep);
-  if (!overview || x1 <= x0) {
-    context.fillStyle = "rgb(23 19 15 / 0.25)";
-    context.fillRect(x0, middle - 1, x1 - x0, 2);
-    return;
+  if (x1 <= x0) return;
+  const ratio = context.getTransform().a;
+  const real = (x: number) => Math.round(x * ratio);
+  const end = Math.min((x1 - left) / scale, clip.length);
+  context.save();
+  context.resetTransform();
+  for (const [from, to, level] of levels(clip, Math.max(0, (x0 - left) / scale), end, 3 / scale)) {
+    // Next to nothing would be thinner than a pixel.
+    if (level < 0.6) {
+      context.fillStyle = "rgb(23 19 15 / 0.4)";
+      context.fillRect(real(left + from * scale), real(y + 4) + Math.round(real(height - 8) / 2), real(left + to * scale) - real(left + from * scale), 1);
+    }
+    if (level > 0) tiles.draw(context, clip.media, sourceAt(clip, from), clip.reverse, (scale * ratio) / clip.speed, real(left + from * scale), real(left + to * scale), real(y + 4), real(height - 8), level);
   }
-  const outer = new Path2D();
-  const inner = new Path2D();
-  let tile: ReturnType<typeof waves.detail> = null;
-  let missed = -1;
-  const varied = clip.points.length || clip.fadeIn || clip.fadeOut;
-  for (let x = x0; x < x1; x++) {
-    const seconds = (x - left) / scale;
-    if (seconds < 0 || seconds >= clip.length) continue;
-    const gain = clip.gain * (varied ? envelope(clip, seconds) : 1);
-    const [one, two] = [sourceAt(clip, seconds), sourceAt(clip, Math.min(clip.length, seconds + 1 / scale))];
-    const [a, b] = one < two ? [one, two] : [two, one];
-    if (tile && (a < tile.from || a >= tile.to)) tile = null;
-    if (!tile && missed !== Math.floor(a * 20)) {
-      tile = waves.detail(clip.media, a, perStep);
-      if (!tile) missed = Math.floor(a * 20);
-    }
-    const peaks = tile?.peaks ?? overview;
-    const offset = tile?.from ?? 0;
-    const first = Math.min(peaks.low.length - 1, Math.max(0, Math.floor((a - offset) * peaks.rate)));
-    const last = Math.min(peaks.low.length, Math.max(first + 1, Math.ceil((b - offset) * peaks.rate)));
-    let [low, high, energy] = [1, -1, 0];
-    for (let at = first; at < last; at++) {
-      low = Math.min(low, peaks.low[at]);
-      high = Math.max(high, peaks.high[at]);
-      energy += peaks.level[at] ** 2;
-    }
-    const top = middle - Math.min(1, Math.max(0.012, high * gain)) * reach;
-    const bottom = middle + Math.min(1, Math.max(0.012, -low * gain)) * reach;
-    outer.rect(x, top, 1, bottom - top);
-    if (!tile) {
-      const average = Math.min(1, Math.sqrt(energy / (last - first)) * gain) * reach;
-      if (average > 0.6) inner.rect(x, middle - average, 1, average * 2);
-    }
-  }
-  context.fillStyle = tile ? "rgb(23 19 15 / 0.82)" : "rgb(23 19 15 / 0.5)";
-  context.fill(outer);
-  context.fillStyle = "rgb(23 19 15 / 0.62)";
-  context.fill(inner);
+  context.restore();
+  // What is still being decoded.
+  const [first, last] = [clip.from, clip.from + clip.length * clip.speed];
+  const known = Math.max(first, waves.known(clip.media));
+  if (known > last - 0.1) return;
+  const part = ((known - first) / clip.speed) * scale;
+  const [a, b] = clip.reverse ? [x0, left + clip.length * scale - part] : [left + part, x1];
+  context.fillStyle = "rgb(23 19 15 / 0.25)";
+  context.fillRect(Math.max(a, x0), y + height / 2 - 1, Math.min(b, x1) - Math.max(a, x0), 2);
 }
 
 function drawLine(context: CanvasRenderingContext2D, clip: Clip, left: number, x0: number, x1: number, scale: number, y: number, height: number) {

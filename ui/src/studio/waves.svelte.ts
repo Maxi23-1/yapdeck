@@ -7,6 +7,8 @@ import { call } from "../lib/bridge";
 /** Samples behind one step of an overview. */
 const STEP = 256;
 const RATE = 48000;
+/** Steps a second of an overview. For more there is the close look. */
+export const FINEST = RATE / STEP;
 /** Steps in a tile of the close look. */
 const TILE = 1024;
 const MOST_TILES = 96;
@@ -23,7 +25,9 @@ export interface Peaks {
 class Waves {
   /** Goes up when there is something new to draw. */
   version = $state(0);
-  #overviews = new Map<Id, Peaks[] | { failed: boolean }>();
+  #overviews = new Map<Id, Peaks[] | "coming" | "failed">();
+  /** Recordings that are being decoded, whose overview is not the last word. */
+  #growing = new Set<Id>();
   #tiles = new Map<string, Peaks | "coming">();
 
   /** From fine to coarse, or null while they are on their way. */
@@ -31,21 +35,35 @@ class Waves {
     const known = this.#overviews.get(media);
     if (Array.isArray(known)) return known;
     if (!known) {
-      const request = { failed: false };
-      this.#overviews.set(media, request);
-      call("studio_overview", { media }).then(
-        (bytes) => this.#overviews.set(media, pyramid(new Int8Array(bytes))),
-        // Decoding has not finished. `arrived` asks again.
-        () => void (request.failed = true),
-      ).then(() => this.version++);
+      this.#overviews.set(media, "coming");
+      this.#fetch(media);
     }
     return null;
   }
 
-  /** A recording has been decoded. */
-  arrived(media: Id) {
-    if (!Array.isArray(this.#overviews.get(media))) this.#overviews.delete(media);
-    this.version++;
+  async #fetch(media: Id) {
+    try {
+      this.#overviews.set(media, pyramid(new Int8Array(await call("studio_overview", { media }))));
+      this.version++;
+    } catch {
+      // Decoding has not begun. `arrived` asks again.
+      if (!Array.isArray(this.#overviews.get(media))) this.#overviews.set(media, "failed");
+    }
+  }
+
+  /** There is more of a recording, or all of it. */
+  arrived(media: Id, complete: boolean) {
+    const known = this.#overviews.get(media);
+    if (complete && Array.isArray(known) && !this.#growing.delete(media)) return;
+    if (!complete) this.#growing.add(media);
+    // What is drawn already stays until there is something better.
+    if (known) this.#fetch(media);
+  }
+
+  /** Seconds that can be drawn, or none if that is not known yet. */
+  known(media: Id): number {
+    const peaks = this.#levels(media)?.[0];
+    return peaks ? peaks.low.length / peaks.rate : 0;
   }
 
   /** The finest peaks worth drawing at `scale` steps a second. */
@@ -71,7 +89,7 @@ class Waves {
    * its way or when the overview is good enough.
    */
   detail(media: Id, at: number, scale: number): { peaks: Peaks; from: number; to: number } | null {
-    if (scale <= RATE / STEP) return null;
+    if (scale <= FINEST) return null;
     const size = 2 ** Math.max(0, Math.floor(Math.log2(RATE / scale)));
     const seconds = (TILE * size) / RATE;
     const index = Math.floor(at / seconds);
@@ -98,13 +116,14 @@ class Waves {
 
   forget() {
     this.#overviews.clear();
+    this.#growing.clear();
     this.#tiles.clear();
   }
 }
 
 function pyramid(bytes: Int8Array): Peaks[] {
   const count = Math.floor(bytes.length / 3);
-  let peaks: Peaks = { low: new Float32Array(count), high: new Float32Array(count), level: new Float32Array(count), rate: RATE / STEP };
+  let peaks: Peaks = { low: new Float32Array(count), high: new Float32Array(count), level: new Float32Array(count), rate: FINEST };
   for (let at = 0; at < count; at++) {
     peaks.low[at] = bytes[at * 3] / 127;
     peaks.high[at] = bytes[at * 3 + 1] / 127;
