@@ -309,7 +309,7 @@ impl Style {
             Self::Filter => {
                 now.fader = 0.5 * way(u, 0.0, 5.6) + 0.5 * way(u, 8.8, 16.0);
                 let swap = turn(u, handover(8.0, 12.0));
-                old.sweep = 0.72 * way(u, 0.8, 15.2);
+                old.sweep = 0.72 * way(u, handover(0.8, 10.0), 15.2);
                 old.bands[0] = 1.0 - swap;
                 old.echo = 0.45 * way(u, 11.0, 12.0) * (1.0 - way(u, 14.0, 16.0));
                 new.sweep = -0.62 * (1.0 - way(u, 0.0, 9.9));
