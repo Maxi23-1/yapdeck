@@ -12,6 +12,9 @@ const PHASES: usize = 256;
 /// is spun fast would fold its highs down into noise.
 const BANDS: [f64; 7] = [1.0, 0.84, 0.7, 0.5, 0.35, 0.25, 0.12];
 
+/// From a tenth of its speed on, a record is as loud as it gets.
+const FULL_AT: f64 = 10.0;
+
 struct Kernels(Vec<Box<[f32]>>);
 
 fn kernels() -> &'static Kernels {
@@ -90,7 +93,9 @@ impl Vinyl {
                 sum[0] += from[0] * weight;
                 sum[1] += from[1] * weight;
             }
-            *frame = sum;
+            // A needle only hears what moves, so a record that stops falls silent.
+            let moving = ((first + step * n as f64).abs() * FULL_AT) as f32;
+            *frame = sum.map(|sample| sample * moving.min(1.0));
         }
         match looped {
             Some(looped) if last > 0.0 => looped.wrap(end),

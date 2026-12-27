@@ -1053,8 +1053,8 @@ impl Rig {
                 out[0] += frame[0];
                 out[1] += frame[1];
             }
-            let pace = deck.pace().abs().max(0.5);
-            deck.rack.ring(&deck.block, main, pace);
+            let pulse = deck.pulse();
+            deck.rack.ring(&deck.block, main, pulse);
         }
         self.noise.render(main);
         self.sampler.render(main);

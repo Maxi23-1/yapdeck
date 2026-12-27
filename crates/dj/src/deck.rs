@@ -107,6 +107,7 @@ pub struct Deck {
     pub preview: bool,
     filter: (Bands, Sweep),
     pub rack: Rack,
+    pulse: f64,
     /// It was moving during the last block.
     sounding: bool,
     pub peak: f32,
@@ -145,6 +146,7 @@ impl Deck {
             preview: false,
             filter: (Bands::new(), Sweep::new()),
             rack: Rack::new(),
+            pulse: 2.0,
             sounding: false,
             peak: 0.0,
             block: vec![[0.0; 2]; BLOCK],
@@ -235,6 +237,11 @@ impl Deck {
     }
 
     // Moving
+
+    /// Beats a second that echoes repeat in. They go on when the record is braked or stops.
+    pub fn pulse(&self) -> f64 {
+        self.pulse
+    }
 
     /// Beats a second that are heard.
     pub fn pace(&self) -> f64 {
@@ -555,6 +562,9 @@ impl Deck {
     /// Speed at the end of this block.
     fn steer(&mut self, lead: Option<Lead>) -> f64 {
         let motor = if self.playing { self.target(lead) } else { 0.0 };
+        if self.playing {
+            self.pulse = self.grid().map_or(2.0, |grid| grid.pace_at(self.at()) * motor).max(0.5);
+        }
         let seconds = BLOCK as f64 / FRAMES;
         let Some(grip) = &mut self.grip else {
             return motor;
@@ -579,13 +589,12 @@ impl Deck {
                 self.speed + gap * (1.0 - (-seconds / time).exp())
             }
             Grip::Brake { seconds: long } => {
-                let next = self.speed - seconds / *long;
-                if next <= 0.02 {
+                if self.speed <= 0.0 {
                     self.playing = false;
                     self.grip = None;
                     return 0.0;
                 }
-                next
+                (self.speed - seconds / *long).max(0.0)
             }
             Grip::Spin { left } => {
                 *left -= seconds / 0.95;
