@@ -314,7 +314,7 @@ mod tests {
         let mut sweep = Sweep::new();
         let count = audio.len() / 128;
         let at = |n: usize| (n as f32 / count as f32 * 2.0 - 1.0) * 0.5;
-        for (n, block) in audio.chunks_exact_mut(128).enumerate() {
+        for (n, block) in audio.as_chunks_mut::<128>().0.iter_mut().enumerate() {
             sweep.process(block, at(n), at(n + 1));
         }
         let jump = audio.windows(2).map(|w| (w[1][0] - w[0][0]).abs());

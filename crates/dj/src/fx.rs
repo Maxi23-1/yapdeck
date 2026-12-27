@@ -64,22 +64,21 @@ impl Echo {
             let t = self.delay - whole as f32;
             let read = |back: usize| self.line[(self.at + LONGEST_ECHO - back) % LONGEST_ECHO];
             let (a, b) = (read(whole), read(whole + 1));
-            let mut heard = [0, 1].map(|side| a[side] + (b[side] - a[side]) * t);
+            let heard = [0, 1].map(|side| a[side] + (b[side] - a[side]) * t);
             for side in 0..2 {
                 self.low[side] += (heard[side] - self.low[side]) * 0.026;
                 self.high[side] += (heard[side] - self.low[side] - self.high[side]) * 0.42;
-                heard[side] = self.high[side];
             }
             // Every repeat changes sides a little.
-            let [left, right] = heard;
+            let [left, right] = self.high;
             let back = [left * 0.35 + right * 0.65, right * 0.35 + left * 0.65];
             let next = [0, 1].map(|side| soft(input[side] + back[side] * feedback));
             let audible = next[0].abs().max(next[1].abs()) > FLOOR;
             self.quiet = if audible { 0 } else { self.quiet + 1 };
             self.line[self.at] = next;
             self.at = (self.at + 1) % LONGEST_ECHO;
-            out[0] += heard[0];
-            out[1] += heard[1];
+            out[0] += left;
+            out[1] += right;
         }
     }
 

@@ -76,6 +76,8 @@ impl Knob {
 pub struct Deck {
     reader: Option<Reader>,
     leaving: Option<(Reader, usize, f64)>,
+    /// They change hands on the audio thread, where moving an address is all it should cost.
+    #[allow(clippy::vec_box)]
     spare: Vec<Box<Stretch>>,
 
     pub playing: bool,

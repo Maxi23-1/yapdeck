@@ -151,6 +151,9 @@ struct Tape {
     writer: thread::JoinHandle<std::io::Result<Arc<Pcm>>>,
 }
 
+/// A sound for the decks, with the time its file was written, as the user may edit it.
+type Pad = (Option<SystemTime>, Arc<Pcm>);
+
 #[derive(Default)]
 pub struct Dj {
     songs: Mutex<Option<Crate>>,
@@ -167,8 +170,7 @@ pub struct Dj {
     is_listening: AtomicBool,
     is_minding: AtomicBool,
     played: Mutex<Vec<Id>>,
-    /// With the time their file was written, as the user may edit the sound.
-    pads: Mutex<HashMap<Id, (Option<SystemTime>, Arc<Pcm>)>>,
+    pads: Mutex<HashMap<Id, Pad>>,
     tape: Mutex<Option<Tape>>,
     /// The last recording, until the next one.
     taped: Mutex<Option<Arc<Pcm>>>,
