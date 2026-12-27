@@ -1,16 +1,29 @@
 //! Listens to a whole song and finds what a DJ needs to know about it: beats, bars, key, parts and
 //! loudness, and a coloured picture of the wave.
 
+mod attack;
+mod detail;
+mod filter;
+mod grid;
+mod hear;
 mod key;
+mod level;
+mod parts;
+mod tempo;
+mod tone;
 
+pub use detail::{detail, Beat, Detail, BEAT_STEPS};
 pub use key::Key;
 
 use serde::{Deserialize, Serialize};
 
 pub type Frame = [f32; 2];
 
+/// Frames in a second.
+const RATE: usize = 48_000;
+
 /// Goes up whenever the results get better, so that songs are listened to again.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 /// Columns in a second of [`Song::wave`].
 pub const COLUMNS: usize = 150;
@@ -80,11 +93,33 @@ pub struct Song {
 /// Listens to a song of `frames` frames at 48 kHz. `read` fills a buffer with what starts at a
 /// frame, and with silence after the end.
 pub fn analyse(frames: i64, read: impl Fn(i64, &mut [Frame])) -> Song {
-    let _ = read;
+    let heard = hear::hear(frames, hear::Look::LONG, &read);
+    let even = hear::Rise {
+        low: tempo::even_out(&heard.rise.low),
+        middle: tempo::even_out(&heard.rise.middle),
+        high: tempo::even_out(&heard.rise.high),
+        all: tempo::even_out(&heard.rise.all),
+    };
+    let beats = grid::find(&heard, &even, frames, &read);
+    let downbeat = grid::downbeat(&heard, &even, &beats.times);
+    let tuning = tone::tuning(&heard);
+    let (key, key_sure) = tone::find(&heard, tuning);
+    let (start, end) = level::bounds(&heard);
     Song {
         version: VERSION,
-        duration: frames as f64 / 48_000.0,
-        end: frames as f64 / 48_000.0,
-        ..Song::default()
+        duration: heard.duration,
+        bpm: beats.bpm as f32,
+        sections: parts::find(&heard, tuning, &beats.times, downbeat, start, end),
+        beats: beats.times.iter().map(|time| *time as f32).collect(),
+        downbeat,
+        sure: beats.sure,
+        key,
+        key_sure,
+        tuning,
+        loudness: level::loudness(&heard.power),
+        peak: heard.peak,
+        start,
+        end,
+        wave: level::picture(&heard.wave),
     }
 }

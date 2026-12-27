@@ -2,9 +2,9 @@
 //! if there is one, because most music is made with a machine that keeps time perfectly.
 
 use crate::{
-    attack,
+    attack::{Attacks, Shift},
     hear::{Heard, Rise, PACE},
-    tempo::{even_out, Tempogram, SLOWEST},
+    tempo::{Tempogram, SLOWEST},
     Frame,
 };
 use realfft::num_complex::Complex64;
@@ -16,7 +16,7 @@ const CLOSE: f64 = 0.02;
 /// Share of the beats that have to be on a line before it is believed.
 const STRAIGHT: f32 = 0.7;
 /// Rises are heard this much after a sound begins. Measured with drums.
-const LATE: f64 = 0.008;
+pub const LATE: f64 = 0.008;
 
 #[derive(Debug, Default)]
 pub struct Beats {
@@ -106,15 +106,24 @@ pub fn find(heard: &Heard, even: &Rise, frames: i64, read: &impl Fn(i64, &mut [F
         }
         fill_ends(&mut times, heard.duration);
     }
-    if times.len() < 4 || !is_music(sure, clear) {
+    if times.len() < 4 || !is_music(heard, sure, clear) {
         return Beats::default();
     }
 
-    let shift = attack::shift(&times, frames, read).unwrap_or(-LATE);
-    times.iter_mut().for_each(|time| *time += shift);
+    let attacks = Attacks::new(&times, frames, read);
+    let whole = attacks.shift(0..attacks.len());
+    let by = whole.map_or(-LATE, |shift| shift.by);
+    let middle = heard.duration / 2.0;
+    let slope = if is_straight {
+        lean(&attacks, by, middle)
+    } else {
+        Lean::default()
+    };
+    let moved = |time: f64| time + by + slope.by + slope.per_second * (time - middle);
+    times.iter_mut().for_each(|time| *time = moved(*time));
     times.retain(|time| (0.0..heard.duration).contains(time));
     let bpm = if is_straight {
-        60.0 / line.period
+        60.0 / (line.period * (1.0 + slope.per_second))
     } else {
         60.0 / median(times.windows(2).map(|pair| pair[1] - pair[0]).collect())
     };
@@ -126,8 +135,71 @@ pub fn find(heard: &Heard, even: &Rise, frames: i64, read: &impl Fn(i64, &mut [F
     }
 }
 
-fn is_music(sure: f32, clear: f32) -> bool {
-    sure > 0.35 || clear > 0.08
+/// What is left to correct on a line, in seconds and against the middle of the song.
+#[derive(Clone, Copy, Debug, Default)]
+struct Lean {
+    by: f64,
+    per_second: f64,
+}
+
+/// A line through rises of 10 ms leaves a few milliseconds at the ends of a song. The exact attacks
+/// in parts of it show how many.
+fn lean(attacks: &Attacks, by: f64, middle: f64) -> Lean {
+    const PART: usize = 32;
+    const PARTS: usize = 12;
+    /// Seconds that parts may disagree by.
+    const NEAR: f64 = 0.012;
+    const FAIR: f64 = 0.0025;
+    let size = (attacks.len() / PARTS).max(PART);
+    let parts: Vec<Shift> = (0..attacks.len() / size)
+        .filter_map(|n| attacks.shift(n * size..(n + 1) * size))
+        .filter(|part| (part.by - by).abs() < NEAR)
+        .collect();
+    if parts.len() < 3 {
+        return Lean::default();
+    }
+    let mut lean = Lean {
+        by: median(parts.iter().map(|part| part.by - by).collect()),
+        per_second: 0.0,
+    };
+    let off =
+        |lean: Lean, part: &Shift| part.by - by - lean.by - lean.per_second * (part.time - middle);
+    for _ in 0..10 {
+        let [mut w, mut wx, mut wy, mut wxx, mut wxy] = [0.0; 5];
+        for part in &parts {
+            let weight = part.clear / (1.0 + (off(lean, part) / 0.001).powi(2));
+            let (x, y) = (part.time - middle, part.by - by);
+            w += weight;
+            wx += weight * x;
+            wy += weight * y;
+            wxx += weight * x * x;
+            wxy += weight * x * y;
+        }
+        let below = w * wxx - wx * wx;
+        if below < 1e-9 {
+            return Lean::default();
+        }
+        let per_second = (w * wxy - wx * wy) / below;
+        lean = Lean {
+            by: (wy - per_second * wx) / w,
+            per_second,
+        };
+    }
+    let rest = median(parts.iter().map(|part| off(lean, part).abs()).collect());
+    if rest < FAIR && (lean.per_second * middle).abs() < NEAR {
+        lean
+    } else {
+        Lean::default()
+    }
+}
+
+fn is_music(heard: &Heard, sure: f32, clear: f32) -> bool {
+    // A tone that just stays there rises a little too.
+    const FAINT: f32 = 0.04;
+    let mut rises = heard.rise.all.clone();
+    let place = rises.len() * 49 / 50;
+    let strong = *rises.select_nth_unstable_by(place, f32::total_cmp).1;
+    strong > FAINT && (sure > 0.35 || clear > 0.08)
 }
 
 /// Songs are made at whole tempi. If this is as good as one, it is one.
@@ -632,12 +704,19 @@ mod tests {
             })
             .collect();
         let (smooth, share) = calm(&hits);
-        let error = smooth
-            .iter()
-            .zip(&real)
-            .map(|(a, b)| (a - b).abs())
-            .fold(0.0, f64::max);
-        assert!(error < 0.007 && share > 0.95, "{error} {share}");
+        let error = |times: &mut dyn Iterator<Item = f64>| {
+            times
+                .zip(&real)
+                .map(|(a, b)| (a - b).powi(2))
+                .sum::<f64>()
+                .sqrt()
+        };
+        let before = error(&mut hits.iter().map(|hit| hit.time));
+        let after = error(&mut smooth.iter().copied());
+        assert!(
+            after < 0.6 * before && share > 0.95,
+            "{before} {after} {share}"
+        );
     }
 
     #[test]

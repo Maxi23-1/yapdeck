@@ -111,7 +111,6 @@ impl Look {
 }
 
 struct Transform {
-    size: usize,
     window: Vec<f32>,
     fft: Arc<dyn RealToComplex<f32>>,
     input: Vec<f32>,
@@ -137,7 +136,6 @@ impl Transform {
         window.iter_mut().for_each(|w| *w *= scale);
         let fft = RealFftPlanner::new().plan_fft_forward(size);
         Self {
-            size,
             window,
             input: fft.make_input_vec(),
             output: fft.make_output_vec(),

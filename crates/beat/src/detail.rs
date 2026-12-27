@@ -1,10 +1,14 @@
 //! What happens in every single beat, for putting two songs together.
 
 use crate::{
+    grid::LATE,
     hear::{between, hear, Look, PACE, SHADES},
     tone::{notes_between, Chroma},
     Frame, Song,
 };
+
+/// Hits of one kind are never closer than this, in steps of [`PACE`].
+const NEAR: usize = 3;
 
 /// Steps in a beat of [`Beat::hits`], so that both straight and swung music fall on them.
 pub const BEAT_STEPS: usize = 12;
@@ -57,21 +61,12 @@ pub fn detail(song: &Song, frames: i64, read: impl Fn(i64, &mut [Frame])) -> Det
     let mut beats: Vec<Beat> = times
         .windows(2)
         .map(|pair| {
-            let (from, length) = (pair[0], pair[1] - pair[0]);
+            let from = pair[0];
             let range = between(from, pair[1], step, heard.power.len());
             let count = range.len().max(1) as f32;
             let power = heard.power[range].iter().sum::<f32>() / count;
             let colour = heard.colour_between(from, pair[1]);
             let level = |bands: &[f32]| bands.iter().sum::<f32>() / bands.len() as f32 / SHADES;
-            let hits = std::array::from_fn(|kind| {
-                std::array::from_fn(|n| {
-                    // Each step reaches half way to its neighbours.
-                    let at = |n: f64| from + (n - 0.5) * length / BEAT_STEPS as f64;
-                    let range = between(at(n as f64), at(n as f64 + 1.0), step, curves[kind].len());
-                    let most = curves[kind][range].iter().copied().fold(0.0, f32::max);
-                    (most * scales[kind]).min(1.0)
-                })
-            });
             Beat {
                 notes: notes_between(&heard, song.tuning, from, pair[1]),
                 loud: 10.0 * (power + 1e-9).log10() - 0.691,
@@ -80,10 +75,34 @@ pub fn detail(song: &Song, frames: i64, read: impl Fn(i64, &mut [Frame])) -> Det
                     level(&colour[low..high]),
                     level(&colour[high..]),
                 ],
-                hits,
+                hits: Default::default(),
             }
         })
         .collect();
+    for (kind, (curve, scale)) in curves.into_iter().zip(scales).enumerate() {
+        let mut beat = 0;
+        for at in 0..curve.len() {
+            let around = &curve[at.saturating_sub(NEAR)..(at + NEAR + 1).min(curve.len())];
+            let level = (curve[at] * scale).min(1.0);
+            if level < 0.02 || around.iter().any(|x| *x > curve[at]) {
+                continue;
+            }
+            // To the nearest step, which may be the first one of the next beat.
+            let time = at as f64 * step - LATE;
+            let place = |beat: usize| {
+                let part = (time - times[beat]) / (times[beat + 1] - times[beat]);
+                (part * BEAT_STEPS as f64 + 0.5).floor()
+            };
+            while beat < last && place(beat) >= BEAT_STEPS as f64 {
+                beat += 1;
+            }
+            let place = place(beat);
+            if (0.0..BEAT_STEPS as f64).contains(&place) {
+                let slot = &mut beats[beat].hits[kind][place as usize];
+                *slot = slot.max(level);
+            }
+        }
+    }
     let size = |notes: &Chroma| notes.iter().map(|x| x * x).sum::<f32>().sqrt();
     let most = beats
         .iter()

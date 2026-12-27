@@ -158,16 +158,9 @@ pub struct Beats {
     beats: Vec<f32>,
     /// The first beat that begins a bar.
     downbeat: usize,
-    key: Option<MusicKey>,
+    key: Option<yapdeck_beat::Key>,
     /// 0 to 1
     confidence: f32,
-}
-
-#[derive(Clone, Copy, Debug, Serialize)]
-pub struct MusicKey {
-    /// Semitones above C.
-    tonic: u8,
-    minor: bool,
 }
 
 /// What is on the clipboard.
@@ -763,8 +756,15 @@ impl App {
 
     /// Slow: listens to a whole recording.
     pub fn find_beats(&self, media: &str) -> Result<Beats> {
-        self.recording(media)?;
-        Err(AppError::unsupported("beats are not found yet"))
+        let (_, pcm) = self.recording(media)?;
+        let song = yapdeck_beat::analyse(pcm.frames(), |at, out| pcm.read(at, out));
+        Ok(Beats {
+            bpm: song.bpm,
+            beats: song.beats,
+            downbeat: song.downbeat,
+            key: song.key,
+            confidence: song.sure,
+        })
     }
 
     pub fn export_project(&self, region: Option<Region>, path: &Path) -> Result<()> {

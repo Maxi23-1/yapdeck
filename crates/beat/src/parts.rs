@@ -100,7 +100,7 @@ fn edges(times: &[f64], downbeat: usize, start: f64, end: f64) -> Vec<f64> {
             .filter(|time| **time + bar * 0.75 < start)
             .count();
         bars.drain(..first.min(bars.len()));
-        while bars.last().is_some_and(|last| *last > end - bar * 0.25) {
+        while bars.last().is_some_and(|last| *last > end - bar * 0.5) {
             bars.pop();
         }
         bars
@@ -245,13 +245,14 @@ fn weigh(bars: &mut [Bar]) {
 /// How well a length fits, in bars. Music is made in groups of four and eight.
 fn length_bonus(bars: usize) -> f32 {
     match bars {
-        4 => -0.25,
-        8 => 0.2,
-        12 => -0.05,
-        16 => 0.3,
-        24 | 32 => 0.1,
-        2 | 6 | 10 | 14 | 20 | 28 => -0.6,
-        _ => -1.2,
+        4 => -0.6,
+        8 => -0.15,
+        12 => -0.4,
+        16 => -0.05,
+        24 => -0.3,
+        32 => -0.2,
+        2 | 6 | 10 | 14 | 20 | 28 => -0.95,
+        _ => -1.5,
     }
 }
 
@@ -266,7 +267,7 @@ fn cut(bars: &[Bar]) -> Vec<usize> {
             // Songs may begin and end anywhere.
             let is_loose = from == 0 || end == count;
             let bonus = length_bonus(end - from);
-            let bonus = if is_loose { bonus.max(-0.3) } else { bonus };
+            let bonus = if is_loose { bonus.max(-0.65) } else { bonus };
             (
                 best[from].0 + bonus + news.get(end).copied().unwrap_or(0.0),
                 from,
