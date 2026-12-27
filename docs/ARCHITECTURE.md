@@ -33,7 +33,7 @@ no effects and makes no decisions. Each block it does one of three things:
 |---|---|---|
 | Pass | microphone | none |
 | Mix | microphone + app audio | none |
-| Replace | app audio (the voice after effects, plus sounds) | about one block plus the effects |
+| Replace | app audio (the voice after noise suppression and effects, plus sounds) | about one block plus the filter and the effects |
 
 Windows has several places for such a component, and drivers differ in which ones they honour. The setup
 tries them from best to worst: once per device, per mode, per stream, and the way of Windows 7. After
@@ -41,6 +41,22 @@ each one it records from the microphone and looks for the component's heartbeat,
 that it was seen working. If nothing works, the device is put back as it was.
 
 If the app stops answering, the component fades back to the plain microphone.
+
+## Noise suppression
+
+`crates/engine/src/noise.rs` puts three open-source filters behind one interface that takes 10 ms at 48 kHz:
+WebRTC's suppressor ([sonora](https://crates.io/crates/sonora)), RNNoise
+([nnnoiseless](https://crates.io/crates/nnnoiseless)) and DeepFilterNet 3
+([deep-filter-rt](https://crates.io/crates/deep-filter-rt), with its model built in). It runs on the
+microphone thread, before the effects. A filter is made on a thread of its own, because loading the large
+model takes a moment, and dropped as soon as it is switched off.
+
+## Shared collections
+
+A `.yappack` is a zip file with a `pack.json` and the audio (`app/src/packs.rs`). It may come from anybody:
+names in it are only looked up inside the zip and never become paths, every file has to decode as audio,
+and nothing is added before the user has seen the list. `.yappack` and `.yapvoice` files open Yapdeck,
+which hands them to its window.
 
 ## The mixer
 

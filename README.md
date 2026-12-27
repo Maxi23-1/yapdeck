@@ -54,6 +54,7 @@ save and share. It all runs on your computer, so your voice never leaves it.
   import.
 - **Trim it and ruin it**: Demon, Nightcore, Deep Fried, Underwater and over thirty more, before you add it.
 - **Moving in?** It brings your sounds from Soundpad and Soundux.
+- **Share a collection** with your friends as one file. They double-click it and have every sound.
 - Global hotkeys that work inside games, collections, favorites, push to talk that presses itself, and
   loudness evened out so that no sound is ten times louder than the next.
 
@@ -62,6 +63,14 @@ save and share. It all runs on your computer, so your voice never leaves it.
 On Windows, every app gets its own strip: how loud it is, where it plays, and whether **your friends hear it
 too**. Send your music into the call without a virtual cable, keep the game in your headphones and the
 music on your speakers, and mute your microphone with one key.
+
+## Your voice without the noise
+
+Fans, keyboards, dogs, traffic: Yapdeck takes them out of your microphone before anybody hears them, in
+every app at once. Pick one of three open-source filters, from the featherweight one that browsers use to
+[DeepFilterNet](https://github.com/Rikorose/DeepFilterNet), a neural network. All of them run on your
+computer, for free and without a time limit, and none of them touches your sounds. It is off until you
+want it.
 
 ## On your phone and your Stream Deck
 

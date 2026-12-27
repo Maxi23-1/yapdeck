@@ -27,6 +27,12 @@ others hear has less delay. Bluetooth headphones add a lot of their own.
 Close programs that use a lot of CPU, and try a voice with fewer effects. If it keeps happening,
 report it with the name of your microphone.
 
+## My voice sounds muffled or gets cut
+
+Noise suppression has to guess what is voice. In **Settings, Audio and mic**, lower **Noise to remove**, turn
+off **Silence when I'm not talking**, or try another filter. Check that Discord is not suppressing noise as
+well.
+
 ## YouTube says it is blocked
 
 YouTube sometimes refuses downloads from an address for a while. Wait a few minutes, or use another

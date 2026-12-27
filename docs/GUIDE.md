@@ -1,8 +1,10 @@
 # Guide
 
 - [Your microphone](#your-microphone)
+- [Noise suppression](#noise-suppression)
 - [Adding sounds](#adding-sounds)
 - [Playing sounds](#playing-sounds)
+- [Sharing a collection](#sharing-a-collection)
 - [Changing many sounds at once](#changing-many-sounds-at-once)
 - [Trimming and effects](#trimming-and-effects)
 - [Hotkeys](#hotkeys)
@@ -33,6 +35,25 @@ default while it runs.
 In Discord, turn off *Noise Suppression* and *Echo Cancellation*, or choose the *Studio* input
 profile. They treat most sounds as noise and remove them.
 
+## Noise suppression
+
+It is off by default. Turn it on in **Settings, Audio and mic**, or with the button under your mic in the
+mixer. It cleans your voice before the effects and never touches your sounds.
+
+| Filter | Good for | Delay | Technology |
+|---|---|---|---|
+| Light | Fans, hum and other steady noise | 17 ms | The noise suppressor of WebRTC, which browsers use in calls |
+| Balanced | Most noises | 20 ms | RNNoise, a small neural network |
+| Strong | Keyboards, dogs, traffic | 40 ms | DeepFilterNet 3, a larger neural network |
+
+- **Noise to remove** leaves some of the noise when you lower it, which sounds more natural.
+- **Silence when I'm not talking** closes the microphone between sentences.
+- Turn on **Hear yourself** to compare them, with headphones.
+
+Use one noise suppression at a time: turn off the one in Discord. It cannot tell your sounds from noise,
+while Yapdeck adds them after the filter. People talking next to you are voices too, and no filter here
+removes them.
+
 ## Adding sounds
 
 | From | How |
@@ -40,6 +61,7 @@ profile. They treat most sounds as noise and remove them.
 | The web | **Discover**. The big button plays a result once without saving it, the scissors let you edit it first, the plus adds it as it is |
 | A link | Paste it into the same search box. Playlists open a list where you choose what to import |
 | Your computer | Drop files or folders anywhere in the window, or press **Add sounds** |
+| A friend | Double-click the `.yappack` file they sent you, or drop it in the window |
 | Another soundboard | **Add sounds** offers Soundpad and Soundux when it finds them |
 | Your microphone | **Add sounds, Record** |
 
@@ -61,6 +83,16 @@ Start typing anywhere in the library to search it, and press Enter to play the f
 Drag pads onto a collection to file them.
 
 **Duplicate** makes a copy that you can edit on its own, for a second version with another effect.
+
+While a sound plays, its pad shows two buttons: pause, and stop.
+
+## Sharing a collection
+
+Open a collection and press **Share**. Yapdeck saves one `.yappack` file with all of its sounds, their
+emoji, colors and volumes. Send it however you like. Whoever opens it sees what is inside before anything is
+added, and sounds they already have are skipped.
+
+Hotkeys are not included. Trimmed sounds are shared the way you hear them, without the part you cut off.
 
 ## Changing many sounds at once
 
@@ -133,4 +165,5 @@ yapdeck --play "Air horn"
 yapdeck --stop
 yapdeck --voice helium
 yapdeck --voice off
+yapdeck Memes.yappack
 ```
