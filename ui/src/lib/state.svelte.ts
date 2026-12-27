@@ -144,6 +144,9 @@ const ERRORS: Record<string, Key> = {
   incompatible: "error.incompatible",
   noMic: "error.noMic",
   micSilent: "error.micSilent",
+  noBeat: "error.noBeat",
+  nothingFits: "error.nothingFits",
+  stems: "error.stems",
 };
 
 export function describe(error: unknown): string {

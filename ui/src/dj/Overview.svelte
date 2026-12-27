@@ -4,13 +4,13 @@
   import { app } from "../lib/state.svelte";
   import type { Side } from "./api";
   import { COLORS, act, decks } from "./decks.svelte";
+  import { painted } from "./frames";
   import { drawWave, fit, paints } from "./draw";
 
   let { side }: { side: Side } = $props();
 
   let canvas = $state<HTMLCanvasElement>();
   let width = $state(0);
-  let needle = $state<HTMLElement>();
   let hover = $state<number | null>(null);
 
   const deck = $derived(decks.state.decks[side]);
@@ -36,14 +36,8 @@
   });
 
   // Moves by itself, so that nothing else is drawn again.
-  $effect(() => {
-    if (!needle || !length) return;
-    const mark = needle;
-    const place = () => (mark.style.transform = `translateX(${(Math.min(1, Math.max(0, decks.clocks[side].now() / length)) * width).toFixed(1)}px)`);
-    place();
-    const timer = setInterval(place, 66);
-    return () => clearInterval(timer);
-  });
+  const moving = (needle: HTMLElement) =>
+    painted((time) => void (needle.style.transform = `translateX(${(Math.min(1, Math.max(0, decks.clocks[side].now(time) / length)) * width).toFixed(1)}px)`));
 
   const secondAt = (event: PointerEvent) => {
     const box = canvas!.getBoundingClientRect();
@@ -54,7 +48,7 @@
 <div class="overview" dir="ltr" bind:clientWidth={width} style:--color={COLORS[side]}>
   <canvas bind:this={canvas}></canvas>
   {#if length}
-    <i bind:this={needle}></i>
+    <i {@attach moving}></i>
     <button
       aria-label={t("action.seek")}
       onpointerdown={(event) => act({ do: "seek", deck: side, at: secondAt(event) })}
@@ -68,7 +62,7 @@
 <style>
   .overview {
     position: relative;
-    height: 40px;
+    height: var(--overview, 40px);
   }
   canvas {
     display: block;

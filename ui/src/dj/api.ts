@@ -1,13 +1,19 @@
 // The decks, as the Rust side sees them. See `crates/dj/src/rig.rs` and `app/src/dj.rs`.
 
-import type { Draft, Id, SoundHit } from "../lib/api";
+import type { ClipEdit, Draft, EffectConfig, Id, SoundHit } from "../lib/api";
 
-export type Side = 0 | 1;
+/** A, B, C and D. A and C are on the left of the crossfader, B and D on the right. */
+export type Side = 0 | 1 | 2 | 3;
 
 /** Voice, drums, bass and the rest, in the order in which the Rust side numbers them. */
 export const PARTS = ["voice", "drums", "bass", "rest"] as const;
 export const EFFECTS = ["echo", "reverb", "flanger", "phaser", "crush", "gate"] as const;
-export const STYLES = ["smooth", "filter", "singer", "echo", "riser", "brake", "spin", "cut", "fade"] as const;
+export const STYLES = [
+  "epic", "doubledrop", "acapella", "drums", "chop", "loop", "wash", "tape",
+  "smooth", "filter", "singer", "echo", "riser", "brake", "spin", "cut", "fade",
+] as const;
+export const DROPS = ["riser", "snare", "stutter", "vocal", "tape", "double"] as const;
+export type DropKind = (typeof DROPS)[number];
 export type EffectName = (typeof EFFECTS)[number];
 export type Style = (typeof STYLES)[number];
 
@@ -36,6 +42,8 @@ export interface DjSong {
   cues: (number | null)[];
   split: boolean;
   broken: boolean;
+  /** Trimmed, faster, with effects... The file stays as it was. */
+  edit: ClipEdit | null;
 }
 
 export interface Crate {
@@ -98,10 +106,26 @@ export interface DeckState {
   level: number;
   split: boolean;
   grid: number;
+  /** A ready-made look, the id of a clip preset. */
+  look: string | null;
+  /** Effects of one's own are on it. */
+  chain: boolean;
+}
+
+export type DeckStates = [DeckState, DeckState, DeckState, DeckState];
+
+/** Every song at once: whose voice, drums, bass and music are heard. */
+export interface Weave {
+  /** In the order of {@link PARTS}. Null while nobody gives it. */
+  parts: [Side | null, Side | null, Side | null, Side | null];
+  /** Beats until others take over. */
+  left: number;
 }
 
 export interface DjState {
-  decks: [DeckState, DeckState];
+  decks: DeckStates;
+  /** How many decks are in use. */
+  count: 2 | 4;
   /** Seconds until the moment that is shown is heard. */
   late: number;
   fader: number;
@@ -109,9 +133,16 @@ export interface DjState {
   master: number;
   level: number;
   quantize: boolean;
-  blend: { style: Style; from: Side; at: number; wait: number; beats: number } | null;
+  blend: { style: Style; from: Side; to: Side; at: number; wait: number; beats: number } | null;
   auto: { on: boolean; highlights: boolean; style: Style | null; wants: Side | null; leaves: number | null };
+  /** How far it has built up while the drop is held, 0 to 1. */
   tension: number | null;
+  /** The way back after a drop, 0 to 1. */
+  landing: number | null;
+  dropKind: DropKind;
+  weave: Weave | null;
+  /** The finished mashup, if it is on the desk. */
+  mashup: { at: number; playing: boolean } | null;
   pads: Id[];
   toOthers: boolean;
   muted: boolean;
@@ -137,18 +168,38 @@ export type Action =
   | { do: "part"; deck: Side; part: number; value: number }
   | { do: "fader" | "master"; value: number }
   | { do: "sharp" | "quantize" | "auto" | "highlights"; on: boolean }
-  | { do: "mix"; style: Style | null; beats: number | null }
+  | { do: "mix"; style: Style | null; beats: number | null; /** Null: the best deck that waits. */ to: Side | null }
+  | { do: "decks"; count: 2 | 4 }
+  | { do: "weave"; on: boolean }
   | { do: "autoStyle"; style: Style | null }
-  | { do: "drop"; down: boolean }
+  | { do: "drop"; down: boolean; /** Null: like the last one. */ kind: DropKind | null }
   | { do: "cancelMix" | "stopPads" | "calm" };
 
-/** What a mashup should be like. */
+export const PRESETS = ["auto", "vocal", "duel", "party", "festival", "chill", "medley", "short"] as const;
+export type Preset = (typeof PRESETS)[number];
+export const VOICES = ["one", "turns", "together", "none"] as const;
+export const PACES = ["slow", "middle", "fast"] as const;
+
+/** What a mashup should be like. Null means what the preset says. Songs are places in the list. */
 export interface Wish {
   seed: number;
+  preset: Preset;
   /** 0 is safe, 1 is wild. */
-  chaos: number;
-  /** Who sings first. Null: whatever fits best. */
-  firstVoice: Side | null;
+  chaos: number | null;
+  voices: (typeof VOICES)[number] | null;
+  /** Whose voice is the main one. */
+  lead: number | null;
+  /** Who gives the beat. */
+  beat: number | null;
+  /** Never heard singing. */
+  muted: number[];
+  seconds: number | null;
+  energy: number | null;
+  tempo: (typeof PACES)[number] | null;
+  /** 0 to 3. */
+  drops: number | null;
+  dropKind: DropKind | null;
+  effects: number | null;
 }
 
 export interface MashupPart {
@@ -156,14 +207,16 @@ export interface MashupPart {
   /** Seconds. */
   from: number;
   to: number;
-  /** Whose voice and whose music, if any. */
-  voice: Side | null;
-  music: Side | null;
+  /** Who sings, whose music and whose drums, as places in the list of songs. */
+  voices: number[];
+  music: number | null;
+  drums: number | null;
 }
 
 export interface Mashup {
   id: Id;
-  songs: [Id, Id];
+  place: MashupPlace;
+  songs: Id[];
   duration: number;
   bpm: number;
   /** How well the songs go together, 0 to 1. */
@@ -172,6 +225,29 @@ export interface Mashup {
   notes: MashupNote[];
   parts: MashupPart[];
   wish: Wish;
+}
+
+/** Who asked for it, and shows it. */
+export type MashupPlace = "dj" | "studio";
+
+export interface Making {
+  place: MashupPlace;
+  songs: Id[];
+  wish: Wish;
+  step: MashupStep;
+  /** Of all steps together, 0 to 1. Never goes back. */
+  progress: number;
+  /** Seconds. */
+  left: number | null;
+}
+
+/** How things stand, also for a page that was away. */
+export interface MashupState {
+  making: Making | null;
+  /** Stays, and can be played, until the next one is ready. */
+  made: Mashup | null;
+  /** The kind of error. */
+  failed: string | null;
 }
 
 export type MashupNote =
@@ -186,14 +262,22 @@ export interface MashupNames {
   kinds: Record<string, string>;
 }
 
-export type MashupStep = "listen" | "split" | "plan" | "render";
+export type MashupStep = "listen" | "split" | "study" | "plan" | "render";
 
 export interface DjCommands {
-  /** Takes up to a few minutes when the songs have to be split first. Null if it was cancelled. */
-  dj_mashup: [{ songs: [Id, Id]; wish: Wish; split: boolean }, Mashup | null];
+  /** Returns at once, and calls off the one before. */
+  dj_mashup: [{ songs: Id[]; wish: Wish; split: boolean; place?: MashupPlace }, void];
+  /** Calls off what is being made, but keeps what there is. */
   dj_cancel_mashup: [{}, void];
-  /** Plays as the sound "mashup". */
-  dj_play_mashup: [{ at: number; toOthers: boolean }, void];
+  dj_mashup_state: [{}, MashupState];
+  /** Guesses how many seconds it takes. */
+  dj_mashup_time: [{ songs: Id[]; split: boolean; seconds?: number | null }, number];
+  /** Stops it and deletes it. */
+  dj_forget_mashup: [{}, void];
+  /** On the desk, so whoever hears the decks hears it too. */
+  dj_play_mashup: [{ at: number }, void];
+  dj_pause_mashup: [{ paused: boolean }, void];
+  dj_stop_mashup: [{}, void];
   /** Opens it in the sound editor, with a track for each voice and each instrument. */
   dj_edit_mashup: [{ names: MashupNames }, unknown];
   dj_export_mashup: [{ path: string }, void];
@@ -211,7 +295,18 @@ export interface DjCommands {
   /** Downloads something that was found online. */
   dj_add_hit: [{ hit: SoundHit }, DjSong];
   dj_add_draft: [{ id: Id }, DjSong];
+  /** Deletes everything Yapdeck has of a song, but never a file of the user's own. */
   dj_remove: [{ ids: Id[] }, void];
+  /** Takes over an edit, or the song as it was. It is listened to again after that. */
+  dj_edit_song: [{ id: Id; edit: ClipEdit | null }, DjSong];
+  /** Plays it as the sound "dj-edit", in the headphones. */
+  dj_try_edit: [{ id: Id; edit: ClipEdit }, void];
+  /** Peaks of the untouched song, 0 to 1. */
+  dj_song_wave: [{ id: Id; count: number }, { duration: number; bars: number[] }];
+  /** Twice the tempo, or half of it, when it was heard wrong. */
+  dj_song_pace: [{ id: Id; twice: boolean }, DjSong];
+  /** The song as a sound that can be tried, added or edited. */
+  dj_draft_song: [{ id: Id }, Draft];
   dj_rename: [{ id: Id; title: string; artist: string | null }, DjSong];
   dj_set_queue: [{ queue: Id[]; endless: boolean }, void];
   /** An order in which each song goes well into the next. */
@@ -222,6 +317,10 @@ export interface DjCommands {
   dj_wave: [{ id: Id }, ArrayBuffer];
   /** Slow the first time. */
   dj_load: [{ deck: Side; id: Id }, void];
+  /** A ready-made look on the whole deck, or none. Heard at once. */
+  dj_look: [{ deck: Side; look: string | null }, void];
+  /** Effects of one's own on the whole deck, live. */
+  dj_effects: [{ deck: Side; effects: EffectConfig[] }, void];
   dj_pad: [{ id: Id; onBeat: boolean }, void];
   dj_to_others: [{ on: boolean }, void];
   dj_record: [{}, void];
@@ -245,7 +344,7 @@ export interface DjEvents {
   djListening: { left: number };
   djQueue: Id[];
   djPlaying: boolean;
-  djMashup: { step: MashupStep; progress: number };
+  djMashup: MashupState;
   /** How far a song has been split, or null when that is over. */
   djSplit: { id: Id; progress: number | null };
   /** How much of what splits songs was downloaded, 0 to 1. */

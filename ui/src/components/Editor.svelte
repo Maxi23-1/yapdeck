@@ -4,7 +4,8 @@
   import { call } from "../lib/bridge";
   import { clock, maybe, number, t } from "../lib/i18n.svelte";
   import { PALETTE } from "../lib/palette";
-  import { app, attempt, replaceSound, soundColor, toast } from "../lib/state.svelte";
+  import type { DjSong } from "../dj/api";
+  import { app, attempt, replaceSound, soundColor, stopSound, toast } from "../lib/state.svelte";
   import ChainEditor from "./ChainEditor.svelte";
   import EmojiPicker from "./EmojiPicker.svelte";
   import Hotkey from "./Hotkey.svelte";
@@ -14,15 +15,29 @@
   import Toggle from "./Toggle.svelte";
   import Trimmer from "./Trimmer.svelte";
 
-  let { sound, draft, onclose }: { sound?: Sound; draft?: Draft; onclose: () => void } = $props();
+  let {
+    sound,
+    draft,
+    song,
+    onclose,
+    onsaved,
+  }: {
+    sound?: Sound;
+    draft?: Draft;
+    /** One for the decks, which others only hear on them. */
+    song?: DjSong;
+    onclose: () => void;
+    onsaved?: (song: DjSong) => void;
+  } = $props();
 
   // The dialog is rebuilt for every sound, so these are only ever read once.
   // svelte-ignore state_referenced_locally
-  const id: Id = sound?.id ?? draft!.id;
+  const subject = (sound ?? draft ?? song)!;
+  const id: Id = subject.id;
   // svelte-ignore state_referenced_locally
-  const from = sound?.edit;
+  const from = sound?.edit ?? song?.edit;
   // svelte-ignore state_referenced_locally
-  let title = $state(sound?.title ?? draft!.title);
+  let title = $state(subject.title);
 
   const blank = (): ClipEdit => ({ start: 0, end: null, fade_in: 0, fade_out: 0, speed: 1, pitch: 0, reverse: false, effects: [] });
   let edit = $state<ClipEdit>(from ? structuredClone(from) : blank());
@@ -37,7 +52,7 @@
 
   // Enough detail to zoom into a song, without sending a megabyte for one.
   // svelte-ignore state_referenced_locally
-  attempt(call("waveform", { id, count: Math.min(24000, Math.max(800, Math.round((sound?.duration ?? draft!.duration) * 120))) })).then(
+  attempt(call(song ? "dj_song_wave" : "waveform", { id, count: Math.min(24000, Math.max(800, Math.round(subject.duration * 120))) })).then(
     (found) => found && (wave = found),
   );
 
@@ -45,7 +60,9 @@
   const untouched = $derived(JSON.stringify(edit) === JSON.stringify(blank()));
   const color = $derived(sound ? soundColor(sound) : PALETTE[collections[0] ? app.collectionById.get(collections[0])!.color : 0]);
 
-  const now = $derived(app.playing.findLast((item) => item.sound === id || !app.byId.has(item.sound)));
+  /** What playback calls a song that is being tried. */
+  const TRIED = "dj-edit";
+  const now = $derived(app.playing.findLast((item) => (song ? item.sound === TRIED : item.sound === id || !app.byId.has(item.sound))));
   const cursor = $derived(
     now && wave
       ? edit.reverse
@@ -73,13 +90,23 @@
   }
 
   function listen(toOthers: boolean) {
-    call("stop_all").catch(() => {});
-    attempt(call("preview_edit", { id, edit: snapshot(), toOthers }));
+    silence();
+    attempt(song ? call("dj_try_edit", { id, edit: snapshot() }) : call("preview_edit", { id, edit: snapshot(), toOthers }));
   }
+
+  /** The decks go on while a song is tried. */
+  const silence = () => (song ? stopSound(TRIED) : call("stop_all").catch(() => {}));
 
   async function save() {
     busy = true;
     const final = untouched ? null : snapshot();
+    if (song) {
+      const saved = await attempt(call("dj_edit_song", { id, edit: final }));
+      busy = false;
+      if (!saved) return;
+      onsaved?.(saved);
+      return onclose();
+    }
     const saved = sound
       ? await attempt(call("apply_edit", { id, edit: final }))
       : await attempt(call("add_draft", { id, options: { title: title.trim() || draft!.title, collections, emoji, hotkey, edit: final } }));
@@ -87,20 +114,20 @@
     if (!saved) return;
     if (sound) replaceSound(saved);
     else toast(t("sounds.added", { title: saved.title }));
-    call("stop_all").catch(() => {});
+    silence();
     onclose();
   }
 
   function cancel() {
-    call("stop_all").catch(() => {});
+    silence();
     if (draft) call("drop_draft", { id }).catch(() => {});
     onclose();
   }
 
-  onDestroy(() => call("stop_all").catch(() => {}));
+  onDestroy(silence);
 </script>
 
-<Modal title={sound ? t("editor.title", { title: sound.title }) : t("editor.new")} width={900} onclose={cancel}>
+<Modal title={draft ? t("editor.new") : t("editor.title", { title: subject.title })} width={900} onclose={cancel}>
   {#if draft}
     <div class="identity">
       <button class="emoji" style:background={color} aria-label={t("sound.emoji")} onclick={() => (picking = !picking)}>
@@ -130,11 +157,11 @@
 
   <div class="transport">
     {#if now}
-      <button class="btn main" onclick={() => call("stop_all")}><Icon name="stop" />{t("action.stop")}</button>
+      <button class="btn main" onclick={silence}><Icon name="stop" />{t("action.stop")}</button>
     {:else}
       <button class="btn main" onclick={() => listen(false)}><Icon name="play" />{t("editor.listen")}</button>
     {/if}
-    <button class="btn" onclick={() => listen(true)}><Icon name="people" />{t("editor.tryOthers")}</button>
+    {#if !song}<button class="btn" onclick={() => listen(true)}><Icon name="people" />{t("editor.tryOthers")}</button>{/if}
     <span class="grow"></span>
     <span class="dim num">{t("editor.length", { time: length >= 60 ? clock(length) : `${number(length, 1)} s` })}</span>
     <button class="btn bare" disabled={untouched} onclick={() => ((edit = blank()), (preset = null))}><Icon name="reset" />{t("action.reset")}</button>
@@ -187,7 +214,7 @@
   {#snippet footer()}
     <button class="btn bare" onclick={cancel}>{t("action.cancel")}</button>
     <button class="btn main" disabled={busy || length < 0.05} onclick={save}>
-      {busy ? t("editor.saving") : sound ? t("action.save") : t("editor.add")}
+      {busy ? t("editor.saving") : draft ? t("editor.add") : t("action.save")}
     </button>
   {/snippet}
 </Modal>

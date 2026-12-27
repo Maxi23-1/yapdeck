@@ -3,11 +3,12 @@
 
 import { app } from "../lib/state.svelte";
 import type { Side } from "./api";
-import { act, decks, freeSide, load } from "./decks.svelte";
+import { act, decks, load, mix } from "./decks.svelte";
+import { freeSide } from "./rules";
 
 type Run = (down: boolean) => void;
 
-/** For each deck: play, cue, sync, loop, echo, roll, brake, spin, back, ahead, bass, voice. */
+/** For each hand: play, cue, sync, loop, echo, roll, brake, spin, back, ahead, bass, voice. */
 const LAYOUT: [Record<string, string>, Record<string, string>] = [
   { play: "KeyA", cue: "KeyS", sync: "KeyD", loop: "KeyF", echo: "KeyQ", roll: "KeyW", brake: "KeyE", spin: "KeyR", back: "KeyZ", ahead: "KeyX", bass: "KeyC", voice: "KeyV", hot: "Digit1 Digit2 Digit3 Digit4" },
   { play: "KeyL", cue: "KeyK", sync: "KeyJ", loop: "KeyH", echo: "KeyP", roll: "KeyO", brake: "KeyI", spin: "KeyU", back: "Comma", ahead: "Period", bass: "KeyM", voice: "KeyN", hot: "Digit7 Digit8 Digit9 Digit0" },
@@ -18,30 +19,38 @@ const add = (name: string, code: string, run: Run) => (actions[name] = { code, r
 const once = (work: () => void): Run => (down) => down && work();
 const toFull = (value: number) => (value > 0.02 ? 0 : 1);
 
-for (const side of [0, 1] as Side[]) {
+// Two hands for up to four decks: each plays the one that was touched last on its side.
+for (const side of [0, 1] as const) {
   const keys = LAYOUT[side];
-  const deck = () => decks.state.decks[side];
-  add(`play${side}`, keys.play, once(() => act({ do: "toggle", deck: side })));
-  add(`cue${side}`, keys.cue, (down) => act({ do: "cue", deck: side, down }));
-  add(`sync${side}`, keys.sync, once(() => act({ do: "sync", deck: side, on: !deck().sync })));
-  add(`loop${side}`, keys.loop, once(() => act({ do: "loop", deck: side, beats: deck().looped ? null : deck().loopBeats })));
-  add(`echo${side}`, keys.echo, (on) => act({ do: "effect", deck: side, effect: "echo", on, amount: null }));
-  add(`roll${side}`, keys.roll, (down) => act({ do: "roll", deck: side, beats: down ? 0.5 : null }));
-  add(`brake${side}`, keys.brake, once(() => act({ do: "brake", deck: side })));
-  add(`spin${side}`, keys.spin, once(() => act({ do: "spin", deck: side })));
-  add(`back${side}`, keys.back, once(() => act({ do: "skip", deck: side, beats: -4 })));
-  add(`ahead${side}`, keys.ahead, once(() => act({ do: "skip", deck: side, beats: 4 })));
-  add(`bass${side}`, keys.bass, once(() => act({ do: "band", deck: side, band: 0, value: toFull(deck().bands[0]) })));
-  add(`voice${side}`, keys.voice, once(() => act({ do: "part", deck: side, part: 0, value: toFull(deck().parts[0]) })));
-  keys.hot.split(" ").forEach((code, index) => add(`hot${side}${index}`, code, once(() => act({ do: "hot", deck: side, index }))));
+  const on = () => decks.hands[side];
+  const deck = () => decks.state.decks[on()];
+  add(`play${side}`, keys.play, once(() => act({ do: "toggle", deck: on() })));
+  add(`cue${side}`, keys.cue, (down) => act({ do: "cue", deck: on(), down }));
+  add(`sync${side}`, keys.sync, once(() => act({ do: "sync", deck: on(), on: !deck().sync })));
+  add(`loop${side}`, keys.loop, once(() => act({ do: "loop", deck: on(), beats: deck().looped ? null : deck().loopBeats })));
+  add(`echo${side}`, keys.echo, (down) => act({ do: "effect", deck: on(), effect: "echo", on: down, amount: null }));
+  add(`roll${side}`, keys.roll, (down) => act({ do: "roll", deck: on(), beats: down ? 0.5 : null }));
+  add(`brake${side}`, keys.brake, once(() => act({ do: "brake", deck: on() })));
+  add(`spin${side}`, keys.spin, once(() => act({ do: "spin", deck: on() })));
+  add(`back${side}`, keys.back, once(() => act({ do: "skip", deck: on(), beats: -4 })));
+  add(`ahead${side}`, keys.ahead, once(() => act({ do: "skip", deck: on(), beats: 4 })));
+  add(`bass${side}`, keys.bass, once(() => act({ do: "band", deck: on(), band: 0, value: toFull(deck().bands[0]) })));
+  add(`voice${side}`, keys.voice, once(() => act({ do: "part", deck: on(), part: 0, value: toFull(deck().parts[0]) })));
+  keys.hot.split(" ").forEach((code, index) => add(`hot${side}${index}`, code, once(() => act({ do: "hot", deck: on(), index }))));
 }
 const slide = (by: number) => act({ do: "fader", value: Math.min(1, Math.max(0, decks.state.fader + by)) });
-add("mix", "Space", once(() => act({ do: "mix", style: decks.style, beats: null })));
-add("drop", "KeyB", (down) => act({ do: "drop", down }));
+const change = (hand: 0 | 1) => once(() => {
+  if (decks.state.count === 4) decks.hands[hand] = ((decks.hands[hand] + 2) % 4) as Side;
+});
+add("other0", "KeyT", change(0));
+add("other1", "KeyY", change(1));
+add("weave", "KeyG", once(() => act({ do: "weave", on: !decks.state.weave })));
+add("mix", "Space", once(mix));
+add("drop", "KeyB", (down) => act({ do: "drop", down, kind: down ? decks.drop : null }));
 add("left", "ArrowLeft", (down) => down && slide(-0.1));
 add("right", "ArrowRight", (down) => down && slide(0.1));
 add("calm", "Escape", once(() => act({ do: "calm" })));
-add("load", "Enter", once(() => decks.picked && load(freeSide(), decks.picked)));
+add("load", "Enter", once(() => decks.picked && load(freeSide(decks.state), decks.picked)));
 
 const byCode = new Map(Object.entries(actions).map(([name, action]) => [action.code, { name, ...action }]));
 const SYMBOLS: Record<string, string> = { Space: "␣", ArrowLeft: "←", ArrowRight: "→", Escape: "Esc", Enter: "↵", Comma: ",", Period: "." };
@@ -49,6 +58,9 @@ const SYMBOLS: Record<string, string> = { Space: "␣", ArrowLeft: "←", ArrowR
 let printed = $state.raw<Map<string, string>>(new Map());
 let shown = $state(false);
 let pinned = $state(false);
+
+/** What is printed on the key of something on a deck, if a hand is there. */
+export const deckHint = (name: string, side: Side, more = "") => (decks.hands[side % 2] === side ? hint(`${name}${side % 2}${more}`) : "");
 
 /** What is printed on the key of an action, while the keys are being shown. */
 export function hint(name: string): string {
@@ -76,7 +88,7 @@ export function listenToKeys(): () => void {
       event.preventDefault();
       return;
     }
-    if (event.ctrlKey || event.metaKey || event.altKey || app.sheet || isTyping(event.target)) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || app.sheet || isTyping(event.target) || decks.mashing) return;
     const action = byCode.get(event.code);
     if (!action) return;
     // Moving through a list or pressing a focused button keeps its usual meaning.
