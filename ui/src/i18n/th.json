@@ -117,6 +117,7 @@
   "collection.hotkey": "ปุ่มลัดสำหรับเสียงสุ่ม",
   "collection.delete": "ลบคอลเลกชัน",
   "collection.remove": "นำออกจาก {name}",
+  "collection.share": "แชร์คอลเลกชัน",
 
   "dock.more_other": "และอีก {count} รายการ",
   "volume.me": "เสียง สำหรับคุณ",
@@ -966,5 +967,27 @@
   "bulk.effectAbout": "คงการตัดของเสียงแต่ละเสียงไว้",
   "bulk.working": "{done} จาก {total}",
   "bulk.removeHotkeys": "ลบปุ่มลัดของเสียงเหล่านั้น",
-  "bulk.favorite": "รายการโปรด"
+  "bulk.favorite": "รายการโปรด",
+
+  "noise.title": "ลดเสียงรบกวน",
+  "noise.about": "ตัดเสียงรบกวนรอบตัวออกจากเสียงของคุณ ก่อนที่คนอื่นจะได้ยิน ในทุกแอป",
+  "noise.off": "ปิด",
+  "noise.offAbout": "ไมค์ของคุณตามที่เป็นอยู่",
+  "noise.light": "เบา",
+  "noise.lightAbout": "สำหรับพัดลมและเสียงหึ่ง ใช้พลังงานน้อยมาก ตัวกรอง WebRTC ของการโทรบนเว็บ",
+  "noise.balanced": "สมดุล",
+  "noise.balancedAbout": "สำหรับเสียงรบกวนส่วนใหญ่ โครงข่ายประสาทเทียมขนาดเล็ก RNNoise",
+  "noise.strong": "แรง",
+  "noise.strongAbout": "สำหรับคีย์บอร์ด สุนัข และการจราจร AI ที่ก้าวหน้าที่สุด DeepFilterNet",
+  "noise.strength": "เสียงรบกวนที่จะตัด",
+  "noise.strengthAbout": "ลดลงถ้าเสียงของคุณฟังอู้อี้",
+  "noise.silence": "เงียบเมื่อฉันไม่ได้พูด",
+  "noise.silenceAbout": "ปิดไมค์ระหว่างประโยค",
+  "noise.tip": "ปิดการลดเสียงรบกวนใน Discord และแอปอื่น เพราะแอปจะมองว่าเสียงของคุณเป็นเสียงรบกวนแล้วตัดทิ้ง",
+
+  "share.action": "แชร์",
+  "share.done": "บันทึกแล้ว ส่งไฟล์ให้เพื่อนของคุณ ไฟล์นี้เปิดด้วย Yapdeck ได้",
+
+  "pack.title": "คอลเลกชันที่แชร์",
+  "pack.known": "คุณมีเสียงทั้งหมดนี้อยู่แล้ว"
 }

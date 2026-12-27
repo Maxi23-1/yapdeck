@@ -132,6 +132,7 @@
   "collection.hotkey": "Гаряча клавіша для випадкового звуку",
   "collection.delete": "Видалити підбірку",
   "collection.remove": "Прибрати з «{name}»",
+  "collection.share": "Поділитися підбіркою",
 
   "dock.more_one": "і ще {count}",
   "dock.more_few": "і ще {count}",
@@ -999,5 +1000,27 @@
   "bulk.effectAbout": "Зберігає обрізку кожного звуку.",
   "bulk.working": "{done} з {total}",
   "bulk.removeHotkeys": "Видалити їхні гарячі клавіші",
-  "bulk.favorite": "Обране"
+  "bulk.favorite": "Обране",
+
+  "noise.title": "Шумозаглушення",
+  "noise.about": "Прибирає фоновий шум з твого голосу, перш ніж його почують інші, у будь-якому застосунку.",
+  "noise.off": "Вимк.",
+  "noise.offAbout": "Мікрофон як є.",
+  "noise.light": "Легке",
+  "noise.lightAbout": "Для вентиляторів і гулу. Майже не витрачає ресурсів. Фільтр WebRTC з веб-дзвінків.",
+  "noise.balanced": "Збалансоване",
+  "noise.balancedAbout": "Для більшості шумів. Невелика нейромережа, RNNoise.",
+  "noise.strong": "Сильне",
+  "noise.strongAbout": "Для клавіатури, собак і вулиці. Найпросунутіший ШІ, DeepFilterNet.",
+  "noise.strength": "Шум для видалення",
+  "noise.strengthAbout": "Зменш, якщо голос звучить глухо.",
+  "noise.silence": "Тиша, коли я не говорю",
+  "noise.silenceAbout": "Вимикає мікрофон між фразами.",
+  "noise.tip": "Вимкни шумозаглушення в Discord та інших застосунках. Воно вважає твої звуки шумом і обрізає їх.",
+
+  "share.action": "Поділитися",
+  "share.done": "Збережено. Надішли файл друзям: він відкривається в Yapdeck.",
+
+  "pack.title": "Спільна підбірка",
+  "pack.known": "У тебе вже є всі ці звуки."
 }

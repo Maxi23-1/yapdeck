@@ -361,8 +361,8 @@ impl Mixer {
 
     /// Drops the filter, and the memory it takes, if it is not the one in the settings.
     fn keep_noise_filter(&mut self, settings: &NoiseSettings) {
-        let wrong = |filter: &Box<NoiseFilter>| settings.mode != Some(filter.mode());
-        if self.noise.as_ref().is_some_and(wrong) {
+        let mode = self.noise.as_ref().map(|filter| filter.mode());
+        if mode.is_some() && mode != settings.mode {
             self.noise = None;
             self.measure_delay();
         }

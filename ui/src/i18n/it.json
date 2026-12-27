@@ -119,6 +119,7 @@
   "collection.hotkey": "Scorciatoia per un suono a caso",
   "collection.delete": "Elimina raccolta",
   "collection.remove": "Rimuovi da {name}",
+  "collection.share": "Condividi raccolta",
   "dock.more_one": "e altri {count}",
   "dock.more_many": "e altri {count}",
   "dock.more_other": "e altri {count}",
@@ -958,5 +959,27 @@
   "bulk.effectAbout": "Mantiene il taglio di ogni suono.",
   "bulk.working": "{done} di {total}",
   "bulk.removeHotkeys": "Rimuovi le loro scorciatoie",
-  "bulk.favorite": "Preferiti"
+  "bulk.favorite": "Preferiti",
+
+  "noise.title": "Riduzione del rumore",
+  "noise.about": "Toglie il rumore intorno a te dalla tua voce prima che lo sentano gli altri, in ogni app.",
+  "noise.off": "Disattivata",
+  "noise.offAbout": "Il tuo microfono così com'è.",
+  "noise.light": "Leggera",
+  "noise.lightAbout": "Per ventole e ronzii. Consuma quasi nulla. Il filtro WebRTC delle chiamate web.",
+  "noise.balanced": "Bilanciata",
+  "noise.balancedAbout": "Per la maggior parte dei rumori. Una piccola rete neurale, RNNoise.",
+  "noise.strong": "Forte",
+  "noise.strongAbout": "Per tastiere, cani e traffico. L'IA più avanzata, DeepFilterNet.",
+  "noise.strength": "Rumore da eliminare",
+  "noise.strengthAbout": "Abbassalo se la tua voce suona ovattata.",
+  "noise.silence": "Silenzio quando non parlo",
+  "noise.silenceAbout": "Chiude il microfono tra una frase e l'altra.",
+  "noise.tip": "Disattiva la riduzione del rumore in Discord e in altre app. Scambia i tuoi suoni per rumore e li taglia.",
+
+  "share.action": "Condividi",
+  "share.done": "Salvato. Manda il file ai tuoi amici: si apre con Yapdeck.",
+
+  "pack.title": "Raccolta condivisa",
+  "pack.known": "Hai già tutti questi suoni."
 }

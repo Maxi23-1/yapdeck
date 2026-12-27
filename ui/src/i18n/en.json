@@ -122,6 +122,7 @@
   "collection.hotkey": "Hotkey for a random sound",
   "collection.delete": "Delete collection",
   "collection.remove": "Remove from {name}",
+  "collection.share": "Share collection",
 
   "dock.more_one": "and {count} more",
   "dock.more_other": "and {count} more",
@@ -483,5 +484,27 @@
   "bulk.effectAbout": "Keeps the trim of each sound.",
   "bulk.working": "{done} of {total}",
   "bulk.removeHotkeys": "Remove their hotkeys",
-  "bulk.favorite": "Favorites"
+  "bulk.favorite": "Favorites",
+
+  "noise.title": "Noise suppression",
+  "noise.about": "Takes the noise around you out of your voice before others hear it, in every app.",
+  "noise.off": "Off",
+  "noise.offAbout": "Your microphone as it is.",
+  "noise.light": "Light",
+  "noise.lightAbout": "For fans and hum. Uses almost no power. The WebRTC filter of web calls.",
+  "noise.balanced": "Balanced",
+  "noise.balancedAbout": "For most noises. A small neural network, RNNoise.",
+  "noise.strong": "Strong",
+  "noise.strongAbout": "For keyboards, dogs and traffic. The most advanced AI, DeepFilterNet.",
+  "noise.strength": "Noise to remove",
+  "noise.strengthAbout": "Lower it if your voice sounds muffled.",
+  "noise.silence": "Silence when I'm not talking",
+  "noise.silenceAbout": "Closes your microphone between sentences.",
+  "noise.tip": "Turn off noise suppression in Discord and other apps. It mistakes your sounds for noise and cuts them.",
+
+  "share.action": "Share",
+  "share.done": "Saved. Send the file to your friends: it opens with Yapdeck.",
+
+  "pack.title": "Shared collection",
+  "pack.known": "You already have all of these sounds."
 }

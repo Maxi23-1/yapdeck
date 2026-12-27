@@ -53,6 +53,7 @@
   "sounds.selectHint": "Pulsa los sonidos que quieras cambiar.",
   "sounds.changed_one": "{count} sonido cambiado",
   "sounds.changed_other": "{count} sonidos cambiados",
+  "sounds.changed_many": "{count} sonidos cambiados",
   "sort.label": "Ordenar",
   "sort.added": "Más nuevos primero",
   "sort.title": "Nombre",
@@ -118,6 +119,7 @@
   "collection.hotkey": "Atajo para un sonido al azar",
   "collection.delete": "Eliminar colección",
   "collection.remove": "Quitar de {name}",
+  "collection.share": "Compartir colección",
   "dock.more_one": "y {count} más",
   "dock.more_many": "y {count} más",
   "dock.more_other": "y {count} más",
@@ -957,5 +959,27 @@
   "bulk.effectAbout": "Respeta el recorte de cada sonido.",
   "bulk.working": "{done} de {total}",
   "bulk.removeHotkeys": "Quitar sus atajos",
-  "bulk.favorite": "Favoritos"
+  "bulk.favorite": "Favoritos",
+
+  "noise.title": "Supresión de ruido",
+  "noise.about": "Quita el ruido de fondo de tu voz antes de que los demás te oigan, en todas las apps.",
+  "noise.off": "Desactivada",
+  "noise.offAbout": "Tu micro tal como es.",
+  "noise.light": "Ligera",
+  "noise.lightAbout": "Para ventiladores y zumbidos. Casi no consume. El filtro WebRTC de las llamadas web.",
+  "noise.balanced": "Equilibrada",
+  "noise.balancedAbout": "Para casi todos los ruidos. Una red neuronal pequeña, RNNoise.",
+  "noise.strong": "Fuerte",
+  "noise.strongAbout": "Para teclados, perros y tráfico. La IA más avanzada, DeepFilterNet.",
+  "noise.strength": "Ruido a quitar",
+  "noise.strengthAbout": "Bájalo si tu voz suena apagada.",
+  "noise.silence": "Silencio cuando no hablo",
+  "noise.silenceAbout": "Cierra tu micro entre frases.",
+  "noise.tip": "Desactiva la supresión de ruido de Discord y otras apps. Confunde tus sonidos con ruido y los corta.",
+
+  "share.action": "Compartir",
+  "share.done": "Guardado. Envía el archivo a tus amigos: se abre con Yapdeck.",
+
+  "pack.title": "Colección compartida",
+  "pack.known": "Ya tienes todos estos sonidos."
 }

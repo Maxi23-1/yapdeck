@@ -142,6 +142,7 @@
   "collection.hotkey": "اختصار لصوت عشوائي",
   "collection.delete": "حذف المجموعة",
   "collection.remove": "إزالة من {name}",
+  "collection.share": "مشاركة المجموعة",
 
   "dock.more_zero": "و{count} أخرى",
   "dock.more_one": "و{count} أخرى",
@@ -1021,5 +1022,27 @@
   "bulk.effectAbout": "يحتفظ بقص كل صوت.",
   "bulk.working": "{done} من {total}",
   "bulk.removeHotkeys": "احذف اختصاراتها",
-  "bulk.favorite": "المفضلة"
+  "bulk.favorite": "المفضلة",
+
+  "noise.title": "إزالة الضوضاء",
+  "noise.about": "يزيل الضوضاء من حولك من صوتك قبل أن يسمعها الآخرون، في كل التطبيقات.",
+  "noise.off": "إيقاف",
+  "noise.offAbout": "ميكروفونك كما هو.",
+  "noise.light": "خفيف",
+  "noise.lightAbout": "للمراوح والطنين. يستهلك القليل جدًا من الطاقة. مرشح WebRTC في المكالمات عبر الإنترنت.",
+  "noise.balanced": "متوازن",
+  "noise.balancedAbout": "لمعظم الضوضاء. شبكة عصبية صغيرة، RNNoise.",
+  "noise.strong": "قوي",
+  "noise.strongAbout": "للوحات المفاتيح والكلاب والمرور. أحدث الذكاء الاصطناعي، DeepFilterNet.",
+  "noise.strength": "الضوضاء المراد إزالتها",
+  "noise.strengthAbout": "اخفضها إذا بدا صوتك مكتومًا.",
+  "noise.silence": "الصمت عندما لا أتكلم",
+  "noise.silenceAbout": "يغلق ميكروفونك بين الجمل.",
+  "noise.tip": "أوقف إزالة الضوضاء في Discord والتطبيقات الأخرى. فهو يعتبر أصواتك ضوضاء ويقطعها.",
+
+  "share.action": "مشاركة",
+  "share.done": "تم الحفظ. أرسل الملف إلى أصدقائك: يُفتح باستخدام Yapdeck.",
+
+  "pack.title": "مجموعة مشتركة",
+  "pack.known": "لديك بالفعل كل هذه الأصوات."
 }

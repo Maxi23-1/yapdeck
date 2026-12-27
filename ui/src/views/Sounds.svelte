@@ -16,7 +16,8 @@
   type Shelf = "all" | "favorites" | "unsorted" | Id;
   type Order = "added" | "title" | "plays" | "recent" | "duration";
 
-  let shelf = $state<Shelf>("all");
+  // It may have been deleted while another page was open.
+  const shelf = $derived<Shelf>(["favorites", "unsorted"].includes(app.shelf) || app.collectionById.has(app.shelf) ? app.shelf : "all");
   let query = $state("");
   let order = $state<Order>("added");
   let selected = $state.raw<Set<Id>>(new Set());
@@ -215,6 +216,11 @@
     if (path) await attempt(call("export_sounds", { ids, path }));
   }
 
+  async function share(item: Collection) {
+    const path = await pickSavePath(item.name.replace(/[<>:"/\\|?*]/g, "_"), "yappack");
+    if (path && (await attempt(call("share_sounds", { ids: [], collection: item.id, path }).then(() => true)))) toast(t("share.done"));
+  }
+
   function collectionItems(ids: Id[]): MenuItem[] {
     const sounds = ids.map((id) => app.byId.get(id)).filter((sound) => !!sound);
     return [
@@ -355,13 +361,14 @@
     return [
       { label: t("action.edit"), icon: "pencil", run: () => (app.sheet = { type: "collection", collection: item }) },
       { label: t("collection.random"), icon: "shuffle", run: () => attempt(call("play_random", { collection: item.id })) },
+      ...(counts.get(item.id) ? [{ label: t("collection.share"), icon: "share" as const, run: () => share(item) }] : []),
       {
         label: t("collection.delete"),
         icon: "trash",
         danger: true,
         divided: true,
         run: async () => {
-          if (shelf === item.id) shelf = "all";
+          if (shelf === item.id) app.shelf = "all";
           await attempt(call("delete_collection", { id: item.id }));
         },
       },
@@ -452,7 +459,7 @@
     class={["shelf", { over: drag?.over === id }]}
     aria-current={shelf === id && !words.length ? "true" : undefined}
     data-shelf={app.collectionById.has(id) ? id : undefined}
-    onclick={() => ((shelf = id), (query = ""), clear())}
+    onclick={() => ((app.shelf = id), (query = ""), clear())}
     oncontextmenu={(event) => {
       const item = app.collectionById.get(id);
       if (item) openMenu(event, () => shelfMenu(item), true);
@@ -526,6 +533,9 @@
           <div class="heading">
             <h1 class="clip" dir="auto">{title}</h1>
             <span class="dim num">{tn("sounds.count", shown.length)}</span>
+            {#if collection && !words.length}
+              <button class="btn small" title={t("collection.share")} onclick={() => share(collection)}><Icon name="share" size={16} />{t("share.action")}</button>
+            {/if}
           </div>
         {/snippet}
         {#snippet item(sound: Sound)}
@@ -743,6 +753,10 @@
     align-items: baseline;
     gap: 12px;
     padding: 8px 0 16px;
+  }
+  .heading .btn {
+    align-self: center;
+    margin-inline-start: auto;
   }
   .empty {
     flex: 1;

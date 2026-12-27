@@ -114,6 +114,7 @@
   "collection.hotkey": "Sneltoets voor een willekeurig geluid",
   "collection.delete": "Verzameling verwijderen",
   "collection.remove": "Uit {name} halen",
+  "collection.share": "Verzameling delen",
   "dock.more_one": "en {count} meer",
   "dock.more_other": "en {count} meer",
   "volume.me": "Geluiden, voor jou",
@@ -947,5 +948,27 @@
   "bulk.effectAbout": "Behoudt de knipbewerking van elk geluid.",
   "bulk.working": "{done} van {total}",
   "bulk.removeHotkeys": "Hun sneltoetsen verwijderen",
-  "bulk.favorite": "Favorieten"
+  "bulk.favorite": "Favorieten",
+
+  "noise.title": "Ruisonderdrukking",
+  "noise.about": "Haalt het geluid om je heen uit je stem voordat anderen het horen, in elke app.",
+  "noise.off": "Uit",
+  "noise.offAbout": "Je microfoon zoals hij is.",
+  "noise.light": "Licht",
+  "noise.lightAbout": "Voor ventilatoren en gezoem. Gebruikt bijna geen stroom. Het WebRTC-filter van webgesprekken.",
+  "noise.balanced": "Gebalanceerd",
+  "noise.balancedAbout": "Voor de meeste geluiden. Een klein neuraal netwerk, RNNoise.",
+  "noise.strong": "Sterk",
+  "noise.strongAbout": "Voor toetsenborden, honden en verkeer. De meest geavanceerde AI, DeepFilterNet.",
+  "noise.strength": "Ruis om weg te halen",
+  "noise.strengthAbout": "Zet het lager als je stem gedempt klinkt.",
+  "noise.silence": "Stil als ik niet praat",
+  "noise.silenceAbout": "Sluit je microfoon tussen zinnen.",
+  "noise.tip": "Zet ruisonderdrukking uit in Discord en andere apps. Die ziet je geluiden als ruis en knipt ze weg.",
+
+  "share.action": "Delen",
+  "share.done": "Opgeslagen. Stuur het bestand naar je vrienden: het opent met Yapdeck.",
+
+  "pack.title": "Gedeelde verzameling",
+  "pack.known": "Je hebt al deze geluiden."
 }

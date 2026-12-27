@@ -119,6 +119,7 @@
   "collection.hotkey": "Atalho para um som aleatório",
   "collection.delete": "Excluir coleção",
   "collection.remove": "Remover de {name}",
+  "collection.share": "Compartilhar coleção",
   "dock.more_one": "e mais {count}",
   "dock.more_many": "e mais {count}",
   "dock.more_other": "e mais {count}",
@@ -958,5 +959,27 @@
   "bulk.effectAbout": "Mantém o corte de cada som.",
   "bulk.working": "{done} de {total}",
   "bulk.removeHotkeys": "Remover os atalhos",
-  "bulk.favorite": "Favoritos"
+  "bulk.favorite": "Favoritos",
+
+  "noise.title": "Supressão de ruído",
+  "noise.about": "Tira o ruído ao redor da sua voz antes que os outros ouçam, em todos os apps.",
+  "noise.off": "Desligada",
+  "noise.offAbout": "Seu microfone do jeito que está.",
+  "noise.light": "Leve",
+  "noise.lightAbout": "Para ventiladores e zumbidos. Quase não consome energia. O filtro WebRTC das chamadas web.",
+  "noise.balanced": "Equilibrada",
+  "noise.balancedAbout": "Para a maioria dos ruídos. Uma pequena rede neural, RNNoise.",
+  "noise.strong": "Forte",
+  "noise.strongAbout": "Para teclados, cachorros e trânsito. A IA mais avançada, DeepFilterNet.",
+  "noise.strength": "Ruído a remover",
+  "noise.strengthAbout": "Diminua se sua voz soar abafada.",
+  "noise.silence": "Silêncio quando eu não estiver falando",
+  "noise.silenceAbout": "Fecha seu microfone entre as frases.",
+  "noise.tip": "Desative a supressão de ruído do Discord e de outros apps. Ela confunde seus sons com ruído e os corta.",
+
+  "share.action": "Compartilhar",
+  "share.done": "Salvo. Envie o arquivo para seus amigos: ele abre com o Yapdeck.",
+
+  "pack.title": "Coleção compartilhada",
+  "pack.known": "Você já tem todos esses sons."
 }

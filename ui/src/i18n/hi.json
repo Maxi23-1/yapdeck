@@ -122,6 +122,7 @@
   "collection.hotkey": "किसी यादृच्छिक आवाज़ की शॉर्टकट कुंजी",
   "collection.delete": "संग्रह हटाएँ",
   "collection.remove": "{name} से हटाएँ",
+  "collection.share": "संग्रह साझा करें",
 
   "dock.more_one": "और {count} और",
   "dock.more_other": "और {count} और",
@@ -977,5 +978,27 @@
   "bulk.effectAbout": "हर आवाज़ की ट्रिम बनी रहेगी।",
   "bulk.working": "{total} में से {done}",
   "bulk.removeHotkeys": "उनकी शॉर्टकट कुंजियाँ हटाओ",
-  "bulk.favorite": "पसंदीदा"
+  "bulk.favorite": "पसंदीदा",
+
+  "noise.title": "शोर कम करना",
+  "noise.about": "तुम्हारे आसपास का शोर तुम्हारी आवाज़ से हटा देता है, इससे पहले कि दूसरे उसे सुनें, हर ऐप में।",
+  "noise.off": "बंद",
+  "noise.offAbout": "तुम्हारा माइक जैसा है वैसा।",
+  "noise.light": "हल्का",
+  "noise.lightAbout": "पंखे और भनभनाहट के लिए। लगभग बिजली नहीं लेता। वेब कॉल का WebRTC फ़िल्टर।",
+  "noise.balanced": "संतुलित",
+  "noise.balancedAbout": "ज़्यादातर शोर के लिए। एक छोटा न्यूरल नेटवर्क, RNNoise।",
+  "noise.strong": "मज़बूत",
+  "noise.strongAbout": "कीबोर्ड, कुत्तों और ट्रैफ़िक के लिए। सबसे उन्नत AI, DeepFilterNet।",
+  "noise.strength": "हटाया जाने वाला शोर",
+  "noise.strengthAbout": "अगर तुम्हारी आवाज़ दबी लगे तो इसे कम करो।",
+  "noise.silence": "जब मैं बात न करूँ तब खामोशी",
+  "noise.silenceAbout": "वाक्यों के बीच तुम्हारा माइक बंद कर देता है।",
+  "noise.tip": "Discord और दूसरे ऐप में शोर कम करना बंद करो। यह तुम्हारी आवाज़ों को शोर समझकर काट देता है।",
+
+  "share.action": "साझा करें",
+  "share.done": "सहेजा गया। फ़ाइल दोस्तों को भेजो: वह Yapdeck से खुलती है।",
+
+  "pack.title": "साझा संग्रह",
+  "pack.known": "ये सारी आवाज़ें तुम्हारे पास पहले से हैं।"
 }

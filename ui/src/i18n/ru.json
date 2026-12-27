@@ -124,6 +124,7 @@
   "collection.hotkey": "Горячая клавиша для случайного звука",
   "collection.delete": "Удалить подборку",
   "collection.remove": "Убрать из «{name}»",
+  "collection.share": "Поделиться подборкой",
   "dock.more_one": "и ещё {count}",
   "dock.more_few": "и ещё {count}",
   "dock.more_many": "и ещё {count}",
@@ -969,5 +970,27 @@
   "bulk.effectAbout": "Сохраняет обрезку каждого звука.",
   "bulk.working": "{done} из {total}",
   "bulk.removeHotkeys": "Удалить их горячие клавиши",
-  "bulk.favorite": "Избранное"
+  "bulk.favorite": "Избранное",
+
+  "noise.title": "Шумоподавление",
+  "noise.about": "Убирает фоновый шум из твоего голоса, прежде чем его услышат другие, в любом приложении.",
+  "noise.off": "Выкл.",
+  "noise.offAbout": "Микрофон как есть.",
+  "noise.light": "Лёгкое",
+  "noise.lightAbout": "Для вентиляторов и гула. Почти не расходует ресурсы. Фильтр WebRTC из веб-звонков.",
+  "noise.balanced": "Сбалансированное",
+  "noise.balancedAbout": "Для большинства шумов. Небольшая нейросеть, RNNoise.",
+  "noise.strong": "Сильное",
+  "noise.strongAbout": "Для клавиатуры, собак и улицы. Самый продвинутый ИИ, DeepFilterNet.",
+  "noise.strength": "Шум для удаления",
+  "noise.strengthAbout": "Понизь, если голос звучит глухо.",
+  "noise.silence": "Тишина, когда я не говорю",
+  "noise.silenceAbout": "Выключает микрофон между фразами.",
+  "noise.tip": "Выключи шумоподавление в Discord и других приложениях. Оно принимает твои звуки за шум и обрезает их.",
+
+  "share.action": "Поделиться",
+  "share.done": "Сохранено. Отправь файл друзьям: он открывается в Yapdeck.",
+
+  "pack.title": "Общая подборка",
+  "pack.known": "У тебя уже есть все эти звуки."
 }

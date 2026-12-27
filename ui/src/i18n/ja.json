@@ -117,6 +117,7 @@
   "collection.hotkey": "ランダム再生のホットキー",
   "collection.delete": "コレクションを削除",
   "collection.remove": "{name} から外す",
+  "collection.share": "コレクションを共有",
 
   "dock.more_other": "ほか{count}件",
   "volume.me": "サウンド（自分に）",
@@ -966,5 +967,27 @@
   "bulk.effectAbout": "各サウンドのトリミングはそのまま残ります。",
   "bulk.working": "{total}件中 {done}件",
   "bulk.removeHotkeys": "ホットキーを削除",
-  "bulk.favorite": "お気に入り"
+  "bulk.favorite": "お気に入り",
+
+  "noise.title": "ノイズ除去",
+  "noise.about": "周りの雑音を、他の人に届く前に声から取り除きます。すべてのアプリで使えます。",
+  "noise.off": "オフ",
+  "noise.offAbout": "マイクの音をそのまま使います。",
+  "noise.light": "弱",
+  "noise.lightAbout": "ファンやハム音向け。ほとんど電力を使いません。ウェブ通話のWebRTCフィルター。",
+  "noise.balanced": "標準",
+  "noise.balancedAbout": "ほとんどの雑音向け。小さなニューラルネットワーク、RNNoise。",
+  "noise.strong": "強",
+  "noise.strongAbout": "キーボード、犬、交通音向け。最も高度なAI、DeepFilterNet。",
+  "noise.strength": "除去する雑音",
+  "noise.strengthAbout": "声がこもって聞こえる場合は下げてください。",
+  "noise.silence": "話していないときは無音にする",
+  "noise.silenceAbout": "文の間はマイクを閉じます。",
+  "noise.tip": "Discordなど他のアプリのノイズ除去はオフにしてください。音を雑音と判断して切ってしまいます。",
+
+  "share.action": "共有",
+  "share.done": "保存しました。ファイルを友だちに送ってください。Yapdeckで開けます。",
+
+  "pack.title": "共有コレクション",
+  "pack.known": "これらのサウンドはすべてお持ちです。"
 }

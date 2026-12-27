@@ -145,6 +145,12 @@ export interface Settings {
   muteVoiceWhilePlaying: boolean;
   /** dB, 0 is off, up to 30 */
   duckSounds: number;
+  /** Takes background noise out of your voice. */
+  noiseFilter: "off" | "light" | "balanced" | "strong";
+  /** How much of the noise goes, 0 to 1. */
+  noiseStrength: number;
+  /** Complete silence while nobody talks. */
+  noiseSilence: boolean;
   /** ms */
   stopFade: number;
   // Playing
@@ -395,6 +401,16 @@ export type ImportItem =
   | { type: "match"; track: ImportTrack; options: AddOptions }
   | { type: "file"; path: string; options: AddOptions };
 
+/** What is inside a .yappack file. */
+export interface Pack {
+  name: string;
+  color: number;
+  emoji: string | null;
+  /** Bytes */
+  size: number;
+  sounds: { title: string; emoji: string | null; duration: number }[];
+}
+
 export interface ImportProgress {
   job: Id;
   done: number;
@@ -443,6 +459,11 @@ export interface Commands {
   apply_edit: [{ id: Id; edit: ClipEdit | null }, Sound];
   export_sounds: [{ ids: Id[]; path: string }, void];
   reveal_sound: [{ id: Id }, void];
+  /** Writes a .yappack file with a whole collection, or with `ids` if it is null. */
+  share_sounds: [{ ids: Id[]; collection: Id | null; path: string }, void];
+  read_pack: [{ path: string }, Pack];
+  /** Adds what is not there yet to the collection of the same name. Progress arrives as "import" events. */
+  add_pack: [{ path: string }, { collection: Id; adding: number; job: Id | null }];
 
   // Finding and adding
   sources: [{}, SourceInfo[]];
@@ -485,6 +506,8 @@ export interface Commands {
   import_voice: [{ path: string }, Voice];
 
   // Settings and devices
+  /** Files that were double-clicked since the last call. An "opened" event says when to ask. */
+  take_opened: [{}, string[]];
   update_settings: [{ patch: Partial<Settings> }, Settings];
   devices: [{}, Boot["devices"]];
   watch_mic: [{ on: boolean }, void];
@@ -541,6 +564,7 @@ export interface Events {
   mic: MicStatus;
   mixer: MixerState;
   import: ImportProgress;
+  opened: null;
   tools: number;
   /** A sound could not be played, a hotkey could not be registered, and so on. */
   problem: { kind: string; detail: string };

@@ -46,6 +46,8 @@ class App {
   levels = $state.raw<Levels>(SILENT);
 
   page = $state<Page>("sounds");
+  /** The collection on screen, or one of "all", "favorites" and "unsorted". */
+  shelf = $state<string>("all");
   settingsSection = $state<string>("audio");
   /** The dialog on top, if any. */
   sheet = $state<Sheet | null>(null);
@@ -67,6 +69,7 @@ export type Sheet =
   | { type: "files"; files: import("./api").LocalFile[]; title: string }
   | { type: "collection"; collection: Collection | null; adding?: Id[] }
   | { type: "add" }
+  | { type: "pack"; path: string; pack: import("./api").Pack }
   | { type: "hotkey"; sound: Id }
   | { type: "tools"; retry: () => void }
   | { type: "update" }
@@ -316,6 +319,16 @@ export function effectiveMode(sound: Sound) {
 /** Press and release are both sent, so "hold" works from the mouse as it does from a hotkey. */
 export function press(sound: Sound) {
   attempt(call("play", { sound: sound.id })).then(wake);
+}
+
+/** Every copy of a sound that is playing. */
+export function pauseSound(id: Id, paused: boolean) {
+  app.playing = app.playing.map((item) => (item.sound === id ? { ...item, paused } : item));
+  for (const item of app.playing) if (item.sound === id) attempt(call("pause", { id: item.id, paused }));
+}
+
+export function stopSound(id: Id) {
+  for (const item of app.playing) if (item.sound === id) attempt(call("stop", { id: item.id }));
 }
 
 export function release(sound: Sound) {

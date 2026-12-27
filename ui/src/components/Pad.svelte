@@ -2,7 +2,7 @@
   import type { Sound } from "../lib/api";
   import { clock, t } from "../lib/i18n.svelte";
   import { keyLabel } from "../lib/keys";
-  import { app, effectiveMode, press, release, soundColor } from "../lib/state.svelte";
+  import { app, effectiveMode, pauseSound, press, release, soundColor, stopSound } from "../lib/state.svelte";
   import Bars from "./Bars.svelte";
   import Icon from "./Icon.svelte";
 
@@ -37,6 +37,9 @@
   const size = $derived(app.settings.padSize);
   const hold = $derived(effectiveMode(sound) === "hold");
 
+  /** One that is held stops by itself when it is let go. */
+  const controls = $derived(!!playing && !hold && !selecting);
+
   function onpointerdown(event: PointerEvent) {
     if (event.button !== 0) return;
     if (hold && !selecting && !event.ctrlKey && !event.shiftKey) {
@@ -55,7 +58,7 @@
 </script>
 
 <div
-  class={[`pad ${look} ${size}`, { selected, selecting, opened, playing: !!playing }]}
+  class={[`pad ${look} ${size}`, { selected, selecting, opened, playing: !!playing, controls }]}
   data-sound={sound.id}
   style:--color={soundColor(sound)}
   style:--progress={progress ?? 0}
@@ -82,6 +85,14 @@
       {#if sound.hotkey && app.settings.showHotkeys}<span class="badge clip">{keyLabel(sound.hotkey)}</span>{/if}
     </span>
   </button>
+  {#if controls && playing}
+    <div class="transport">
+      <button aria-label="{playing.paused ? t('action.resume') : t('action.pause')}: {sound.title}" title={playing.paused ? t("action.resume") : t("action.pause")} onclick={() => pauseSound(sound.id, !playing.paused)}>
+        <Icon name={playing.paused ? "play" : "pause"} size={18} />
+      </button>
+      <button aria-label="{t('action.stop')}: {sound.title}" title={t("action.stop")} onclick={() => stopSound(sound.id)}><Icon name="stop" size={18} /></button>
+    </div>
+  {/if}
   {#if sound.favorite}<span class="fav"><Icon name="heartFull" size={14} /></span>{/if}
   <button class="more" aria-label={t("sound.options", { title: sound.title })} onclick={(event) => onmenu(event, false)}>
     <Icon name="more" size={18} />
@@ -198,6 +209,40 @@
   .pad:hover .fav {
     opacity: 0;
   }
+  /* Takes the place of the emoji while the sound plays. */
+  .controls .emoji,
+  .controls .badge {
+    visibility: hidden;
+  }
+  .transport {
+    position: absolute;
+    inset-inline-end: 9px;
+    bottom: 9px;
+    display: flex;
+    gap: 6px;
+  }
+  .transport button {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
+    background: var(--ink);
+    color: #fff;
+    transition: transform 0.12s var(--ease);
+  }
+  .pad.wave .transport button,
+  .pad.list .transport button {
+    background: var(--solid);
+    color: var(--on-solid);
+  }
+  .transport button:hover {
+    transform: scale(1.08);
+  }
+  .transport button:active {
+    transform: scale(0.94);
+  }
+
   /* Sits on the corner, mostly outside, so that it never covers the title. */
   .check {
     position: absolute;
@@ -330,6 +375,20 @@
   .small .sketch {
     height: 14px;
   }
+  .small .transport {
+    inset-inline-end: 7px;
+    bottom: 7px;
+  }
+  .small .transport button {
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+  }
+  .large .transport button {
+    width: 42px;
+    height: 42px;
+    border-radius: 13px;
+  }
   .large .title {
     font-size: 17px;
   }
@@ -373,6 +432,16 @@
   }
   .list .foot {
     width: 128px;
+  }
+  .list .transport {
+    top: 50%;
+    bottom: auto;
+    margin-top: -16px;
+    inset-inline-end: 50px;
+  }
+  .list .transport button {
+    width: 32px;
+    height: 32px;
   }
   .list .more,
   .list .fav {

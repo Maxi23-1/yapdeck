@@ -119,6 +119,7 @@
   "collection.hotkey": "Scurtătură pentru un sunet aleatoriu",
   "collection.delete": "Șterge colecția",
   "collection.remove": "Scoate din {name}",
+  "collection.share": "Partajează colecția",
   "dock.more_one": "și încă {count}",
   "dock.more_few": "și încă {count}",
   "dock.more_other": "și încă {count}",
@@ -958,5 +959,27 @@
   "bulk.effectAbout": "Păstrează tăierea fiecărui sunet.",
   "bulk.working": "{done} din {total}",
   "bulk.removeHotkeys": "Șterge scurtăturile lor",
-  "bulk.favorite": "Favorite"
+  "bulk.favorite": "Favorite",
+
+  "noise.title": "Reducerea zgomotului",
+  "noise.about": "Scoate zgomotul din jurul tău din voce, înainte ca ceilalți să-l audă, în orice aplicație.",
+  "noise.off": "Oprită",
+  "noise.offAbout": "Microfonul tău, așa cum este.",
+  "noise.light": "Ușoară",
+  "noise.lightAbout": "Pentru ventilatoare și bâzâit. Consumă aproape nimic. Filtrul WebRTC al apelurilor web.",
+  "noise.balanced": "Echilibrată",
+  "noise.balancedAbout": "Pentru majoritatea zgomotelor. O rețea neuronală mică, RNNoise.",
+  "noise.strong": "Puternică",
+  "noise.strongAbout": "Pentru tastaturi, câini și trafic. Cea mai avansată IA, DeepFilterNet.",
+  "noise.strength": "Zgomot de eliminat",
+  "noise.strengthAbout": "Coboară-l dacă vocea ta sună înfundat.",
+  "noise.silence": "Liniște când nu vorbesc",
+  "noise.silenceAbout": "Închide microfonul între propoziții.",
+  "noise.tip": "Dezactivează reducerea zgomotului din Discord și din alte aplicații. Ea confundă sunetele tale cu zgomotul și le taie.",
+
+  "share.action": "Partajează",
+  "share.done": "Salvat. Trimite fișierul prietenilor tăi: se deschide cu Yapdeck.",
+
+  "pack.title": "Colecție partajată",
+  "pack.known": "Ai deja toate aceste sunete."
 }

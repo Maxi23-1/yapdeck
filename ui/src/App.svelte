@@ -12,7 +12,8 @@
   import ToolsSheet from "./components/ToolsSheet.svelte";
   import UpdateSheet from "./components/UpdateSheet.svelte";
   import Toasts from "./components/Toasts.svelte";
-  import { onFileDrop } from "./lib/bridge";
+  import PackSheet from "./components/PackSheet.svelte";
+  import { call, listen, onFileDrop } from "./lib/bridge";
   import { t } from "./lib/i18n.svelte";
   import { openPaths } from "./lib/paths";
   import { app } from "./lib/state.svelte";
@@ -31,6 +32,9 @@
       dropping = event.type === "over";
       if (event.type === "drop") openPaths(event.paths);
     });
+    // Double-clicked in the system's file manager.
+    const open = () => call("take_opened").then((paths) => void (paths.length && openPaths(paths))).catch(() => {});
+    listen("opened", open).then(open);
   });
 </script>
 
@@ -59,6 +63,7 @@
     {:else if app.sheet.type === "import"}<ImportSheet link={app.sheet.source} title={app.sheet.source.title} onclose={close} />
     {:else if app.sheet.type === "files"}<ImportSheet files={app.sheet.files} title={app.sheet.title} onclose={close} />
     {:else if app.sheet.type === "collection"}<CollectionSheet collection={app.sheet.collection} adding={app.sheet.adding} onclose={close} />
+    {:else if app.sheet.type === "pack"}<PackSheet path={app.sheet.path} pack={app.sheet.pack} onclose={close} />
     {:else if app.sheet.type === "add"}<AddSheet onclose={close} />
     {:else if app.sheet.type === "hotkey" && app.byId.has(app.sheet.sound)}<HotkeySheet sound={app.byId.get(app.sheet.sound)!} onclose={close} />
     {:else if app.sheet.type === "tools"}<ToolsSheet retry={app.sheet.retry} onclose={close} />

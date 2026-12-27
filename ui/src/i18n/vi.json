@@ -117,6 +117,7 @@
   "collection.hotkey": "Phím tắt cho âm thanh ngẫu nhiên",
   "collection.delete": "Xóa bộ sưu tập",
   "collection.remove": "Gỡ khỏi {name}",
+  "collection.share": "Chia sẻ bộ sưu tập",
 
   "dock.more_other": "và {count} cái nữa",
   "volume.me": "Âm thanh, cho bạn",
@@ -966,5 +967,27 @@
   "bulk.effectAbout": "Giữ nguyên phần cắt của từng âm thanh.",
   "bulk.working": "{done} / {total}",
   "bulk.removeHotkeys": "Xóa phím tắt của chúng",
-  "bulk.favorite": "Yêu thích"
+  "bulk.favorite": "Yêu thích",
+
+  "noise.title": "Khử tiếng ồn",
+  "noise.about": "Loại bỏ tiếng ồn xung quanh khỏi giọng của bạn trước khi người khác nghe thấy, trong mọi ứng dụng.",
+  "noise.off": "Tắt",
+  "noise.offAbout": "Micro của bạn như hiện tại.",
+  "noise.light": "Nhẹ",
+  "noise.lightAbout": "Cho quạt và tiếng ù. Gần như không tốn tài nguyên. Bộ lọc WebRTC của cuộc gọi web.",
+  "noise.balanced": "Cân bằng",
+  "noise.balancedAbout": "Cho hầu hết tiếng ồn. Một mạng nơ-ron nhỏ, RNNoise.",
+  "noise.strong": "Mạnh",
+  "noise.strongAbout": "Cho bàn phím, chó và xe cộ. AI tiên tiến nhất, DeepFilterNet.",
+  "noise.strength": "Tiếng ồn cần loại bỏ",
+  "noise.strengthAbout": "Giảm xuống nếu giọng bạn nghe bị nghẹt.",
+  "noise.silence": "Im lặng khi không nói",
+  "noise.silenceAbout": "Đóng micro giữa các câu.",
+  "noise.tip": "Tắt khử tiếng ồn trong Discord và các ứng dụng khác. Nó coi âm thanh của bạn là tiếng ồn rồi cắt đi.",
+
+  "share.action": "Chia sẻ",
+  "share.done": "Đã lưu. Gửi tệp cho bạn bè: tệp sẽ mở bằng Yapdeck.",
+
+  "pack.title": "Bộ sưu tập được chia sẻ",
+  "pack.known": "Bạn đã có đủ tất cả âm thanh này."
 }

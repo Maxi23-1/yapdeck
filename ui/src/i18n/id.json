@@ -117,6 +117,7 @@
   "collection.hotkey": "Pintasan untuk suara acak",
   "collection.delete": "Hapus koleksi",
   "collection.remove": "Hapus dari {name}",
+  "collection.share": "Bagikan koleksi",
 
   "dock.more_other": "dan {count} lagi",
   "volume.me": "Suara, untuk kamu",
@@ -966,5 +967,27 @@
   "bulk.effectAbout": "Mempertahankan potongan setiap suara.",
   "bulk.working": "{done} dari {total}",
   "bulk.removeHotkeys": "Hapus pintasannya",
-  "bulk.favorite": "Favorit"
+  "bulk.favorite": "Favorit",
+
+  "noise.title": "Peredam kebisingan",
+  "noise.about": "Menghilangkan kebisingan di sekitarmu dari suaramu sebelum didengar orang lain, di semua aplikasi.",
+  "noise.off": "Mati",
+  "noise.offAbout": "Mikrofonmu apa adanya.",
+  "noise.light": "Ringan",
+  "noise.lightAbout": "Untuk kipas dan dengung. Hampir tidak memakai daya. Filter WebRTC dari panggilan web.",
+  "noise.balanced": "Seimbang",
+  "noise.balancedAbout": "Untuk sebagian besar kebisingan. Jaringan saraf kecil, RNNoise.",
+  "noise.strong": "Kuat",
+  "noise.strongAbout": "Untuk keyboard, anjing, dan lalu lintas. AI paling canggih, DeepFilterNet.",
+  "noise.strength": "Kebisingan yang dihapus",
+  "noise.strengthAbout": "Turunkan jika suaramu terdengar teredam.",
+  "noise.silence": "Hening saat aku tidak bicara",
+  "noise.silenceAbout": "Menutup mikrofonmu di antara kalimat.",
+  "noise.tip": "Matikan peredam kebisingan di Discord dan aplikasi lain. Peredam itu menganggap suaramu sebagai kebisingan dan memotongnya.",
+
+  "share.action": "Bagikan",
+  "share.done": "Tersimpan. Kirim file ke temanmu: file itu terbuka dengan Yapdeck.",
+
+  "pack.title": "Koleksi bersama",
+  "pack.known": "Kamu sudah punya semua suara ini."
 }

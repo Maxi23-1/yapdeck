@@ -117,6 +117,7 @@
   "collection.hotkey": "隨機音效的快速鍵",
   "collection.delete": "刪除收藏庫",
   "collection.remove": "從{name}中移除",
+  "collection.share": "分享收藏庫",
 
   "dock.more_other": "還有 {count} 個",
   "volume.me": "音效，給你聽",
@@ -966,5 +967,27 @@
   "bulk.effectAbout": "保留每個音效的裁剪。",
   "bulk.working": "{done} / {total}",
   "bulk.removeHotkeys": "移除它們的快速鍵",
-  "bulk.favorite": "收藏"
+  "bulk.favorite": "收藏",
+
+  "noise.title": "降噪",
+  "noise.about": "在別人聽到之前，把你周圍的噪音從聲音中去掉，適用於所有應用程式。",
+  "noise.off": "關閉",
+  "noise.offAbout": "保持麥克風原樣。",
+  "noise.light": "輕度",
+  "noise.lightAbout": "適合風扇聲和嗡嗡聲。幾乎不耗電。網頁通話使用的 WebRTC 濾波器。",
+  "noise.balanced": "平衡",
+  "noise.balancedAbout": "適合大多數噪音。一個小型神經網路 RNNoise。",
+  "noise.strong": "強力",
+  "noise.strongAbout": "適合鍵盤聲、狗叫和交通噪音。最先進的 AI，DeepFilterNet。",
+  "noise.strength": "要去除的噪音",
+  "noise.strengthAbout": "如果你的聲音聽起來悶悶的，就調低它。",
+  "noise.silence": "不說話時靜音",
+  "noise.silenceAbout": "在句子之間關閉你的麥克風。",
+  "noise.tip": "在 Discord 和其他應用程式中關閉降噪。它會把你的聲音當成噪音並切掉。",
+
+  "share.action": "分享",
+  "share.done": "已儲存。把檔案傳給你的朋友：它可以用 Yapdeck 開啟。",
+
+  "pack.title": "共享收藏庫",
+  "pack.known": "你已經擁有這些音效了。"
 }

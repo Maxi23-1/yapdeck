@@ -4,10 +4,16 @@ import { app, attempt, toast } from "./state.svelte";
 
 /** Files, folders and sound lists the user picked or dropped. One file opens the editor. */
 export async function openPaths(paths: string[]) {
-  const voice = paths.find((path) => path.endsWith(".yapvoice"));
+  const voice = paths.find((path) => path.toLowerCase().endsWith(".yapvoice"));
   if (voice) {
     const added = await attempt(call("import_voice", { path: voice }));
     if (added) app.page = "voices";
+    return;
+  }
+  const pack = paths.find((path) => path.toLowerCase().endsWith(".yappack"));
+  if (pack) {
+    const found = await attempt(call("read_pack", { path: pack }));
+    if (found) app.sheet = { type: "pack", path: pack, pack: found };
     return;
   }
   const files = await attempt(call("scan_paths", { paths }));

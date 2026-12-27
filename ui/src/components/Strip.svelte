@@ -143,6 +143,10 @@
     background: #ff7d68;
     color: var(--ink);
   }
+  .foot :global(button.lit) {
+    background: var(--good);
+    color: var(--ink);
+  }
   .idle .tile,
   .idle strong,
   .idle .faders {

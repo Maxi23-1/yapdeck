@@ -119,6 +119,7 @@
   "collection.hotkey": "Raccourci pour un son au hasard",
   "collection.delete": "Supprimer la collection",
   "collection.remove": "Retirer de {name}",
+  "collection.share": "Partager la collection",
   "dock.more_one": "et {count} de plus",
   "dock.more_many": "et {count} de plus",
   "dock.more_other": "et {count} de plus",
@@ -958,5 +959,27 @@
   "bulk.effectAbout": "Garde le découpage de chaque son.",
   "bulk.working": "{done} sur {total}",
   "bulk.removeHotkeys": "Supprimer leurs raccourcis",
-  "bulk.favorite": "Favoris"
+  "bulk.favorite": "Favoris",
+
+  "noise.title": "Suppression du bruit",
+  "noise.about": "Retire le bruit autour de toi de ta voix avant que les autres ne l'entendent, dans toutes les applis.",
+  "noise.off": "Désactivée",
+  "noise.offAbout": "Ton micro tel quel.",
+  "noise.light": "Légère",
+  "noise.lightAbout": "Pour les ventilateurs et les bourdonnements. Consomme presque rien. Le filtre WebRTC des appels web.",
+  "noise.balanced": "Équilibrée",
+  "noise.balancedAbout": "Pour la plupart des bruits. Un petit réseau de neurones, RNNoise.",
+  "noise.strong": "Forte",
+  "noise.strongAbout": "Pour les claviers, les chiens et la circulation. L'IA la plus avancée, DeepFilterNet.",
+  "noise.strength": "Bruit à retirer",
+  "noise.strengthAbout": "Baisse-le si ta voix semble étouffée.",
+  "noise.silence": "Silence quand je ne parle pas",
+  "noise.silenceAbout": "Coupe ton micro entre les phrases.",
+  "noise.tip": "Désactive la suppression de bruit dans Discord et d'autres applis. Elle prend tes sons pour du bruit et les coupe.",
+
+  "share.action": "Partager",
+  "share.done": "Enregistré. Envoie le fichier à tes amis : il s'ouvre avec Yapdeck.",
+
+  "pack.title": "Collection partagée",
+  "pack.known": "Tu as déjà tous ces sons."
 }

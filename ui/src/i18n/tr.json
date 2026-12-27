@@ -114,6 +114,7 @@
   "collection.hotkey": "Rastgele ses için kısayol",
   "collection.delete": "Koleksiyonu sil",
   "collection.remove": "{name} içinden çıkar",
+  "collection.share": "Koleksiyonu paylaş",
   "dock.more_one": "ve {count} tane daha",
   "dock.more_other": "ve {count} tane daha",
   "volume.me": "Sesler, senin için",
@@ -947,5 +948,27 @@
   "bulk.effectAbout": "Her sesin kırpma ayarını korur.",
   "bulk.working": "{total} içinden {done}",
   "bulk.removeHotkeys": "Kısayol tuşlarını kaldır",
-  "bulk.favorite": "Favoriler"
+  "bulk.favorite": "Favoriler",
+
+  "noise.title": "Gürültü bastırma",
+  "noise.about": "Sesinin etrafındaki gürültüyü, başkaları duymadan önce, her uygulamada sesinden çıkarır.",
+  "noise.off": "Kapalı",
+  "noise.offAbout": "Mikrofonun olduğu gibi.",
+  "noise.light": "Hafif",
+  "noise.lightAbout": "Fan ve uğultu için. Neredeyse hiç enerji harcamaz. Web aramalarının WebRTC filtresi.",
+  "noise.balanced": "Dengeli",
+  "noise.balancedAbout": "Çoğu gürültü için. Küçük bir sinir ağı, RNNoise.",
+  "noise.strong": "Güçlü",
+  "noise.strongAbout": "Klavye, köpek ve trafik için. En gelişmiş YZ, DeepFilterNet.",
+  "noise.strength": "Kaldırılacak gürültü",
+  "noise.strengthAbout": "Sesin boğuk geliyorsa düşür.",
+  "noise.silence": "Konuşmadığımda sessizlik",
+  "noise.silenceAbout": "Cümleler arasında mikrofonunu kapatır.",
+  "noise.tip": "Discord ve diğer uygulamalarda gürültü bastırmayı kapat. Seslerini gürültü sanıp keser.",
+
+  "share.action": "Paylaş",
+  "share.done": "Kaydedildi. Dosyayı arkadaşlarına gönder: Yapdeck ile açılır.",
+
+  "pack.title": "Paylaşılan koleksiyon",
+  "pack.known": "Bu seslerin hepsine zaten sahipsin."
 }

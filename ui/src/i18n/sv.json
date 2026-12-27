@@ -114,6 +114,7 @@
   "collection.hotkey": "Snabbtangent för ett slumpvist ljud",
   "collection.delete": "Ta bort samling",
   "collection.remove": "Ta bort från {name}",
+  "collection.share": "Dela samling",
   "dock.more_one": "och {count} till",
   "dock.more_other": "och {count} till",
   "volume.me": "Ljud, för dig",
@@ -947,5 +948,27 @@
   "bulk.effectAbout": "Behåller klippet för varje ljud.",
   "bulk.working": "{done} av {total}",
   "bulk.removeHotkeys": "Ta bort deras snabbtangenter",
-  "bulk.favorite": "Favoriter"
+  "bulk.favorite": "Favoriter",
+
+  "noise.title": "Brusreducering",
+  "noise.about": "Tar bort bruset runt dig från din röst innan andra hör det, i alla appar.",
+  "noise.off": "Av",
+  "noise.offAbout": "Din mikrofon som den är.",
+  "noise.light": "Lätt",
+  "noise.lightAbout": "För fläktar och surr. Använder nästan ingen ström. Filtret WebRTC i webbsamtal.",
+  "noise.balanced": "Balanserad",
+  "noise.balancedAbout": "För de flesta ljud. Ett litet neuralt nätverk, RNNoise.",
+  "noise.strong": "Stark",
+  "noise.strongAbout": "För tangentbord, hundar och trafik. Den mest avancerade AI:n, DeepFilterNet.",
+  "noise.strength": "Brus att ta bort",
+  "noise.strengthAbout": "Sänk om din röst låter dämpad.",
+  "noise.silence": "Tystnad när jag inte pratar",
+  "noise.silenceAbout": "Stänger din mikrofon mellan meningarna.",
+  "noise.tip": "Stäng av brusreducering i Discord och andra appar. Den tar dina ljud för brus och klipper bort dem.",
+
+  "share.action": "Dela",
+  "share.done": "Sparad. Skicka filen till dina vänner: den öppnas med Yapdeck.",
+
+  "pack.title": "Delad samling",
+  "pack.known": "Du har redan alla dessa ljud."
 }

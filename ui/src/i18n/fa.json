@@ -122,6 +122,7 @@
   "collection.hotkey": "کلید میانبر برای یک صدای تصادفی",
   "collection.delete": "حذف مجموعه",
   "collection.remove": "حذف از {name}",
+  "collection.share": "اشتراک‌گذاری مجموعه",
 
   "dock.more_one": "و {count} مورد دیگر",
   "dock.more_other": "و {count} مورد دیگر",
@@ -977,5 +978,27 @@
   "bulk.effectAbout": "برش هر صدا را نگه می‌دارد.",
   "bulk.working": "{done} از {total}",
   "bulk.removeHotkeys": "حذف کلیدهای میانبرشان",
-  "bulk.favorite": "موردعلاقه‌ها"
+  "bulk.favorite": "موردعلاقه‌ها",
+
+  "noise.title": "کاهش نویز",
+  "noise.about": "نویز اطراف تو را از صدایت حذف می‌کند، پیش از آنکه دیگران بشنوند، در همه برنامه‌ها.",
+  "noise.off": "خاموش",
+  "noise.offAbout": "میکروفونت همان‌طور که هست.",
+  "noise.light": "سبک",
+  "noise.lightAbout": "برای پنکه و وزوز. تقریباً مصرفی ندارد. فیلتر WebRTC تماس‌های اینترنتی.",
+  "noise.balanced": "متعادل",
+  "noise.balancedAbout": "برای بیشتر نویزها. یک شبکه عصبی کوچک، RNNoise.",
+  "noise.strong": "قوی",
+  "noise.strongAbout": "برای کیبورد، سگ و ترافیک. پیشرفته‌ترین هوش مصنوعی، DeepFilterNet.",
+  "noise.strength": "نویز برای حذف",
+  "noise.strengthAbout": "اگر صدایت خفه به نظر می‌رسد، پایینش بیاور.",
+  "noise.silence": "وقتی حرف نمی‌زنم، سکوت",
+  "noise.silenceAbout": "بین جمله‌ها میکروفونت را می‌بندد.",
+  "noise.tip": "کاهش نویز را در Discord و برنامه‌های دیگر خاموش کن. صدای تو را نویز می‌پندارد و قطعش می‌کند.",
+
+  "share.action": "اشتراک‌گذاری",
+  "share.done": "ذخیره شد. فایل را برای دوستانت بفرست: با Yapdeck باز می‌شود.",
+
+  "pack.title": "مجموعه اشتراکی",
+  "pack.known": "همه این صداها را از قبل داری."
 }

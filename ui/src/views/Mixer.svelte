@@ -3,6 +3,7 @@
   import type { MixerProgram, MixerView } from "../lib/api";
   import { call } from "../lib/bridge";
   import { t } from "../lib/i18n.svelte";
+  import { openMenu } from "../lib/menu.svelte";
   import { PALETTE } from "../lib/palette";
   import { app, attempt, saveSettings, toggleHearSelf, trySettings, watchLevels } from "../lib/state.svelte";
   import AppIcon, { programColor } from "../components/AppIcon.svelte";
@@ -68,6 +69,12 @@
 
   const nameOf = (program: MixerProgram) => (program.id === SYSTEM ? t("mixer.system") : program.name);
   const share = ({ id, name }: MixerProgram, level: number | null) => call("share_program", { id, name, level });
+  const noiseMenu = () =>
+    (["off", "light", "balanced", "strong"] as const).map((noiseFilter) => ({
+      label: t(`noise.${noiseFilter}`),
+      checked: app.settings.noiseFilter === noiseFilter,
+      run: () => saveSettings({ noiseFilter }),
+    }));
   const quietly = (work: Promise<unknown>) => void work.catch(() => {});
 
   function wheel(event: WheelEvent) {
@@ -137,7 +144,7 @@
             onchange={(voiceVolume) => saveSettings({ voiceVolume })}
           />
           {#snippet foot()}
-            <span></span>
+            <button class={{ lit: app.settings.noiseFilter !== "off" }} aria-haspopup="menu" aria-label="{t('noise.title')}: {t(`noise.${app.settings.noiseFilter}`)}" title={t("noise.title")} onclick={(event) => openMenu(event, noiseMenu)}><Icon name="noise" size={18} /></button>
             {@render mute(app.mixer.micMuted, t("mixer.mic"), ["mic", "micOff"], () => attempt(call("mute_mic", { on: !app.mixer.micMuted })))}
           {/snippet}
         </Strip>

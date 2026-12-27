@@ -3,9 +3,10 @@
   import type { PlayMode, Profile, RemoteInfo, Settings } from "../lib/api";
   import { call, pickFiles, pickSavePath } from "../lib/bridge";
   import { LANGUAGES, maybe, number, t, tn, type Key } from "../lib/i18n.svelte";
-  import { app, attempt, saveSettings, toast, trySettings, watchLevels } from "../lib/state.svelte";
+  import { app, attempt, saveSettings, toast, toggleHearSelf, trySettings, watchLevels } from "../lib/state.svelte";
   import Hotkey from "../components/Hotkey.svelte";
   import Icon, { type IconName } from "../components/Icon.svelte";
+  import NoiseFilter from "../components/NoiseFilter.svelte";
   import Logo from "../components/Logo.svelte";
   import MicSetup from "../components/MicSetup.svelte";
   import Select from "../components/Select.svelte";
@@ -120,7 +121,7 @@
   </div>
 {/snippet}
 
-{#snippet volume(key: "monitorVolume" | "micVolume" | "voiceVolume" | "duckSounds" | "targetLoudness" | "stopFade", title: string, about: string | null, range: { min?: number; max: number; step?: number; reset: number; boost?: boolean }, show: (value: number) => string)}
+{#snippet volume(key: "monitorVolume" | "micVolume" | "voiceVolume" | "duckSounds" | "noiseStrength" | "targetLoudness" | "stopFade", title: string, about: string | null, range: { min?: number; max: number; step?: number; reset: number; boost?: boolean }, show: (value: number) => string)}
   {const value = $derived(dragging[key] ?? s[key])}
   <div class="setting">
     <div class="grow"><strong>{title}</strong>{#if about}<p class="dim">{about}</p>{/if}</div>
@@ -146,6 +147,17 @@
           <strong>{t("audio.microphone")}</strong>
           <div class="meter" aria-hidden="true"><i style:transform="scaleX({Math.min(1, Math.sqrt(app.levels.mic))})"></i></div>
           <MicSetup />
+        </div>
+        <div class="group">
+          <div><strong>{t("noise.title")}</strong><p class="dim">{t("noise.about")}</p></div>
+          <NoiseFilter />
+          {#if s.noiseFilter !== "off"}
+            <div>
+              {@render volume("noiseStrength", t("noise.strength"), t("noise.strengthAbout"), { max: 1, step: 0.05, reset: 1 }, (v) => `${Math.round(v * 100)}%`)}
+              {@render toggle("noiseSilence", t("noise.silence"), t("noise.silenceAbout"))}
+            </div>
+            <p class="tip dim"><Icon name="info" /><span class="grow">{t("noise.tip")}</span><button class={["btn small", { main: app.voice.hearSelf }]} aria-pressed={app.voice.hearSelf} onclick={() => toggleHearSelf()}><Icon name="ear" size={16} />{t("voice.hearSelf")}</button></p>
+          {/if}
         </div>
         {#snippet output()}<Select label={t("audio.output")} value={s.output} options={outputs} onchange={(value) => save({ output: value })} />{/snippet}
         {@render row(t("audio.output"), t("audio.outputAbout"), output, true)}
@@ -356,7 +368,19 @@
     border-radius: 22px;
     background: var(--pane);
   }
-  .group > strong {
+  .group > div > p {
+    margin-top: 2px;
+    font-size: 13px;
+  }
+  .tip {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .group > strong,
+  .group > div > strong {
     font-size: 15px;
   }
   .setting {

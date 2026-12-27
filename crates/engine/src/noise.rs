@@ -22,7 +22,7 @@ pub enum NoiseMode {
     Light,
     /// RNNoise, a small neural network that knows what voices sound like.
     Balanced,
-    /// DeepFilterNet 3, a larger one that also removes keyboards, dogs and other people.
+    /// DeepFilterNet 3, a larger one that also removes keyboards, dogs and traffic.
     Strong,
 }
 

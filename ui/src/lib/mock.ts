@@ -12,6 +12,7 @@ const settings: Settings = {
   input: null, output: null, route: "direct", virtualOutput: null,
   monitorVolume: 0.7, micVolume: 1, voiceVolume: 1, matchLoudness: true, targetLoudness: -16,
   muteVoiceWhilePlaying: false, duckSounds: 0, stopFade: 60,
+  noiseFilter: (params.get("noise") as Settings["noiseFilter"]) ?? "off", noiseStrength: 1, noiseSilence: false,
   defaultMode: "restart", soloByDefault: false, autoTalk: false, talkKey: null,
   hotkeysEnabled: true, stopKey: "Numpad0", voiceKey: "F8", hearSelfKey: null, randomKey: null,
   nextVoiceKey: null, previousVoiceKey: null, muteSoundsKey: null, muteMicKey: null, showKey: null,
@@ -96,7 +97,7 @@ const setMixer = (change: Partial<Boot["mixer"]>) => { mixerState = { ...mixerSt
 const now = () => performance.now() / 1000;
 
 function advance(): Playing[] {
-  playing = playing.map((item) => ({ ...item, position: now() - item.at })).filter((item) => item.position < item.duration);
+  playing = playing.map((item) => (item.paused ? { ...item, at: now() - item.position } : { ...item, position: now() - item.at })).filter((item) => item.position < item.duration);
   return playing;
 }
 
@@ -123,6 +124,8 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
     playing = [...playing.filter((item) => item.sound !== sound), { id: nextId++, sound, position: 0, duration: found.duration, paused: false, looping: false, at: now() }];
     emit("playing", advance());
   },
+  stop: ({ id }) => { playing = playing.filter((item) => item.id !== id); emit("playing", advance()); },
+  pause: ({ id, paused }) => { playing = playing.map((item) => (item.id === id ? { ...item, paused } : item)); emit("playing", advance()); },
   stop_all: () => { playing = []; emit("playing", []); },
   update_settings: ({ patch }) => Object.assign(settings, patch) && { ...settings },
   update_sound: ({ id, patch }) => { sounds = sounds.map((item) => (item.id === id ? { ...item, ...patch } : item)); return sounds.find((item) => item.id === id); },
@@ -171,6 +174,9 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
     emit("library", { sounds, collections });
     return copies;
   },
+  take_opened: () => (params.has("pack") ? ["C:\\Memes.yappack"] : []),
+  read_pack: () => ({ name: "Memes", color: 9, emoji: "😂", size: 8.4e6, sounds: TITLES.map(([title, emoji, duration]) => ({ title, emoji, duration })) }),
+  add_pack: () => ({ collection: "memes", adding: TITLES.length, job: table.start_import!({ items: TITLES as never }) }),
   remote_info: () => ({ running: true, urls: ["http://192.168.0.20:7920/?key=x"], qr: null, clients: 1 }),
   storage: () => ({ sounds: 48e6, cache: 2e6, path: "C:\\Users\\you\\AppData\\Roaming\\Yapdeck" }),
   running_programs: () => [{ program: "game.exe", title: "Game" }],

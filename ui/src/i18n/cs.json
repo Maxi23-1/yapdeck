@@ -124,6 +124,7 @@
   "collection.hotkey": "Zkratka pro náhodný zvuk",
   "collection.delete": "Smazat kolekci",
   "collection.remove": "Odebrat z {name}",
+  "collection.share": "Sdílet kolekci",
   "dock.more_one": "a {count} další",
   "dock.more_few": "a {count} další",
   "dock.more_many": "a {count} dalších",
@@ -969,5 +970,27 @@
   "bulk.effectAbout": "Zachová ořez každého zvuku.",
   "bulk.working": "{done} z {total}",
   "bulk.removeHotkeys": "Odebrat jejich zkratky",
-  "bulk.favorite": "Oblíbené"
+  "bulk.favorite": "Oblíbené",
+
+  "noise.title": "Potlačení šumu",
+  "noise.about": "Odstraní z tvého hlasu okolní hluk, dřív než ho uslyší ostatní, v každé aplikaci.",
+  "noise.off": "Vypnuto",
+  "noise.offAbout": "Tvůj mikrofon bez úprav.",
+  "noise.light": "Lehké",
+  "noise.lightAbout": "Pro ventilátory a bzučení. Skoro nezatěžuje počítač. Filtr WebRTC z webových hovorů.",
+  "noise.balanced": "Vyvážené",
+  "noise.balancedAbout": "Pro většinu šumů. Malá neuronová síť, RNNoise.",
+  "noise.strong": "Silné",
+  "noise.strongAbout": "Pro klávesnice, psy a dopravu. Nejpokročilejší AI, DeepFilterNet.",
+  "noise.strength": "Šum k odstranění",
+  "noise.strengthAbout": "Sniž, když zní tvůj hlas přidušeně.",
+  "noise.silence": "Ticho, když nemluvím",
+  "noise.silenceAbout": "Mezi větami zavře tvůj mikrofon.",
+  "noise.tip": "Vypni potlačení šumu v Discordu a dalších aplikacích. Bere tvé zvuky za šum a přeruší je.",
+
+  "share.action": "Sdílet",
+  "share.done": "Uloženo. Pošli soubor kamarádům: otevře se v aplikaci Yapdeck.",
+
+  "pack.title": "Sdílená kolekce",
+  "pack.known": "Všechny tyto zvuky už máš."
 }

@@ -122,6 +122,7 @@
   "collection.hotkey": "এলোমেলো শব্দের হটকি",
   "collection.delete": "সংগ্রহ মুছুন",
   "collection.remove": "{name} থেকে সরান",
+  "collection.share": "সংগ্রহ শেয়ার করো",
 
   "dock.more_one": "আরও {count}টি",
   "dock.more_other": "আরও {count}টি",
@@ -977,5 +978,27 @@
   "bulk.effectAbout": "প্রতিটি শব্দের ছাঁটাই বজায় থাকবে।",
   "bulk.working": "{total}টির মধ্যে {done}টি",
   "bulk.removeHotkeys": "এদের হটকি সরাও",
-  "bulk.favorite": "পছন্দের তালিকা"
+  "bulk.favorite": "পছন্দের তালিকা",
+
+  "noise.title": "শব্দ কমানো",
+  "noise.about": "তোমার চারপাশের শব্দ তোমার কণ্ঠ থেকে সরিয়ে দেয়, অন্যরা শোনার আগেই, সব অ্যাপে।",
+  "noise.off": "বন্ধ",
+  "noise.offAbout": "তোমার মাইক যেমন আছে তেমন।",
+  "noise.light": "হালকা",
+  "noise.lightAbout": "ফ্যান আর গুনগুন আওয়াজের জন্য। প্রায় কোনো শক্তি লাগে না। ওয়েব কলের WebRTC ফিল্টার।",
+  "noise.balanced": "ভারসাম্যপূর্ণ",
+  "noise.balancedAbout": "বেশিরভাগ শব্দের জন্য। একটি ছোট নিউরাল নেটওয়ার্ক, RNNoise।",
+  "noise.strong": "শক্তিশালী",
+  "noise.strongAbout": "কিবোর্ড, কুকুর আর ট্রাফিকের জন্য। সবচেয়ে উন্নত এআই, DeepFilterNet।",
+  "noise.strength": "যে শব্দ সরাতে হবে",
+  "noise.strengthAbout": "তোমার গলা চাপা শোনালে এটি কমাও।",
+  "noise.silence": "কথা না বললে নীরবতা",
+  "noise.silenceAbout": "বাক্যের মাঝে তোমার মাইক বন্ধ করে দেয়।",
+  "noise.tip": "Discord আর অন্য অ্যাপে শব্দ কমানো বন্ধ করো। এটি তোমার শব্দকে আওয়াজ ভেবে কেটে দেয়।",
+
+  "share.action": "শেয়ার করো",
+  "share.done": "সংরক্ষিত হয়েছে। ফাইলটি বন্ধুদের পাঠাও: এটি Yapdeck-এ খোলে।",
+
+  "pack.title": "শেয়ার করা সংগ্রহ",
+  "pack.known": "এই শব্দগুলো তোমার কাছে আগে থেকেই আছে।"
 }

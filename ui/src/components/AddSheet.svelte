@@ -25,7 +25,7 @@
   });
 
   async function files() {
-    const paths = await pickFiles({ many: true, filters: [{ name: t("add.audio"), extensions: ["mp3", "wav", "ogg", "opus", "flac", "m4a", "aac", "webm", "mp4", "aiff"] }] });
+    const paths = await pickFiles({ many: true, filters: [{ name: t("add.audio"), extensions: ["mp3", "wav", "ogg", "opus", "flac", "m4a", "aac", "webm", "mp4", "aiff", "yappack"] }] });
     if (paths.length) openPaths(paths);
   }
 

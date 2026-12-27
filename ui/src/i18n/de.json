@@ -114,6 +114,7 @@
   "collection.hotkey": "Tastenkürzel für einen zufälligen Sound",
   "collection.delete": "Sammlung löschen",
   "collection.remove": "Aus {name} entfernen",
+  "collection.share": "Sammlung teilen",
   "dock.more_one": "und {count} weitere",
   "dock.more_other": "und {count} weitere",
   "volume.me": "Sounds, für dich",
@@ -947,5 +948,27 @@
   "bulk.effectAbout": "Behält den Zuschnitt jedes Sounds bei.",
   "bulk.working": "{done} von {total}",
   "bulk.removeHotkeys": "Tastenkürzel entfernen",
-  "bulk.favorite": "Favoriten"
+  "bulk.favorite": "Favoriten",
+
+  "noise.title": "Rauschunterdrückung",
+  "noise.about": "Entfernt den Lärm um dich herum aus deiner Stimme, bevor andere sie hören, in jeder App.",
+  "noise.off": "Aus",
+  "noise.offAbout": "Dein Mikro, so wie es ist.",
+  "noise.light": "Leicht",
+  "noise.lightAbout": "Für Lüfter und Brummen. Braucht kaum Leistung. Der WebRTC-Filter von Webanrufen.",
+  "noise.balanced": "Ausgewogen",
+  "noise.balancedAbout": "Für die meisten Geräusche. Ein kleines neuronales Netz, RNNoise.",
+  "noise.strong": "Stark",
+  "noise.strongAbout": "Für Tastaturen, Hunde und Verkehr. Die fortschrittlichste KI, DeepFilterNet.",
+  "noise.strength": "Zu entfernender Lärm",
+  "noise.strengthAbout": "Senk ihn, wenn deine Stimme dumpf klingt.",
+  "noise.silence": "Stille, wenn ich nicht spreche",
+  "noise.silenceAbout": "Schließt dein Mikro zwischen den Sätzen.",
+  "noise.tip": "Schalte die Rauschunterdrückung in Discord und anderen Apps aus. Sie hält deine Sounds für Lärm und schneidet sie ab.",
+
+  "share.action": "Teilen",
+  "share.done": "Gespeichert. Schick die Datei deinen Freunden: Sie öffnet sich mit Yapdeck.",
+
+  "pack.title": "Geteilte Sammlung",
+  "pack.known": "Du hast schon alle diese Sounds."
 }

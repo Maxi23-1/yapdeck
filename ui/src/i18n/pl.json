@@ -124,6 +124,7 @@
   "collection.hotkey": "Skrót dla losowego dźwięku",
   "collection.delete": "Usuń kolekcję",
   "collection.remove": "Wyjmij z {name}",
+  "collection.share": "Udostępnij kolekcję",
   "dock.more_one": "i {count} więcej",
   "dock.more_few": "i {count} więcej",
   "dock.more_many": "i {count} więcej",
@@ -969,5 +970,27 @@
   "bulk.effectAbout": "Zachowuje przycięcie każdego dźwięku.",
   "bulk.working": "{done} z {total}",
   "bulk.removeHotkeys": "Usuń ich skróty",
-  "bulk.favorite": "Ulubione"
+  "bulk.favorite": "Ulubione",
+
+  "noise.title": "Redukcja szumów",
+  "noise.about": "Usuwa hałas wokół ciebie z twojego głosu, zanim usłyszą go inni, w każdej aplikacji.",
+  "noise.off": "Wyłączona",
+  "noise.offAbout": "Twój mikrofon bez zmian.",
+  "noise.light": "Lekka",
+  "noise.lightAbout": "Do wentylatorów i brzęczenia. Prawie nie zużywa energii. Filtr WebRTC z rozmów internetowych.",
+  "noise.balanced": "Zrównoważona",
+  "noise.balancedAbout": "Do większości szumów. Mała sieć neuronowa, RNNoise.",
+  "noise.strong": "Mocna",
+  "noise.strongAbout": "Do klawiatury, psów i ruchu ulicznego. Najbardziej zaawansowana AI, DeepFilterNet.",
+  "noise.strength": "Szum do usunięcia",
+  "noise.strengthAbout": "Obniż, jeśli twój głos brzmi stłumiony.",
+  "noise.silence": "Cisza, gdy nie mówię",
+  "noise.silenceAbout": "Zamyka mikrofon między zdaniami.",
+  "noise.tip": "Wyłącz redukcję szumów w Discordzie i innych aplikacjach. Bierze twoje dźwięki za szum i je ucina.",
+
+  "share.action": "Udostępnij",
+  "share.done": "Zapisano. Wyślij plik znajomym: otwiera się w aplikacji Yapdeck.",
+
+  "pack.title": "Udostępniona kolekcja",
+  "pack.known": "Masz już wszystkie te dźwięki."
 }
