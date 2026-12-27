@@ -137,11 +137,16 @@ fn description(path: &str) -> Option<String> {
         };
         let (languages, _) = query(r"\VarFileInfo\Translation")?;
         let [language, page] = (languages as *const [u16; 2]).read_unaligned();
-        let (text, _) = query(&format!(
-            r"\StringFileInfo\{language:04x}{page:04x}\FileDescription"
-        ))?;
-        let text = PCWSTR(text as *const u16).to_string().ok()?;
-        Some(text.trim().to_owned()).filter(|text| !text.is_empty())
+        let text = |name: &str| {
+            let (text, _) = query(&format!(r"\StringFileInfo\{language:04x}{page:04x}\{name}"))?;
+            let text = PCWSTR(text as *const u16).to_string().ok()?;
+            Some(text.trim().to_owned()).filter(|text| !text.is_empty())
+        };
+        // The product is "Discord" where the file is "Discord Helper (Media Engine)". Only what
+        // comes with Windows calls its product Windows.
+        text("ProductName")
+            .filter(|name| !name.contains("Windows"))
+            .or_else(|| text("FileDescription"))
     }
 }
 

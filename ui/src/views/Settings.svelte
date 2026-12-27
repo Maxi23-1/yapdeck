@@ -3,7 +3,7 @@
   import type { PlayMode, Profile, RemoteInfo, Settings } from "../lib/api";
   import { call, pickFiles, pickSavePath } from "../lib/bridge";
   import { LANGUAGES, maybe, number, t, tn, type Key } from "../lib/i18n.svelte";
-  import { app, attempt, saveSettings, toast, watchLevels } from "../lib/state.svelte";
+  import { app, attempt, saveSettings, toast, trySettings, watchLevels } from "../lib/state.svelte";
   import Hotkey from "../components/Hotkey.svelte";
   import Icon, { type IconName } from "../components/Icon.svelte";
   import Logo from "../components/Logo.svelte";
@@ -46,6 +46,7 @@
     ["previousVoiceKey", "keys.previousVoice"],
     ["randomKey", "keys.random"],
     ["muteSoundsKey", "keys.mute"],
+    ["muteMicKey", "keys.muteMic"],
     ["showKey", "keys.show"],
   ];
 
@@ -119,12 +120,12 @@
   </div>
 {/snippet}
 
-{#snippet volume(key: "monitorVolume" | "micVolume" | "voiceVolume" | "duckSounds" | "targetLoudness" | "stopFade", title: string, about: string | null, range: { min?: number; max: number; step?: number; reset: number }, show: (value: number) => string)}
+{#snippet volume(key: "monitorVolume" | "micVolume" | "voiceVolume" | "duckSounds" | "targetLoudness" | "stopFade", title: string, about: string | null, range: { min?: number; max: number; step?: number; reset: number; boost?: boolean }, show: (value: number) => string)}
   {const value = $derived(dragging[key] ?? s[key])}
   <div class="setting">
     <div class="grow"><strong>{title}</strong>{#if about}<p class="dim">{about}</p>{/if}</div>
     <div class="control slide">
-      <Slider label={title} {value} text={show(value)} {...range} oninput={(next) => (dragging[key] = next)} onchange={(next) => save({ [key]: next }).then(() => delete dragging[key])} />
+      <Slider label={title} {value} text={show(value)} {...range} oninput={(next) => ((dragging[key] = next), trySettings({ [key]: next }))} onchange={(next) => save({ [key]: next }).then(() => delete dragging[key])} />
       <span class="num">{show(value)}</span>
     </div>
   </div>
@@ -148,9 +149,9 @@
         </div>
         {#snippet output()}<Select label={t("audio.output")} value={s.output} options={outputs} onchange={(value) => save({ output: value })} />{/snippet}
         {@render row(t("audio.output"), t("audio.outputAbout"), output, true)}
-        {@render volume("monitorVolume", t("volume.me"), t("volume.meAbout"), { max: 1.5, reset: 1 }, (v) => `${Math.round(v * 100)}%`)}
-        {@render volume("micVolume", t("volume.others"), t("volume.othersAbout"), { max: 1.5, reset: 1 }, (v) => `${Math.round(v * 100)}%`)}
-        {@render volume("voiceVolume", t("volume.voice"), t("volume.voiceAbout"), { max: 2, reset: 1 }, (v) => `${Math.round(v * 100)}%`)}
+        {@render volume("monitorVolume", t("volume.me"), t("volume.meAbout"), { max: 5, reset: 1, boost: true }, (v) => `${Math.round(v * 100)}%`)}
+        {@render volume("micVolume", t("volume.others"), t("volume.othersAbout"), { max: 5, reset: 1, boost: true }, (v) => `${Math.round(v * 100)}%`)}
+        {@render volume("voiceVolume", t("volume.voice"), t("volume.voiceAbout"), { max: 4, reset: 1, boost: true }, (v) => `${Math.round(v * 100)}%`)}
         {@render toggle("muteVoiceWhilePlaying", t("audio.mute"), t("audio.muteAbout"))}
         {@render volume("duckSounds", t("audio.duck"), t("audio.duckAbout"), { max: 30, step: 1, reset: 0 }, (v) => (v ? `-${v} dB` : t("audio.off")))}
       {:else if app.settingsSection === "playback"}

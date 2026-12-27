@@ -470,7 +470,7 @@
   "mixer.share": "Let others hear it",
   "mixer.unshare": "Stop others hearing it",
   "mixer.output": "Plays on",
-  "mixer.outputDefault": "Default device",
+  "mixer.outputDefault": "Default",
   "mixer.shareHint": "Do not share the app you are talking in, or people will hear themselves.",
   "mixer.none": "Nothing is playing",
   "mixer.noneAbout": "Open a game, a call or some music and it shows up here.",

@@ -10,8 +10,11 @@
   const TABS: [Page, Key][] = [
     ["sounds", "tab.sounds"],
     ["voices", "tab.voices"],
+    ["mixer", "tab.mixer"],
     ["discover", "tab.discover"],
   ];
+
+  const alert = $derived(app.mixer.micMuted ? "var(--bad)" : app.mixer.sharing.length ? "var(--good)" : null);
 </script>
 
 <header class={{ mac: app.platform === "macos" }} data-tauri-drag-region>
@@ -19,19 +22,21 @@
   {#if !bare}
     <nav>
       {#each TABS as [page, key] (page)}
-        <button aria-current={app.page === page ? "page" : undefined} onclick={() => (app.page = page)}>{t(key)}</button>
+        <button aria-current={app.page === page ? "page" : undefined} onclick={() => (app.page = page)}>
+          {t(key)}{#if page === "mixer" && alert}<i style:background={alert}></i>{/if}
+        </button>
       {/each}
     </nav>
   {/if}
-  <div class="grow" data-tauri-drag-region></div>
+  <div class="space" data-tauri-drag-region></div>
   {#if !bare}
     {#if app.update}
-      <button class="btn small main" onclick={() => (app.sheet = { type: "update" })}>
-        <Icon name="download" size={16} />{t("update.ready")}
+      <button class="btn small main update" title={t("update.ready")} onclick={() => (app.sheet = { type: "update" })}>
+        <Icon name="download" size={16} /><span class="clip">{t("update.ready")}</span>
       </button>
     {/if}
-    <button class={["tool", { on: app.page === "settings" }]} aria-label={t("tab.settings")} title={t("tab.settings")} onclick={() => (app.page = "settings")}>
-      <Icon name="sliders" size={19} />
+    <button class={["tool", { on: app.page === "settings" }]} aria-current={app.page === "settings" ? "page" : undefined} onclick={() => (app.page = "settings")}>
+      <Icon name="gear" size={19} />{t("tab.settings")}
     </button>
   {/if}
   {#if app.platform !== "macos"}
@@ -67,6 +72,8 @@
     gap: 2px;
   }
   nav button {
+    position: relative;
+    white-space: nowrap;
     height: 36px;
     padding: 0 14px;
     border-radius: 11px;
@@ -82,11 +89,29 @@
     color: var(--text);
     background: var(--raised);
   }
+  nav i {
+    position: absolute;
+    top: 6px;
+    inset-inline-end: 5px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+  }
+  .space {
+    flex: 1 0 12px;
+    align-self: stretch;
+  }
+  .update {
+    min-width: 32px;
+  }
   .tool {
-    display: grid;
-    place-items: center;
-    width: 36px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
     height: 36px;
+    padding: 0 13px 0 11px;
+    font-weight: 600;
     border-radius: 11px;
     color: var(--dim);
   }
@@ -97,6 +122,7 @@
   }
   .window {
     display: flex;
+    flex: none;
     margin-inline: 4px 10px;
   }
   .window button {
@@ -114,5 +140,27 @@
   .window .close:hover {
     background: #e5484d;
     color: #fff;
+  }
+  @media (max-width: 1020px) {
+    header {
+      gap: 4px;
+    }
+    .brand {
+      margin-inline-end: 8px;
+    }
+    nav button {
+      padding: 0 11px;
+      font-size: 14px;
+    }
+    .tool {
+      padding: 0 10px 0 8px;
+      gap: 6px;
+    }
+    .window {
+      margin-inline: 0 8px;
+    }
+    .window button {
+      width: 34px;
+    }
   }
 </style>

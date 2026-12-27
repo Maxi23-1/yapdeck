@@ -5,6 +5,10 @@ export interface MenuItem {
   icon?: IconName;
   /** A colour dot instead of an icon. */
   dot?: string;
+  /** Only the dot, so that a palette takes a few short rows. The label is its tooltip. */
+  swatch?: boolean;
+  /** Small text at the end, such as the key that does the same. */
+  note?: string;
   checked?: boolean;
   danger?: boolean;
   /** Draws a line above. */

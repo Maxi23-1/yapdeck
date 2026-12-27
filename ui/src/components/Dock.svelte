@@ -1,7 +1,7 @@
 <script lang="ts">
   import { call } from "../lib/bridge";
-  import { clock, maybe, t, tn } from "../lib/i18n.svelte";
-  import { app, attempt, saveSettings, soundColor, toggleHearSelf, toggleVoice } from "../lib/state.svelte";
+  import { clock, language, maybe, number, t, tn } from "../lib/i18n.svelte";
+  import { app, attempt, saveSettings, soundColor, toggleHearSelf, toggleVoice, trySettings } from "../lib/state.svelte";
   import Bars from "./Bars.svelte";
   import Icon from "./Icon.svelte";
   import Slider from "./Slider.svelte";
@@ -15,19 +15,23 @@
 
   const status = $derived.by(() => {
     const { route } = app.settings;
+    if (app.mixer.micMuted) return { text: t("mic.muted"), muted: true };
     if (route === "off") return { text: t("mic.off"), fix: true };
     if (route === "direct" && !app.mic.attached) return { text: t("mic.notConnected"), fix: true };
     if (route === "direct" && app.mic.outdated) return { text: t("mic.outdated"), fix: true };
-    if (route === "virtual" && !app.settings.virtualOutput && app.platform !== "linux")
+    if (route === "virtual" && app.platform !== "linux" && !app.devices.outputs.some((device) => device.isVirtual))
       return { text: t("mic.noCable"), fix: true };
+    if (app.mixer.sharing.length)
+      return { text: t("mic.sharing", { names: new Intl.ListFormat(language()).format(app.mixer.sharing) }), sharing: true };
     return app.mic.live
       ? { text: t("mic.live"), live: true }
       : { text: t("mic.waiting") };
   });
 
-  // Dragging a slider must not write settings sixty times a second.
   let monitor = $state<number | null>(null);
   let others = $state<number | null>(null);
+
+  const percent = (value: number) => `${number(value * 100)}%`;
 
   function seek(event: MouseEvent) {
     if (!latest) return;
@@ -73,8 +77,15 @@
       </div>
       <button class="btn small" onclick={() => attempt(call("stop_all"))}><Icon name="stop" size={16} />{t("action.stopAll")}</button>
     {:else}
-      <span class={["light", { live: status.live, fix: status.fix }]}></span>
-      <span class={["grow", { dim: !status.live }]}>{status.text}</span>
+      {#if status.muted || status.sharing}
+        <span class={["sign", { muted: status.muted }]}><Icon name={status.muted ? "micOff" : "people"} /></span>
+      {:else}
+        <span class={["light", { live: status.live, fix: status.fix }]}></span>
+      {/if}
+      <span class={["grow status", { dim: !status.live && !status.muted && !status.sharing }]} title={status.text} dir="auto">{status.text}</span>
+      {#if status.muted}
+        <button class="btn small main" onclick={() => attempt(call("mute_mic", { on: false }))}>{t("mixer.unmute")}</button>
+      {/if}
       {#if status.fix}
         <button class="btn small main" onclick={() => ((app.settingsSection = "audio"), (app.page = "settings"))}>{t("mic.fix")}</button>
       {/if}
@@ -86,20 +97,26 @@
     <Slider
       label={t("volume.me")}
       value={monitor ?? app.settings.monitorVolume}
-      max={1.5}
+      text={percent(monitor ?? app.settings.monitorVolume)}
+      max={5}
+      boost
       reset={1}
-      oninput={(value) => (monitor = value)}
+      oninput={(value) => ((monitor = value), trySettings({ monitorVolume: value }))}
       onchange={(value) => saveSettings({ monitorVolume: value }).then(() => (monitor = null))}
     />
+    <span class="num amount">{percent(monitor ?? app.settings.monitorVolume)}</span>
     <span title={t("volume.others")}><Icon name="people" /></span>
     <Slider
       label={t("volume.others")}
       value={others ?? app.settings.micVolume}
-      max={1.5}
+      text={percent(others ?? app.settings.micVolume)}
+      max={5}
+      boost
       reset={1}
-      oninput={(value) => (others = value)}
+      oninput={(value) => ((others = value), trySettings({ micVolume: value }))}
       onchange={(value) => saveSettings({ micVolume: value }).then(() => (others = null))}
     />
+    <span class="num amount">{percent(others ?? app.settings.micVolume)}</span>
   </div>
 </footer>
 
@@ -107,7 +124,7 @@
   footer {
     flex: none;
     display: grid;
-    grid-template-columns: minmax(250px, 300px) minmax(0, 1fr) 190px;
+    grid-template-columns: minmax(250px, 300px) minmax(0, 1fr) 224px;
     align-items: center;
     gap: 26px;
     height: 78px;
@@ -171,17 +188,46 @@
   .light.fix {
     background: var(--bad);
   }
+  .sign {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+    background: #82da88;
+    color: var(--ink);
+  }
+  .sign.muted {
+    background: #ff7d68;
+  }
+  .status {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    line-height: 1.3;
+  }
+  .amount {
+    font-size: 12.5px;
+    font-weight: 600;
+    text-align: end;
+  }
   .volumes {
     display: grid;
-    grid-template-columns: 18px 1fr;
+    grid-template-columns: 18px 1fr 38px;
     align-items: center;
-    gap: 4px 12px;
+    gap: 4px 10px;
     color: var(--dim);
   }
   @media (max-width: 980px) {
     footer {
-      grid-template-columns: 226px minmax(0, 1fr) 140px;
+      grid-template-columns: 250px minmax(0, 1fr) 178px;
       gap: 16px;
+    }
+    .voice {
+      gap: 8px;
     }
   }
 </style>

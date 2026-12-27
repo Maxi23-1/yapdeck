@@ -944,7 +944,7 @@
   "mixer.share": "Que lo escuchen los demás",
   "mixer.unshare": "Que no lo escuchen más",
   "mixer.output": "Suena en",
-  "mixer.outputDefault": "Dispositivo predeterminado",
+  "mixer.outputDefault": "Predeterminado",
   "mixer.shareHint": "No compartas la app con la que estás hablando, o los demás se escucharán a sí mismos.",
   "mixer.none": "No hay nada sonando",
   "mixer.noneAbout": "Abre un juego, una llamada o música y aparecerá aquí.",

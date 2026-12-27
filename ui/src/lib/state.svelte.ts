@@ -251,7 +251,23 @@ function applyLook() {
   root.style.setProperty("--accent", paint(accent));
 }
 
+let tried: Partial<Settings> = {};
+let trying: ReturnType<typeof setTimeout> | undefined;
+
+/** Makes a setting heard while its slider still moves. {@link saveSettings} has the last word. */
+export function trySettings(patch: Partial<Settings>) {
+  tried = { ...tried, ...patch };
+  trying ??= setTimeout(() => {
+    call("update_settings", { patch: tried }).catch(() => {});
+    trying = undefined;
+    tried = {};
+  }, 50);
+}
+
 export async function saveSettings(patch: Partial<Settings>) {
+  clearTimeout(trying);
+  trying = undefined;
+  tried = {};
   // Shown at once; the reply corrects it if the shell had other ideas.
   applySettings({ ...app.settings, ...patch });
   const saved = await attempt(call("update_settings", { patch }));
