@@ -13,6 +13,7 @@
   let job = $state<Id | null>(null);
   let collection: Id | null = null;
   let starting = $state(false);
+  const illustrated = $derived(pack.sounds.some((sound) => sound.emoji));
   const progress = $derived(job && app.imports?.job === job ? app.imports : null);
 
   async function add() {
@@ -59,7 +60,7 @@
   {:else}
     <ul>
       {#each pack.sounds as sound, at (at)}
-        <li><span class="emoji">{sound.emoji ?? ""}</span><span class="grow clip" dir="auto">{sound.title}</span><span class="dim small-text num">{clock(sound.duration)}</span></li>
+        <li>{#if illustrated}<span class="emoji">{sound.emoji ?? ""}</span>{/if}<span class="grow clip" dir="auto">{sound.title}</span><span class="dim small-text num">{clock(sound.duration)}</span></li>
       {/each}
     </ul>
   {/if}
