@@ -323,7 +323,7 @@ impl Rig {
             new_deep: self.decks[new].track().is_none_or(|track| {
                 let from = places.entry + beats * style.swaps() / pace;
                 let study = track.study();
-                study.is_none_or(|study| study.presence(BASS, from, from + 6.0) > 0.3)
+                study.is_none_or(|study| study.presence(BASS, from, from + 2.0) > 0.3)
             }),
         };
         let from = if old.is_multiple_of(2) {
