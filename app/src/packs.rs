@@ -223,8 +223,8 @@ impl App {
             // The order they are added in, so that they look the same on the other side.
             sounds.sort_by_key(|sound| sound.added);
             let known = library.collections.iter();
-            let known = known.filter(|known| Some(known.id.as_str()) == collection);
-            let about = known.cloned().next().unwrap_or_else(|| Collection {
+            let mut known = known.filter(|known| Some(known.id.as_str()) == collection);
+            let about = known.next().cloned().unwrap_or_else(|| Collection {
                 name: crate::files::title_of(path),
                 ..Collection::default()
             });
