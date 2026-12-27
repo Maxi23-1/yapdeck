@@ -54,6 +54,14 @@
       : null,
   );
 
+  /** One of the effects, but worth a switch of its own next to playing backwards. */
+  const inverted = $derived(edit.effects.some((effect) => effect.kind === "invert" && effect.enabled !== false));
+  function invert(on: boolean) {
+    const others = edit.effects.filter((effect) => effect.kind !== "invert");
+    edit.effects = on ? [...others, { kind: "invert", enabled: true, params: {} }] : others;
+    listen(false);
+  }
+
   const snapshot = () => $state.snapshot(edit) as ClipEdit;
 
   function choose(presetId: string | null) {
@@ -160,6 +168,8 @@
   </div>
   <div class="row switches">
     <Toggle on={edit.reverse} label={t("editor.reverse")} onchange={(on) => (edit.reverse = on)} /><span>{t("editor.reverse")}</span>
+    <span class="gap"></span>
+    <Toggle on={inverted} label={t("editor.invert")} onchange={invert} /><span title={t("editor.invertAbout")}>{t("editor.invert")}</span>
     <span class="grow"></span>
     <Toggle on={advanced} label={t("editor.advanced")} onchange={(on) => (advanced = on)} /><span>{t("editor.advanced")}</span>
   </div>
@@ -250,6 +260,9 @@
   }
   .switches {
     margin-top: 18px;
+  }
+  .gap {
+    width: 14px;
   }
   .advanced {
     margin-top: 18px;

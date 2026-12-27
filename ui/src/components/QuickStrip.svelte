@@ -73,7 +73,7 @@
       {const value = $derived(app.quick[id])}
       {const track = $derived(toTrack(id, value))}
       <div class={["slide", { on: isChanged(app.quick, id) }]} style:--color={color} style:--at={(track - least) / (most - least)} style:--zero={-least / (most - least)}>
-        <span class="head"><span class="clip">{t(`quick.${id}`)}</span><b class="num">{show(value)}</b></span>
+        <span class="head"><span class="clip">{t(`quick.${id}`)}</span><b class="num" dir="ltr">{show(value)}</b></span>
         <div class="track">
           <i class="fill"></i>
           <span class="handle"><Icon name={icon} /></span>
@@ -110,7 +110,7 @@
     {#if changed.length}
       <div class="chips">
         {#each changed as control (control)}
-          <button style:background={colorOf(control)} title={t("quick.undo")} onclick={() => reset(control)}>{describe(control)}<Icon name="close" size={13} /></button>
+          <button style:background={colorOf(control)} title={t("quick.undo")} onclick={() => reset(control)}><span dir="auto">{describe(control)}</span><Icon name="close" size={13} /></button>
         {/each}
       </div>
       {@render actions()}
@@ -363,6 +363,19 @@
     font-weight: 640;
   }
 
+  @media (max-width: 860px) {
+    .strip {
+      gap: 6px;
+    }
+    .slide {
+      flex: 1.55;
+    }
+    .flip {
+      padding-inline: 2px;
+      font-size: 12px;
+      letter-spacing: -0.015em;
+    }
+  }
   @media (min-width: 1120px) {
     .strip {
       gap: 10px;

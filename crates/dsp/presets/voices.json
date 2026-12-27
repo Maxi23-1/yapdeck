@@ -1765,7 +1765,7 @@
     "category": "Creatures",
     "about": "Will answer your question on Thursday.",
     "color": "#c6d88f",
-    "look": { "body": "bean", "eyes": "tired", "mouth": "smile", "top": "leaf" },
+    "look": { "body": "bean", "eyes": "sleepy", "mouth": "tongue", "top": "leaf" },
     "chain": [
       { "kind": "pitch", "params": { "pitch": -5, "formant": -3 } },
       { "kind": "tempo", "params": { "speed": 0.5, "wait": 4 } },

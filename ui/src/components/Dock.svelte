@@ -2,7 +2,8 @@
   import { untrack } from "svelte";
   import { call } from "../lib/bridge";
   import { clock, language, maybe, number, t } from "../lib/i18n.svelte";
-  import { app, attempt, playingTitle, saveSettings, soundColor, toggleHearSelf, toggleVoice, trySettings, watchListeners } from "../lib/state.svelte";
+  import { NEUTRAL, pose } from "../lib/quick";
+  import { app, attempt, playingTitle, saveSettings, setQuick, soundColor, toggleHearSelf, toggleVoice, trySettings, watchListeners } from "../lib/state.svelte";
   import Bars from "./Bars.svelte";
   import Icon from "./Icon.svelte";
   import NowPlaying from "./NowPlaying.svelte";
@@ -13,7 +14,7 @@
   const voice = $derived(app.currentVoice ?? app.voices[0]);
   const latest = $derived(app.playing.at(-1));
   const sound = $derived(latest && app.byId.get(latest.sound));
-  const level = $derived(app.voice.on ? app.levels.voice : app.levels.mic);
+  const level = $derived(app.voiceChanged ? app.levels.voice : app.levels.mic);
 
   const status = $derived.by(() => {
     const { route } = app.settings;
@@ -59,12 +60,18 @@
 <footer>
   <div class="voice">
     {#if voice}
-      <button class={["face", { off: !app.voice.on }]} style:background={voice.color} aria-label={t("voice.open")} onclick={() => (app.page = "voices")}>
+      <button class={["face", { off: !app.voiceChanged }]} style:background={voice.color} style:--pose={pose(app.quick)} aria-label={t("voice.open")} onclick={() => (app.page = "voices")}>
         <Yapper look={voice.look} color={voice.color} open={level * 2.2} />
       </button>
       <div class="grow">
         <strong class="clip">{app.voice.on ? maybe(`voice.${voice.id}`, voice.name) : t("voice.yours")}</strong>
-        <span class="dim small-text clip">{app.voice.on ? t("voice.effectsOn") : t("voice.effectsOff")}</span>
+        {#if app.quickOn}
+          <button class="quick" aria-label={t("quick.onAbout")} title={t("quick.onAbout")} onclick={() => setQuick(NEUTRAL)}>
+            <span class="clip">{t("quick.on")}</span><Icon name="close" size={12} />
+          </button>
+        {:else}
+          <span class="dim small-text clip">{app.voice.on ? t("voice.effectsOn") : t("voice.effectsOff")}</span>
+        {/if}
       </div>
       <Toggle on={app.voice.on} label={t("voice.effects")} onchange={toggleVoice} />
       <button class={["btn icon small bare", { on: app.voice.hearSelf }]} aria-pressed={app.voice.hearSelf} aria-label={t("voice.hearSelf")} title={t("voice.hearSelf")} onclick={() => toggleHearSelf()}>
@@ -172,6 +179,24 @@
   }
   .face:hover {
     transform: scale(1.05);
+  }
+  .face :global(svg) {
+    transform: var(--pose);
+    transition: transform 0.3s var(--ease);
+  }
+  .quick {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    height: 21px;
+    margin-top: 1px;
+    padding-inline: 9px 6px;
+    border-radius: 99px;
+    background: var(--accent);
+    color: var(--ink);
+    font-size: 12.5px;
+    font-weight: 640;
   }
   .off {
     filter: grayscale(1) brightness(0.72);
