@@ -4,7 +4,7 @@ import * as edit from "../src/studio/edit";
 
 const clip = (id: string, start: number, length: number, more: Partial<Clip> = {}): Clip => ({
   id, name: id, media: "m", start, length, from: 0, speed: 1, pitch: 0, reverse: false,
-  gain: 1, fadeIn: 0, fadeOut: 0, points: [], effects: [], ...more,
+  gain: 1, fadeIn: 0, fadeOut: 0, points: [], sweep: [], bass: [], effects: [], ...more,
 });
 const track = (id: string, clips: Clip[]): Track => ({ ...edit.newTrack(0, clips), id });
 const places = (clips: Clip[]) => clips.map((item) => [item.start, item.length, item.from]);

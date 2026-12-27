@@ -1,14 +1,14 @@
 <script lang="ts">
   // The tracks and everything that is done on them with the pointer.
   import { flushSync, onDestroy, onMount } from "svelte";
-  import type { Clip, Id, Track } from "../lib/api";
+  import type { Clip, Id, Line, Track } from "../lib/api";
   import { call } from "../lib/bridge";
   import { dragOut, isOutside } from "../lib/drag";
   import { t } from "../lib/i18n.svelte";
   import { openMenu, type MenuItem } from "../lib/menu.svelte";
   import { paint } from "../lib/palette";
   import Cursor from "./Cursor.svelte";
-  import { GAP, RULER, STRIP, TOP_LEVEL, drawBeats, drawClip, drawRuler, forgetWidths, prepare, readTheme } from "./draw";
+  import { GAP, RULER, STRIP, TOP_LEVEL, drawBeats, drawClip, drawRuler, forgetWidths, prepare, raised, readTheme } from "./draw";
   import * as edit from "./edit";
   import { animate, forgetPaint, isStill, paintNow, paintSoon } from "./frames";
   import Overview from "./Overview.svelte";
@@ -69,7 +69,7 @@
   onDestroy(() => [scene, marks].forEach(forgetPaint));
 
   $effect(() => {
-    const { tracks, clips, lines } = studio;
+    const { tracks, clips, line } = studio;
     const { from, scale, width, height } = view;
     void waves.version;
     const solo = tracks.some((track) => track.solo);
@@ -99,7 +99,7 @@
         for (const clip of sorted[index]) {
           const isLifted = taken.has(clip.id);
           const one = () =>
-            drawClip(context, look, clip, nameOf(clip), { color: paint(track.color), selected: clips.has(clip.id), hovered: h === clip.id, silent, lifted: isLifted, lines }, seen, y + 2, tall - 4);
+            drawClip(context, look, clip, nameOf(clip), { color: paint(track.color), selected: clips.has(clip.id), hovered: h === clip.id, silent, lifted: isLifted, line }, seen, y + 2, tall - 4);
           if (isLifted) later.push(one);
           else one();
         }
@@ -256,12 +256,13 @@
     if (!clip) return { kind: inside < STRIP ? "gap" : "lane" };
     const [left, right] = [xOf(clip.start), xOf(edit.endOf(clip))];
     const long = right - left;
-    if (studio.lines) {
-      const index = clip.points.findIndex(([at, level]) => Math.hypot(x - left - at * view.scale, inside - levelY(level)) < 9);
+    const { line } = studio;
+    if (line) {
+      const index = clip[line].findIndex(([at, value]) => Math.hypot(x - left - at * view.scale, inside - levelY(raised(line, value))) < 9);
       if (index >= 0) return { kind: "point", clip, track, index };
     }
     const grip = Math.min(7, long / 5);
-    if (!studio.lines && long > 44 && (studio.clips.has(clip.id) || hovered === clip.id)) {
+    if (!line && long > 44 && (studio.clips.has(clip.id) || hovered === clip.id)) {
       const near = (at: number) => Math.hypot(x - Math.min(Math.max(at, left + 9), right - 10), inside - STRIP - 8) < 8;
       if (near(left + clip.fadeIn * view.scale)) return { kind: "fadeIn", clip, track };
       if (near(right - clip.fadeOut * view.scale)) return { kind: "fadeOut", clip, track };
@@ -269,14 +270,14 @@
     if (x < left + grip) return { kind: "start", clip, track };
     if (x > right - grip) return { kind: "end", clip, track };
     if (inside < STRIP) return { kind: "strip", clip, track };
-    return { kind: studio.lines ? "line" : "body", clip, track };
+    return { kind: line ? "line" : "body", clip, track };
   }
 
   // Heights of the volume line inside a clip, counted from the clip's own top.
   const levelY = (level: number) => STRIP + 5 + (1 - Math.min(TOP_LEVEL, level) / TOP_LEVEL) * (lane - 4 - STRIP - 10);
-  const levelFrom = (inside: number) => {
+  const valueFrom = (line: edit.LineName, inside: number) => {
     const level = (1 - (inside - STRIP - 5) / (lane - 4 - STRIP - 10)) * TOP_LEVEL;
-    return Math.abs(level - 1) < 0.05 ? 1 : Math.min(TOP_LEVEL, Math.max(0, level));
+    return (Math.abs(level - 1) < 0.05 ? 1 : Math.min(TOP_LEVEL, Math.max(0, level))) - raised(line, 0);
   };
 
   /** Pulls a moment towards edges, the cursor and the beats. */
@@ -328,12 +329,13 @@
     }
     if (hit.kind === "start" || hit.kind === "end") return trimClip(event, hit.clip, hit.kind);
     if (hit.kind === "fadeIn" || hit.kind === "fadeOut") return fade(event, hit.clip, hit.kind);
-    if (hit.kind === "point") return movePoint(event, hit.clip, hit.index);
-    if (hit.kind === "line") {
+    const { line } = studio;
+    if (hit.kind === "point" && line) return movePoint(event, hit.clip, line, hit.index);
+    if (hit.kind === "line" && line) {
       const inside = edit.whole(timeAt(x) - hit.clip.start);
-      const points: Clip["points"] = [...hit.clip.points, [inside, edit.lineAt(hit.clip.points, inside)] as [number, number]].sort((a, b) => a[0] - b[0]);
-      studio.preview({ ...studio.project, tracks: edit.mapClips(studio.tracks, new Set([hit.clip.id]), (clip) => ({ ...clip, points })) });
-      return movePoint(event, { ...hit.clip, points }, points.findIndex((point) => point[0] === inside));
+      const points: Line = [...hit.clip[line], [inside, edit.lineAt(hit.clip[line], inside, edit.LINES[line])] as [number, number]].sort((a, b) => a[0] - b[0]);
+      studio.preview({ ...studio.project, tracks: edit.mapClips(studio.tracks, new Set([hit.clip.id]), (clip) => ({ ...clip, [line]: points })) });
+      return movePoint(event, { ...hit.clip, [line]: points }, line, points.findIndex((point) => point[0] === inside));
     }
     if (hit.kind === "strip") return studio.clips.has(hit.clip.id) ? moveClips(event, hit.clip) : sweep(event, hit.clip);
     if (hit.kind === "gap") return sweep(event, null);
@@ -548,17 +550,17 @@
     );
   }
 
-  function movePoint(event: PointerEvent, clip: Clip, index: number) {
+  function movePoint(event: PointerEvent, clip: Clip, line: edit.LineName, index: number) {
     const base = studio.project!;
-    const before = clip.points[index - 1]?.[0] ?? 0;
-    const after = clip.points[index + 1]?.[0] ?? clip.length;
+    const before = clip[line][index - 1]?.[0] ?? 0;
+    const after = clip[line][index + 1]?.[0] ?? clip.length;
     const row = studio.tracks.findIndex((track) => track.clips.some((other) => other.id === clip.id));
     drag(
       event,
       (x, y) => {
         const at = edit.whole(Math.min(after, Math.max(before, timeAt(x) - clip.start)));
-        const points = clip.points.with(index, [at, levelFrom(y - yOf(row) - 2)]);
-        studio.preview({ ...base, tracks: edit.mapClips(base.tracks, new Set([clip.id]), (old) => ({ ...old, points })) }, true);
+        const points = clip[line].with(index, [at, valueFrom(line, y - yOf(row) - 2)]);
+        studio.preview({ ...base, tracks: edit.mapClips(base.tracks, new Set([clip.id]), (old) => ({ ...old, [line]: points })) }, true);
       },
       () => studio.settle(),
       false,
@@ -629,8 +631,9 @@
   function twice(event: MouseEvent) {
     const [x, y] = place(event);
     const hit = hitAt(x, y);
-    if (hit.kind === "point") {
-      studio.setTracks(edit.mapClips(studio.tracks, new Set([hit.clip.id]), (clip) => ({ ...clip, points: clip.points.toSpliced(hit.index, 1) })));
+    const { line } = studio;
+    if (hit.kind === "point" && line) {
+      studio.setTracks(edit.mapClips(studio.tracks, new Set([hit.clip.id]), (clip) => ({ ...clip, [line]: clip[line].toSpliced(hit.index, 1) })));
     } else if (hit.kind === "body" || hit.kind === "strip") {
       studio.setRange({ from: hit.clip.start, to: edit.endOf(hit.clip), tracks: new Set([hit.track.id]) });
     }

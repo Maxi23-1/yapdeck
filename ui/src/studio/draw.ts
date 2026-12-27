@@ -1,7 +1,7 @@
 // Paints the timeline. Waveforms are too many shapes for the page itself, so they go on a canvas.
 
 import type { Clip, Tempo } from "../lib/api";
-import { envelope, lineAt, sourceAt } from "./edit";
+import { LINES, envelope, lineAt, sourceAt, type LineName } from "./edit";
 import { BAR, beatOf, gridStep } from "./tempo";
 import { tiles } from "./tiles";
 import { waves } from "./waves.svelte";
@@ -103,8 +103,12 @@ export interface Look {
   silent: boolean;
   /** Being moved. */
   lifted: boolean;
-  lines: boolean;
+  /** The line that is drawn over it. */
+  line: LineName | null;
 }
+
+/** The filter goes both ways from its middle, where the others are at 100%. */
+export const raised = (line: LineName, value: number) => (line === "sweep" ? value + 1 : value);
 
 export const levelToY = (level: number, y: number, height: number) => y + STRIP + 5 + (1 - Math.min(TOP_LEVEL, level) / TOP_LEVEL) * (height - STRIP - 10);
 
@@ -143,7 +147,7 @@ export function drawClip(
 
   // What the name says, at the part of the clip that is on screen.
   const at = Math.max(left, 0) + 9;
-  const marks = [clip.speed !== 1 ? `×${+clip.speed.toFixed(2)}` : "", clip.reverse ? "◂◂" : "", clip.effects.some((effect) => effect.enabled) || clip.pitch ? "FX" : ""].filter(Boolean).join("  ");
+  const marks = [clip.speed !== 1 ? `×${+clip.speed.toFixed(2)}` : "", clip.reverse ? "◂◂" : "", clip.effects.some((effect) => effect.enabled) || clip.pitch || clip.sweep.length || clip.bass.length ? "FX" : ""].filter(Boolean).join("  ");
   const room = x1 - at - 8;
   context.textBaseline = "middle";
   context.textAlign = "left";
@@ -174,7 +178,7 @@ export function drawClip(
     context.globalAlpha = look.silent ? 0.38 : 1;
   }
 
-  if (look.lines) drawLine(context, clip, left, x0, x1, scale, y, height);
+  if (look.line) drawLine(context, clip, look.line, left, x0, x1, scale, y, height);
   context.restore();
 
   if (look.selected) {
@@ -184,7 +188,7 @@ export function drawClip(
     context.roundRect(x0 + 1, y + 1, w - 2, height - 2, Math.min(8, w / 2));
     context.stroke();
   }
-  if ((look.hovered || look.selected) && !look.lines && right - left > 44) {
+  if ((look.hovered || look.selected) && !look.line && right - left > 44) {
     for (const x of [left + clip.fadeIn * scale, right - clip.fadeOut * scale]) {
       context.beginPath();
       context.arc(Math.min(Math.max(x, left + 9), right - 10), y + STRIP + 8, 4.5, 0, 7);
@@ -255,13 +259,20 @@ function drawWave(context: CanvasRenderingContext2D, clip: Clip, left: number, x
   context.fillRect(Math.max(a, x0), y + height / 2 - 1, Math.min(b, x1) - Math.max(a, x0), 2);
 }
 
-function drawLine(context: CanvasRenderingContext2D, clip: Clip, left: number, x0: number, x1: number, scale: number, y: number, height: number) {
-  const at = (seconds: number) => levelToY(lineAt(clip.points, seconds), y, height);
+function drawLine(context: CanvasRenderingContext2D, clip: Clip, name: LineName, left: number, x0: number, x1: number, scale: number, y: number, height: number) {
+  const line = clip[name];
+  const yOf = (value: number) => levelToY(raised(name, value), y, height);
+  const at = (seconds: number) => yOf(lineAt(line, seconds, LINES[name]));
+  if (name === "sweep") {
+    // Where it does nothing.
+    context.fillStyle = "rgb(23 19 15 / 0.35)";
+    context.fillRect(Math.max(x0, left), yOf(0) - 0.5, x1 - Math.max(x0, left), 1);
+  }
   context.beginPath();
   context.moveTo(x0, at((x0 - left) / scale));
-  for (const [seconds, level] of clip.points) {
+  for (const [seconds, value] of line) {
     const x = left + seconds * scale;
-    if (x > x0 && x < x1) context.lineTo(x, levelToY(level, y, height));
+    if (x > x0 && x < x1) context.lineTo(x, yOf(value));
   }
   context.lineTo(x1, at((x1 - left) / scale));
   context.lineWidth = 4.5;
@@ -270,9 +281,9 @@ function drawLine(context: CanvasRenderingContext2D, clip: Clip, left: number, x
   context.lineWidth = 2;
   context.strokeStyle = "#fff";
   context.stroke();
-  for (const [seconds, level] of clip.points) {
+  for (const [seconds, value] of line) {
     context.beginPath();
-    context.arc(left + seconds * scale, levelToY(level, y, height), 5, 0, 7);
+    context.arc(left + seconds * scale, yOf(value), 5, 0, 7);
     context.fillStyle = "#fff";
     context.fill();
     context.lineWidth = 1.6;

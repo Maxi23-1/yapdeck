@@ -1,6 +1,6 @@
 // The whole contract between the window and the Rust side. Every command and event is listed here.
 
-import type { DjCommands, DjEvents } from "../dj/api";
+import type { DjCommands, DjEvents, MashupNames } from "../dj/api";
 
 export type Id = string;
 
@@ -553,6 +553,8 @@ export interface Track {
   clips: Clip[];
 }
 
+export type Line = [number, number][];
+
 /** A stretch of a recording, placed on a track. */
 export interface Clip {
   id: Id;
@@ -571,7 +573,11 @@ export interface Clip {
   fadeIn: number;
   fadeOut: number;
   /** The volume line: moments after the start of the clip, and the level at each. */
-  points: [number, number][];
+  points: Line;
+  /** The filter line. Above 0 the low sounds go, below 0 the high ones. */
+  sweep: Line;
+  /** The bass line: how much of the low sounds is left. */
+  bass: Line;
   effects: EffectConfig[];
 }
 
@@ -581,6 +587,8 @@ export interface Media {
   name: string;
   ext: string;
   duration: number;
+  /** Set if it is only the voice (0), the drums, the bass or the rest (3) of another recording. */
+  part?: { song: Id; part: number };
 }
 
 export interface ProjectInfo {
@@ -590,6 +598,70 @@ export interface ProjectInfo {
   duration: number;
   /** Milliseconds since 1970. */
   changed: number;
+}
+
+// What the sound editor has of a DJ, see `crates/studio/src/dj`.
+
+export const MIXES = ["smooth", "bass", "filter", "singer", "echo", "wash", "riser", "epic", "tape", "cut"] as const;
+export type MixStyle = (typeof MIXES)[number];
+export const DROPS = ["riser", "snare", "stutter", "vocal", "tape", "double"] as const;
+export type DropKind = (typeof DROPS)[number];
+export type DjNote = "noBeat" | "farTempo" | "shorter";
+
+/** What the user wants between two songs. Whatever is null is chosen. */
+export interface Join {
+  style: MixStyle | null;
+  beats: number | null;
+  /** The new song comes in with its best part instead of its beginning. */
+  best: boolean | null;
+  /** The new song goes back to its own tempo afterwards. */
+  back: boolean | null;
+}
+
+/** What was done between two songs. */
+export interface Joined {
+  /** The last piece of the first song, and that of the second. */
+  clips: [Id, Id];
+  style: MixStyle;
+  beats: number;
+  best: boolean;
+  back: boolean;
+  from: number;
+  to: number;
+  /** How much faster the new song had to go, 1 for not at all. */
+  tempo: number;
+  /** How much louder it was made, in dB. */
+  level: number;
+  notes: DjNote[];
+}
+
+export interface DropWish {
+  /** The closest bar line is taken. */
+  at: number;
+  kind: DropKind;
+  beats: number;
+  /** Clips it is meant for. Every song that plays there if it is empty. */
+  clips: Id[];
+  /** Goes on with the best part of the song. */
+  jump: boolean;
+}
+
+export interface Dropped {
+  project: Project;
+  /** Where the tension begins, where it lands, and where everything is back to normal. */
+  from: number;
+  at: number;
+  until: number;
+  beats: number;
+  jumped: boolean;
+  notes: DjNote[];
+}
+
+/** A good place for a drop. */
+export interface Moment {
+  at: number;
+  clip: Id;
+  score: number;
 }
 
 export type AddMedia = { type: "file"; path: string } | { type: "sound"; id: Id } | { type: "draft"; id: Id };
@@ -716,6 +788,17 @@ export interface Commands extends DjCommands {
   studio_share: [{ clips: Project }, string];
   /** The same, onto the clipboard. */
   studio_copy: [{ clips: Project }, void];
+  /** Mixes the songs of `row`, each of them any clip of it, into each other. What comes back is not open yet. */
+  studio_mix: [{ project: Project; row: Id[]; joins: Join[]; names: Record<string, string> }, { project: Project; joins: Joined[] }];
+  studio_drop: [{ project: Project; wish: DropWish; names: Record<string, string> }, Dropped];
+  /** Listens to every song in the project first, which takes a moment. */
+  studio_moments: [{}, Moment[]];
+  /** What recordings of the project are called where the DJ page works on them. */
+  studio_guests: [{ media: Media[] }, Id[]];
+  /** Takes a minute. Without parts in which there is nothing. Null if it was cancelled. */
+  studio_split: [{ media: Media }, { media: Media; gain: number }[] | null];
+  /** The last mashup, as tracks for this project or as a project of its own that is open then. */
+  studio_take_mashup: [{ names: MashupNames; fresh: boolean }, Project];
   /** Files on the clipboard. `own` if `studio_copy` put them there. */
   studio_clipboard: [{}, { own: boolean; files: string[] }];
 

@@ -31,6 +31,8 @@ export interface Carried {
 /** Everything a volume, speed, effect or fade is changed on. */
 export type Scope = "clips" | "track" | "all";
 
+export type Panel = "sounds" | "adjust" | "dj";
+
 /** What the adjustments of a clip are made of. */
 export type Shape = Pick<Clip, "speed" | "pitch" | "reverse" | "effects">;
 
@@ -50,11 +52,12 @@ class Studio {
   cursor = $state(0);
   looping = $state(false);
   toOthers = $state(false);
-  /** Shows the volume line of every clip. */
-  lines = $state(false);
+  /** The line that is shown over every clip, and the one that was shown last. */
+  line = $state<edit.LineName | null>(null);
+  #lastLine: edit.LineName = "points";
   /** Shows beats and bars, and pulls things towards them. */
   grid = $state(true);
-  panel = $state<"sounds" | "adjust">("sounds");
+  panel = $state<Panel>("sounds");
   panelOpen = $state(localStorage.getItem(PANEL) !== "closed");
   scope = $state<Scope>("clips");
   /** What is being worked on, to say so. */
@@ -182,10 +185,16 @@ class Studio {
   }
 
   /** Opens the side panel, or closes it. */
-  showPanel(panel: "sounds" | "adjust" | null) {
+  showPanel(panel: Panel | null) {
     if (panel) this.panel = panel;
     this.panelOpen = !!panel;
     localStorage.setItem(PANEL, panel ? "open" : "closed");
+  }
+
+  /** Shows a line over the clips, or none. */
+  showLine(line: edit.LineName | null = this.line ? null : this.#lastLine) {
+    this.line = line;
+    if (line) this.#lastLine = line;
   }
 
   start = (sound: Id | null = null) => this.#switch(() => call("studio_new", { sound }));
@@ -291,6 +300,15 @@ class Studio {
     return this.#sent;
   }
 
+  /** Another version of the last step, in its place. */
+  exchange(project: Project) {
+    this.settle();
+    this.#future = [];
+    this.#take(project);
+    this.range = null;
+    this.send();
+  }
+
   // Selecting
 
   select(ids: Iterable<Id>) {
@@ -365,11 +383,11 @@ class Studio {
     done ? this.commit(project) : this.preview(project, true);
   }
 
-  makeTrack = (): Track => {
-    const used = new Set(this.tracks.map((track) => track.color));
-    const free = [9, 6, 2, 4, 1, 8, 5, 0, 7, 3, 10, 11].find((color) => !used.has(color));
-    return edit.newTrack(free ?? this.tracks.length % PALETTE.length);
-  };
+  /** A colour that none of the others has, as long as there is one. */
+  freeColor = (used: number[]): number =>
+    [9, 6, 2, 4, 1, 8, 5, 0, 7, 3, 10, 11].find((color) => !used.includes(color)) ?? used.length % PALETTE.length;
+
+  makeTrack = (): Track => edit.newTrack(this.freeColor(this.tracks.map((track) => track.color)));
 
   addTrack() {
     const track = this.makeTrack();
@@ -847,18 +865,20 @@ class Studio {
 
   // Playing
 
-  async play({ at, quiet = false }: { at?: number; quiet?: boolean } = {}) {
+  /** With `until` it ends there. */
+  async play({ at, until, quiet = false }: { at?: number; until?: number; quiet?: boolean } = {}) {
     if (this.empty) return;
-    const { range } = this;
+    const range = until === undefined ? this.range : null;
     let from = at ?? this.cursor;
     if (range && (from < range.from || from >= range.to - 0.02)) from = range.from;
     if (!range && from >= this.length - 0.02) from = 0;
-    const region = range ?? (this.looping ? { from: 0, to: this.length } : null);
+    const whole = this.looping ? { from: 0, to: this.length } : null;
+    const region = until === undefined ? (range ?? whole) : { from, to: until };
     this.#started = range ? range.from : from;
     this.#from = this.cursor = from;
     this.view.attend();
     await this.flush();
-    await attempt(call("studio_play", { at: from, from: region?.from ?? null, to: region?.to ?? null, looped: this.looping, toOthers: this.toOthers && !quiet }));
+    await attempt(call("studio_play", { at: from, from: region?.from ?? null, to: region?.to ?? null, looped: this.looping && until === undefined, toOthers: this.toOthers && !quiet }));
   }
 
   stop() {

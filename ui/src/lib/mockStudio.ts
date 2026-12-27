@@ -22,7 +22,7 @@ function level(seed: number, at: number): number {
 
 const clip = (item: Media, start: number, from: number, length: number, more = {}) => ({
   id: `clip${++made}`, name: item.name, media: item.id, start, length, from, speed: 1, pitch: 0, reverse: false,
-  gain: 1, fadeIn: 0, fadeOut: 0, points: [], effects: [], ...more,
+  gain: 1, fadeIn: 0, fadeOut: 0, points: [], sweep: [], bass: [], effects: [], ...more,
 });
 
 function example(): Project {

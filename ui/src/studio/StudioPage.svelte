@@ -204,7 +204,7 @@
       KeyS: () => studio.split(),
       KeyL: () => (studio.looping = !studio.looping),
       KeyR: () => studio.record(),
-      KeyV: () => (studio.lines = !studio.lines),
+      KeyV: () => studio.showLine(),
       KeyT: () => tempo?.tap(),
       KeyP: () => studio.showPanel(studio.panelOpen ? null : studio.panel),
       KeyF: () => studio.view.fit(true),
@@ -269,7 +269,7 @@
 
       <div class="group">
         {@render tool("scissors", t("studio.split"), "S", () => studio.split(), { off: studio.empty })}
-        {@render tool("line", t("studio.lines"), "V", () => (studio.lines = !studio.lines), { on: studio.lines, off: studio.empty })}
+        {@render tool("line", t("studio.line"), "V", () => studio.showLine(), { on: !!studio.line, off: studio.empty })}
         {@render tool("people", t("studio.toOthers"), "", () => (studio.toOthers = !studio.toOthers), { on: studio.toOthers })}
       </div>
 
@@ -318,7 +318,7 @@
             <button class="dots" aria-label={t("studio.moreActions")} title={t("studio.moreActions")} onclick={(event) => openMenu(event, more)}><Icon name="more" size={18} /></button>
           </div>
         {:else}
-          <p class="hint">{studio.lines ? t("studio.hintLines") : studio.pointed === "name" ? t("studio.hintNames") : t("studio.hint")}</p>
+          <p class="hint">{studio.line ? t("studio.hintLines") : studio.pointed === "name" ? t("studio.hintNames") : t("studio.hint")}</p>
         {/if}
       </div>
     {:else if studio.loaded}
