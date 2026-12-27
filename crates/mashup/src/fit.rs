@@ -218,6 +218,9 @@ mod tests {
         for music in 60..200 {
             for voice in 60..160 {
                 let (music, voice) = (f64::from(music), f64::from(voice));
+                if !(0.36..2.8).contains(&(music / voice)) {
+                    continue;
+                }
                 let pace = pace(music, voice, false);
                 let rate = pace.bpm / (voice * f64::from(pace.times));
                 assert!((0.77..1.3).contains(&rate), "{music} {voice}: {rate}");

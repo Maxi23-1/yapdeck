@@ -522,7 +522,7 @@ pub fn study(source: &Source, keep_on: &(dyn Fn(f32) -> bool + Sync)) -> Option<
     let gate = place(&mut music, 0.9) * 0.05;
     // A voice is louder than its music. What leaks into its part when nobody sings is not.
     let loudest = place(&mut music, 0.95);
-    let sings = sung > 0.12 * song.duration && db(voice_top) > db(loudest) - 4.0;
+    let sings = sung > 0.12 * song.duration && db(voice_top) > db(loudest) - 4.5;
     let loud: Vec<f32> = music.into_iter().filter(|x| *x > gate).collect();
     let music = lufs(loud.iter().sum::<f32>() / loud.len().max(1) as f32);
 

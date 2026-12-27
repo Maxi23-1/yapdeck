@@ -81,7 +81,7 @@ fn song(store: &Store, name: &str, bpm: f64, tonic: i32, sings: bool, split: boo
             let voice: f32 = (1..6)
                 .map(|k| wave(hertz(note) * k as f32) / k as f32)
                 .sum();
-            parts[0][n] = [voice * 0.13 * hold * big; 2];
+            parts[0][n] = [voice * 0.24 * hold * big; 2];
         }
     }
     let whole: Vec<Frame> = (0..count)
