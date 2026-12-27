@@ -32,8 +32,22 @@ default while it runs.
 
 **Just for me** plays sounds only in your headphones.
 
-In Discord, turn off *Noise Suppression* and *Echo Cancellation*, or choose the *Studio* input
-profile. They treat most sounds as noise and remove them.
+### Discord
+
+Open **User Settings, Voice & Video** in Discord:
+
+1. **Input Device**: the same microphone as in Yapdeck.
+2. **Input Profile**: *Custom*, which shows the options below.
+3. **Bypass System Audio Input Processing**: off. While it is on, Discord takes the microphone before
+   Yapdeck can add anything, on microphones where another program holds the best place. The *Studio* profile
+   turns it on.
+4. **Noise Suppression**: *None*. It takes most sounds for noise and removes them. Turn *Echo Cancellation* off
+   too if you use headphones.
+
+You do not have to remember this. When a program records and leaves Yapdeck out, the bottom of the window says
+which one it is, and **Fix it** first looks for a better way into your microphone and then shows these steps,
+with a light that turns green as soon as your sounds get through. **Others can't hear you?** in **Settings,
+Audio and mic** opens the same window.
 
 ## Noise suppression
 
@@ -44,7 +58,7 @@ mixer. It cleans your voice before the effects and never touches your sounds.
 |---|---|---|---|
 | Light | Fans, hum and other steady noise | 17 ms | The noise suppressor of WebRTC, which browsers use in calls |
 | Balanced | Most noises | 20 ms | RNNoise, a small neural network |
-| Strong | Keyboards, dogs, traffic | 40 ms | DeepFilterNet 3, a larger neural network |
+| Strong | Keyboards, dogs, traffic | 40 ms | DeepFilterNet 3, a larger neural network. Yapdeck downloads it the first time you choose it, about 15 MB |
 
 - **Noise to remove** leaves some of the noise when you lower it, which sounds more natural.
 - **Silence when I'm not talking** closes the microphone between sentences.
@@ -84,7 +98,11 @@ Drag pads onto a collection to file them.
 
 **Duplicate** makes a copy that you can edit on its own, for a second version with another effect.
 
-While a sound plays, its pad shows two buttons: pause, and stop.
+While a sound plays, its pad shows two buttons: pause, and stop. With several at once, the button with their
+number at the bottom lists all of them, each with its own pause, stop and position.
+
+To use a sound somewhere else, drag its pad out of the window and drop it into a chat or a folder. Ctrl+C on
+a selected sound copies it as a file, and Ctrl+V in the library adds files you copied elsewhere.
 
 ## Sharing a collection
 
@@ -108,6 +126,36 @@ mouse wheel zooms, and Shift with the wheel scrolls. Pick a ready-made effect, o
 
 Edits never touch the original file. **Reset** brings it back.
 
+## The sound editor
+
+Right-click a sound and choose **Edit in the editor**, or open the **Editor** tab and drag something onto it: a
+sound from the list on the right, a result from one of the services, or files from any folder.
+
+| To | Do this |
+|---|---|
+| Choose a part | Drag over the sound. Drag across several tracks to choose all of them |
+| Take the part out | **Del**. The rest moves together. **Shift+Del** leaves silence instead |
+| Move a piece | Drag its name. It snaps to its neighbours, and overlapping a little blends the two |
+| Make it shorter or longer | Drag its edges. Nothing you trim is lost |
+| Fade in or out | Drag the white dots in its corners |
+| Cut in two | **S**, at the cursor or around the chosen part |
+| Change the volume over time | **V**, then click to add points and drag them |
+| Cut, copy, paste, duplicate | **Ctrl+X**, **C**, **V**, **D**. Pasting takes files from other programs too |
+| Undo and redo | **Ctrl+Z**, **Ctrl+Y** |
+| Play and stop | **Space**. With a part chosen, only that part plays |
+| Zoom | Ctrl with the mouse wheel. **F** shows everything |
+
+**Adjust** changes what is chosen, its track, or everything: volume, speed, pitch, any ready-made effect, any
+voice, or a chain of your own. Below, **Clean up** has the repairs. When the noise is unusual, choose a moment
+where only the noise is heard and press **This part is the noise**.
+
+**Karaoke** and **Only the singer** use the difference between both sides of a recording. They work on most songs
+from a studio and not on recordings that sound the same on both sides, such as voice messages.
+
+**Save** puts the result back into the sound, and **Go back to the original** in its menu undoes that even weeks
+later. The arrow next to it saves a new sound or a file on your computer. Projects are kept by themselves, and
+the editor opens the last one.
+
 ## Hotkeys
 
 Set them per sound, per voice and per collection (which plays a random sound from it), and for
@@ -130,12 +178,15 @@ or your game. Yapdeck keeps it pressed while a sound plays. Some games ignore si
 Click a voice to use it. The switch at the bottom left turns effects on and off, and the ear lets you
 hear yourself: use headphones for that.
 
+The voices in **Autotune** follow your pitch, so exaggerate a little. The ones that sing by themselves start their
+tune again after a pause, and the **Melody** effect in the lab chooses tune, key and tempo.
+
 Mark a few as favourites, then set *Next favorite voice* in the hotkeys to flip through them mid-call.
 
 ## The voice lab
 
 **Customize** opens the effects of a voice. They run in order, and you can drag them, switch them off
-one by one, or add more. Double-click a slider to put it back. Everything you change is heard at
+one by one, or add more. **Ready-made** adds a whole combination, the same ones that sounds can have. Double-click a slider to put it back. Everything you change is heard at
 once.
 
 Saving a changed preset keeps it under the same name, and **Back to the original** undoes it.

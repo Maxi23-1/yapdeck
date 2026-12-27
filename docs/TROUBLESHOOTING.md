@@ -4,12 +4,15 @@
 
 1. Look at the bottom of the window. It says whether your microphone is connected and in use.
 2. Check that the program you talk in uses the **same microphone** you chose in Yapdeck.
-3. In Discord, turn off *Noise Suppression* and *Echo Cancellation*, or use the *Studio* input
-   profile. Also check that input sensitivity is not cutting short sounds.
+3. If it says that a program leaves Yapdeck out, press **Fix it** and follow the steps.
+   In Discord, choose the *Custom* input profile, turn off *Bypass System Audio Input Processing* and set
+   *Noise Suppression* to *None*. Also check that input sensitivity is not cutting short sounds.
 4. If you use push to talk, sounds only go through while the key is down. See
    [Push to talk](GUIDE.md#push-to-talk).
 5. On Windows, press **Test** in **Settings, Audio and mic**. It tells whether your sounds get through,
    and fixes the connection if they do not. A driver update can remove it.
+   If Soundpad is installed on the same microphone, it may hold the best place there. Remove it from that
+   microphone, and then press **Others can't hear you?** and **Fix it**.
 6. If your microphone takes no direct connection at all, choose **A virtual mic** in the same place.
 
 ## An app is silent, or almost
