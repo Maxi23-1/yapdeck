@@ -11,7 +11,7 @@ import { MIX_LOOKS, dropName, styleName } from "./looks";
 import { mash } from "./mash.svelte";
 import type { Meeting, Song } from "./songs";
 
-function mixItems(meeting: Meeting): MenuItem[] {
+export function mixItems(meeting: Meeting): MenuItem[] {
   const mix = (style: (typeof MIXES)[number] | null) => () => {
     dj.show("mix");
     dj.mix(meeting, style);

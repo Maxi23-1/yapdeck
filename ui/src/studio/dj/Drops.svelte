@@ -15,7 +15,9 @@
 
   $effect(() => {
     void studio.tracks;
-    dj.look();
+    // Not while something is being dragged.
+    const soon = setTimeout(() => dj.look(), 300);
+    return () => clearTimeout(soon);
   });
 
   // Nothing can build up before the very beginning, so somebody who has not chosen a place gets the best one.

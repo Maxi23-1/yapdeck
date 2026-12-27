@@ -1801,6 +1801,7 @@
   "studio.dj.needSongs": "Pon dos canciones una detrás de la otra y una entrará en la otra justo al ritmo.",
   "studio.dj.mixAbout": "Una canción entra en la otra justo al ritmo. Prueba los estilos hasta que uno te guste.",
   "studio.dj.mixThem": "Mezclar",
+  "studio.dj.mixAgain": "Mezclar otra vez",
   "studio.dj.mixAll_one": "Mezclar {count} canción",
   "studio.dj.mixAll_many": "Mezclar las {count} canciones",
   "studio.dj.mixAll_other": "Mezclar las {count} canciones",

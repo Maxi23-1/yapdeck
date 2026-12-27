@@ -8,7 +8,7 @@ import { call } from "../../lib/bridge";
 import { t, tn, type Key } from "../../lib/i18n.svelte";
 import { attempt, describe, toast } from "../../lib/state.svelte";
 import { studio } from "../studio.svelte";
-import { known, meetings, rows, songsOn, takeApart, type Meeting, type Song } from "./songs";
+import { isMixed, known, meetings, rows, songsOn, takeApart, type Meeting, type Song } from "./songs";
 
 export type Tool = "mix" | "drop" | "mashup" | "split";
 
@@ -49,7 +49,8 @@ class StudioDj {
   done = $derived.by((): Done | null => (studio.project ? (this.#done.get(studio.project.tracks) ?? null) : null));
   songs = $derived(studio.project ? songsOn(studio.project) : []);
   meetings = $derived(meetings(this.songs));
-  rows = $derived(rows(this.meetings));
+  /** What can be mixed all at once: what was mixed long ago stays as it is. */
+  rows = $derived(rows(this.meetings.filter((meeting) => !isMixed(meeting) || this.joinOf(meeting) >= 0)));
   /** Whatever could be split, or was. */
   whole = $derived(studio.project ? songsOn(studio.project, SPLITTABLE) : []);
 
@@ -166,10 +167,19 @@ class StudioDj {
   /** Mixes a whole row of songs, one into the next. */
   mixAll(row: Song[]) {
     const { done } = this;
-    const joins = row.slice(1).map(() => ({ ...OPEN }));
-    // Mixing two of them first and then all of them comes to the same.
-    if (done?.kind === "mix" && done.row.length > row.length) return;
-    return this.#mix(studio.tracks, row.map((song, index) => (index ? song.first.id : song.last.id)), joins, 0, false);
+    const idsOf = (songs: Song[]) => songs.map((song, index) => (index ? song.first.id : song.last.id));
+    if (done?.kind === "mix" && row.some((song) => song.ids.some((id) => done.row.includes(id)))) {
+      // Some of them were mixed just now. They stay as they are, and the others join them.
+      const before = rows(meetings(songsOn(this.#before(done.before)))).find((songs) => songs.some((song) => song.ids.includes(done.row[0])));
+      if (before && before.length > done.row.length) {
+        const joins = before.slice(1).map((_, at) => {
+          const known = done.row.findIndex((id) => before[at].ids.includes(id));
+          return done.joins[known] ?? { ...OPEN };
+        });
+        return this.#mix(done.before, idsOf(before), joins, 0, true);
+      }
+    }
+    return this.#mix(studio.tracks, idsOf(row), row.slice(1).map(() => ({ ...OPEN })), 0, false);
   }
 
   /** Changes one of the mixes that were made last. */

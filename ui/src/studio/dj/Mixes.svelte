@@ -11,7 +11,7 @@
   import Looks from "./Looks.svelte";
   import { MIX_LOOKS, styleName } from "./looks";
   import Said from "./Said.svelte";
-  import type { Song } from "./songs";
+  import { isMixed, type Song } from "./songs";
 
   const LENGTHS = [4, 8, 16, 32];
   const looks = $derived(MIXES.map((id) => ({ id, name: styleName(id), about: t(`studio.dj.about.${id}`), ...MIX_LOOKS[id] })));
@@ -53,7 +53,7 @@
           {#each meeting as song, place (place)}<span><i style:background={colorOf(song)}></i><b class="clip" dir="auto">{dj.title(song)}</b></span>{/each}
         </button>
         {#if join}<span class="style" title={styleName(join.style)}><Icon name={MIX_LOOKS[join.style].icon} size={20} /></span>
-        {:else}<button class="btn main small" disabled={busy} onclick={() => dj.mix(meeting)}>{t("studio.dj.mixThem")}</button>{/if}
+        {:else}<button class={["btn small", { main: !isMixed(meeting) }]} disabled={busy} onclick={() => dj.mix(meeting)}>{t(isMixed(meeting) ? "studio.dj.mixAgain" : "studio.dj.mixThem")}</button>{/if}
       </div>
       {#if join && open}
         <Said facts={facts(join, meeting[1])} />

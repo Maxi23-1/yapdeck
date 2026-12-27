@@ -1173,6 +1173,7 @@
   "studio.dj.needSongs": "Put two songs one after the other, and one flows into the next right on the beat.",
   "studio.dj.mixAbout": "One song flows into the next, right on the beat. Try the styles until one feels right.",
   "studio.dj.mixThem": "Mix",
+  "studio.dj.mixAgain": "Mix again",
   "studio.dj.mixAll_one": "Mix {count} song",
   "studio.dj.mixAll_other": "Mix all {count} songs",
   "studio.dj.mixInto": "Mix with “{title}”",

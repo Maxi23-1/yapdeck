@@ -1,11 +1,13 @@
 <script lang="ts">
   // Buttons on the timeline: where two songs meet, and where a drop would sound good.
   import { clock, t } from "../../lib/i18n.svelte";
+  import { openMenu } from "../../lib/menu.svelte";
   import Icon from "../../components/Icon.svelte";
   import { GAP, RULER, STRIP } from "../draw";
   import { studio } from "../studio.svelte";
   import { dj } from "./dj.svelte";
   import { MIX_LOOKS, styleName } from "./looks";
+  import { mixItems } from "./menu";
 
   let { top, lane }: { top: number; lane: number } = $props();
 
@@ -41,7 +43,7 @@
 
 {#each joins as join (join.meeting[0].first.id + join.meeting[1].first.id)}
   {const name = $derived(join.made ? styleName(join.made.style) : t("studio.dj.mixInto", { title: dj.title(join.meeting[1]) }))}
-  <button class={["join", { made: join.made }]} style:left="{join.x}px" style:top="{join.y}px" style:--color={join.made ? MIX_LOOKS[join.made.style].color : null} aria-label={name} title={name} disabled={studio.busy === "studio.dj.mixing"} onclick={() => press(join)}>
+  <button class={["join", { made: join.made }]} style:left="{join.x}px" style:top="{join.y}px" style:--color={join.made ? MIX_LOOKS[join.made.style].color : null} aria-label={name} title={name} disabled={studio.busy === "studio.dj.mixing"} onclick={() => press(join)} oncontextmenu={(event) => openMenu(event, () => mixItems(join.meeting), true)}>
     <Icon name={join.made ? MIX_LOOKS[join.made.style].icon : "cross"} size={18} />
   </button>
 {/each}

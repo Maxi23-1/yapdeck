@@ -37,7 +37,10 @@ export function songsOn(project: Project, least = LEAST): Song[] {
   const partOf = (clip: Clip) => media.get(clip.media)?.part;
   const all = project.tracks.flatMap((track, row) => track.clips.filter((clip) => !isMade(clip)).map((clip) => ({ clip, row }))).sort((a, b) => a.clip.start - b.clip.start || a.row - b.row);
   const songs: Song[] = [];
+  /** Those that can still go on, so that hundreds of short pieces do not slow anything down. */
+  let going: Song[] = [];
   for (const { clip, row } of all) {
+    going = going.filter((song) => song.end > clip.start - 0.05);
     const part = partOf(clip);
     const id = part?.song ?? clip.media;
     const goesOn = ({ last, end, media }: Song) => {
@@ -46,9 +49,11 @@ export function songsOn(project: Project, least = LEAST): Song[] {
       if (GLIDE.test(clip.media) || GLIDE.test(last.media)) return clip.name === last.name && clip.start > last.start + 1 && clip.start > end - 0.05;
       return media === id && clip.speed === last.speed && clip.reverse === last.reverse && Math.abs(originOf(clip) - originOf(last)) < 0.002;
     };
-    const song = songs.find(goesOn);
+    const song = going.find(goesOn);
     if (!song) {
-      songs.push({ ids: [clip.id], first: clip, last: clip, start: clip.start, end: endOf(clip), row, hasParts: !!part, media: id });
+      const fresh = { ids: [clip.id], first: clip, last: clip, start: clip.start, end: endOf(clip), row, hasParts: !!part, media: id };
+      songs.push(fresh);
+      going.push(fresh);
       continue;
     }
     song.ids.push(clip.id);
@@ -68,6 +73,9 @@ export function meetings(songs: Song[]): Meeting[] {
     return next ? [[song, next]] : [];
   });
 }
+
+/** Whether one song leaves while the other comes in already. */
+export const isMixed = ([first, second]: Meeting) => first.end - second.start > 1 && first.last.points.length > 0;
 
 /** Songs that follow each other without a gap, as long as it goes. */
 export function rows(met: Meeting[]): Song[][] {
