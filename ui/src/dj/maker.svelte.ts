@@ -6,15 +6,10 @@ import { t } from "../lib/i18n.svelte";
 import { attempt, toast } from "../lib/state.svelte";
 import { decks } from "./decks.svelte";
 import { news, take } from "./news.svelte";
-import type { DjSong, Mashup, Preset, Wish } from "./api";
+import type { Mashup, Preset, Wish } from "./api";
+import { MOST, newSeed, untouched, without, type Choices } from "./wish";
 
-export const MOST = 4;
-
-export type Choices = Omit<Wish, "seed" | "preset">;
-/** Everything as the preset says. */
-export const untouched = (): Choices => ({
-  chaos: null, voices: null, lead: null, beat: null, muted: [], seconds: null, energy: null, tempo: null, drops: null, dropKind: null, effects: null,
-});
+export { MOST, untouched, without };
 
 export const mash = $state({
   songs: [] as Id[],
@@ -35,8 +30,6 @@ export const mash = $state({
 /** What there is to see, unless it was taken away. */
 export const made = (): Mashup | null => (news.state.made && news.state.made.id !== mash.dropped ? news.state.made : null);
 
-const seed = () => Math.floor(Math.random() * 2 ** 31);
-
 /** `split` is null until it is known whether songs can be taken apart. */
 export async function make(split: boolean | null = null) {
   if (mash.songs.length < 2 || news.state.making) return;
@@ -51,7 +44,7 @@ export async function make(split: boolean | null = null) {
   forgetNow();
   mash.asking = false;
   mash.changing = false;
-  const wish: Wish = { seed: seed(), preset: mash.preset, ...($state.snapshot(mash.choices) as Choices) };
+  const wish: Wish = { seed: newSeed(), preset: mash.preset, ...($state.snapshot(mash.choices) as Choices) };
   // Shown at once. The first report takes over.
   take({ making: { place: "dj", songs, wish, step: "listen", progress: 0, left: mash.guess }, made: news.state.made, failed: null });
   const asked = await attempt(call("dj_mashup", { songs, wish, split }).then(() => true));
@@ -111,12 +104,6 @@ export function restart() {
 
 // Songs
 
-/** Songs are places in the list, so choices about one of them move with it, or go with it. */
-export function without(choices: Choices, gone: number): Choices {
-  const moved = (place: number | null) => (place === null || place === gone ? null : place > gone ? place - 1 : place);
-  return { ...choices, lead: moved(choices.lead), beat: moved(choices.beat), muted: choices.muted.filter((place) => place !== gone).map((place) => moved(place)!) };
-}
-
 function change(songs: Id[]) {
   const before = [...mash.songs];
   mash.songs = songs;
@@ -172,12 +159,4 @@ export function recall() {
   const { seed: _, preset, ...choices } = now.wish;
   mash.preset = preset;
   mash.choices = { ...untouched(), ...choices };
-}
-
-/** The beginning of the first name and the end of the last. */
-export function silly(songs: Pick<DjSong, "title">[]): string {
-  const words = (title: string) => title.replace(/[([].*?[)\]]| \| .*/g, "").split(/\s+/).filter(Boolean);
-  const [first, last] = [words(songs[0]?.title ?? ""), words(songs.at(-1)?.title ?? "")];
-  const half = first.slice(0, Math.max(1, Math.ceil(first.length / 2)));
-  return [...half, ...last.slice(Math.min(last.length - 1, Math.floor(last.length / 2)))].join(" ");
 }

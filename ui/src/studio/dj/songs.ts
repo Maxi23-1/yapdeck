@@ -115,6 +115,6 @@ export function bringIn(project: Project, other: Project, at: number): { project
     clips.forEach((clip) => ids.add(clip.id));
     return { ...track, id: newId(), volume: track.volume * other.volume, effects: [...track.effects, ...other.effects], clips };
   });
-  const used = project.tracks.filter((track) => track.clips.length);
-  return { project: { ...project, tracks: [...used, ...tracks], media: known(project.media, other.media) }, ids };
+  const used = project.tracks.some((track) => track.clips.length) ? project.tracks : [];
+  return { project: { ...project, tempo: used.length ? project.tempo : other.tempo, tracks: [...used, ...tracks], media: known(project.media, other.media) }, ids };
 }

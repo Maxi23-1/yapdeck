@@ -14,6 +14,8 @@
   import Library from "./Library.svelte";
   import SaveSheet from "./SaveSheet.svelte";
   import { studio } from "./studio.svelte";
+  import { djMenu } from "./dj/menu";
+  import DjPanel from "./dj/DjPanel.svelte";
   import Tempo from "./Tempo.svelte";
   import Timeline from "./Timeline.svelte";
 
@@ -119,16 +121,19 @@
     return chosen.length ? Math.max(...chosen.map(edit.endOf)) - Math.min(...chosen.map((clip) => clip.start)) : 0;
   });
   const gain = (by: number) => studio.change((clip) => ({ ...clip, gain: Math.min(5, Math.max(0, clip.gain * by)) }));
+  const showDj = () => studio.showPanel(studio.panelOpen && studio.panel === "dj" ? null : "dj");
   const adjust = () => ((studio.scope = "clips"), studio.showPanel("adjust"));
 
   function more(): MenuItem[] {
     const { range, chosen } = studio;
+    const dj = range ? [] : djMenu();
     const length = Math.min(3, Math.max(0.05, span / 2));
     return [
       { label: t("studio.cut"), icon: "scissors", note: `${ctrl}X`, run: () => studio.cut() },
       { label: t("studio.copy"), icon: "copy", note: `${ctrl}C`, run: () => void studio.copy() },
       { label: t("studio.paste"), icon: "download", note: `${ctrl}V`, run: () => studio.paste() },
       { label: t("sound.duplicate"), icon: "copy", note: `${ctrl}D`, run: () => studio.duplicate() },
+      ...dj,
       ...(range
         ? [
             { label: t("studio.keepOnly"), icon: "check" as const, divided: true, run: () => studio.keepOnly() },
@@ -206,6 +211,7 @@
       KeyR: () => studio.record(),
       KeyV: () => studio.showLine(),
       KeyT: () => tempo?.tap(),
+      KeyD: showDj,
       KeyP: () => studio.showPanel(studio.panelOpen ? null : studio.panel),
       KeyF: () => studio.view.fit(true),
       Delete: () => studio.delete(event.shiftKey ? !studio.range : !!studio.range),
@@ -223,6 +229,7 @@
     if (keys[event.code]) act(keys[event.code]);
   }
 
+  const LINES = [{ id: "points", name: "studio.lineVolume" }, { id: "sweep", name: "studio.lineFilter" }, { id: "bass", name: "studio.lineBass" }] as const;
   const panelName = $derived(studio.panelOpen ? t("studio.hidePanel") : t("studio.showPanel"));
   const shownTime = $derived(studio.playing?.position ?? studio.cursor);
 </script>
@@ -273,6 +280,8 @@
         {@render tool("people", t("studio.toOthers"), "", () => (studio.toOthers = !studio.toOthers), { on: studio.toOthers })}
       </div>
 
+      <button class={["btn small dj", { on: studio.panelOpen && studio.panel === "dj" }]} title="{t('studio.dj.title')} (D)" aria-pressed={studio.panelOpen && studio.panel === "dj"} disabled={studio.empty} onclick={(event) => (event.currentTarget.blur(), showDj())}><Icon name="wand" size={18} />{t("studio.dj")}</button>
+
       <Tempo bind:this={tempo} />
 
       <div class="group zoom">
@@ -297,6 +306,13 @@
             <i class="level" style:transform="scale({1 + Math.min(1, app.levels.mic * 1.6)})"></i>{t("studio.recordingNow")}
             <button class="btn small main" onclick={() => studio.record()}><Icon name="stop" size={16} />{t("add.stopRecording")}</button>
           </div>
+        {:else if studio.line}
+          <div class="actions" role="toolbar" aria-label={t("studio.lines")}>
+            {#each LINES as { id, name } (id)}<button aria-pressed={studio.line === id} onclick={() => studio.showLine(id)}>{t(name)}</button>{/each}
+            <span class="what how">{t("studio.hintLines")}</span>
+            {#if selected}<button class="dots" aria-label={t("studio.moreActions")} title={t("studio.moreActions")} onclick={(event) => openMenu(event, more)}><Icon name="more" size={18} /></button>{/if}
+            <button class="dots" aria-label={t("action.close")} title={t("action.close")} onclick={() => studio.showLine(null)}><Icon name="close" size={16} /></button>
+          </div>
         {:else if selected}
           <div class="actions" role="toolbar" aria-label={t("studio.actions")}>
             <span class="what num">{studio.range ? label(span, 0.01) : tn("studio.pieces", studio.clips.size)}</span>
@@ -318,7 +334,7 @@
             <button class="dots" aria-label={t("studio.moreActions")} title={t("studio.moreActions")} onclick={(event) => openMenu(event, more)}><Icon name="more" size={18} /></button>
           </div>
         {:else}
-          <p class="hint">{studio.line ? t("studio.hintLines") : studio.pointed === "name" ? t("studio.hintNames") : t("studio.hint")}</p>
+          <p class="hint">{studio.pointed === "name" ? t("studio.hintNames") : t("studio.hint")}</p>
         {/if}
       </div>
     {:else if studio.loaded}
@@ -348,10 +364,12 @@
       <div class="tabs" role="tablist">
         <button role="tab" aria-selected={studio.panel === "sounds"} onclick={() => (studio.panel = "sounds")}>{t("tab.sounds")}</button>
         <button role="tab" aria-selected={studio.panel === "adjust"} disabled={studio.empty} onclick={() => (studio.panel = "adjust")}>{t("studio.adjust")}</button>
+        <button role="tab" aria-selected={studio.panel === "dj"} disabled={studio.empty} onclick={() => (studio.panel = "dj")}>{t("studio.dj")}</button>
       </div>
       <!-- Kept, so that a search is still there after a look at the adjustments. -->
       <div class="tab" hidden={studio.panel !== "sounds"}><Library target={() => timeline?.target() ?? (studio.empty && studio.carried && studio.carried.x < innerWidth - 340 ? { at: 0, track: null } : null)} /></div>
       {#if studio.panel === "adjust"}<div class="tab"><Adjust /></div>{/if}
+      {#if studio.panel === "dj"}<div class="tab"><DjPanel /></div>{/if}
     </div>
   </aside>
 </div>
@@ -407,6 +425,16 @@
   .tool.on {
     background: var(--solid);
     color: var(--on-solid);
+  }
+  .dj {
+    flex: none;
+    gap: 6px;
+    padding: 0 12px 0 9px;
+    font-weight: 680;
+  }
+  .dj.on {
+    background: var(--accent);
+    color: var(--ink);
   }
   .tool.hot {
     background: #ff7d68;
@@ -490,6 +518,7 @@
       width: 100%;
     }
     .group,
+    .dj,
     .bar > :global(.chip) {
       order: 2;
     }
@@ -498,7 +527,8 @@
     }
   }
   @container work (max-width: 700px) {
-    .word {
+    .word,
+    .how {
       display: none;
     }
   }
@@ -544,6 +574,11 @@
   .actions button:hover {
     background: var(--hover);
   }
+  .actions [aria-pressed="true"],
+  .actions [aria-pressed="true"]:hover {
+    background: var(--solid);
+    color: var(--on-solid);
+  }
   .actions .btn.main:hover {
     background: var(--solid);
   }
@@ -553,6 +588,10 @@
     font-weight: 600;
     color: var(--dim);
     white-space: nowrap;
+  }
+  .how {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .loud {
     display: flex;

@@ -4,13 +4,14 @@
   import { call, pickSavePath } from "../lib/bridge";
   import { clock, number, t, type Key } from "../lib/i18n.svelte";
   import { app, attempt, toast } from "../lib/state.svelte";
-  import { PARTS, type Mashup, type MashupNames, type MashupNote, type Side } from "./api";
+  import type { Mashup, MashupNote, Side } from "./api";
   import { COLORS, added, decks } from "./decks.svelte";
   import { painted } from "./frames";
-  import { make, mash, pause, play, restart, silly, stopMaking } from "./maker.svelte";
+  import { make, mash, pause, play, restart, stopMaking } from "./maker.svelte";
   import { news } from "./news.svelte";
   import type { DjSong } from "./api";
   import { leftOver } from "./time";
+  import { namesOf, silly } from "./wish";
 
   let { mashup }: { mashup: Mashup } = $props();
 
@@ -21,15 +22,9 @@
   const making = $derived(news.state.making);
   const verdict = $derived<Key>(mashup.verdict > 0.7 ? "dj.mash.great" : mashup.verdict > 0.45 ? "dj.mash.good" : "dj.mash.odd");
 
-  const KINDS = ["intro", "tease", "verse", "build", "drop", "break", "final", "outro"] as const;
   /** Others only matter to whoever makes it. */
   const SAID = ["noParts", "unsureBeat", "farTempo", "keysClash", "keysFit", "keysTuned", "tempoClose", "tempoDouble", "bothSing"] as const satisfies MashupNote[];
   const notes = $derived(SAID.filter((note) => mashup.notes.includes(note)).slice(0, 2));
-  const names = (): MashupNames => ({
-    title: name,
-    parts: [...PARTS.map((part) => t(`dj.stem.${part}`)), t("dj.wholeSong"), t("dj.effects")],
-    kinds: Object.fromEntries(KINDS.map((kind) => [kind, t(`dj.mash.part.${kind}`)])),
-  });
   const rows = $derived([
     { name: t("dj.stem.voice"), of: (part: Mashup["parts"][number]) => part.voices },
     { name: t("dj.stem.rest"), of: (part: Mashup["parts"][number]) => (part.music === null ? [] : [part.music]) },
@@ -48,7 +43,7 @@
 
   async function edit() {
     call("dj_stop_mashup").catch(() => {});
-    if ((await once(call("dj_edit_mashup", { names: names() }).then(() => true))) !== true) return;
+    if ((await once(call("dj_edit_mashup", { names: namesOf(name) }).then(() => true))) !== true) return;
     kept();
     app.page = "editor";
   }

@@ -199,6 +199,8 @@ class Studio {
 
   start = (sound: Id | null = null) => this.#switch(() => call("studio_new", { sound }));
   open = (id: Id) => this.#switch(() => call("studio_open", { id }));
+  /** A project that something else made, and that is open on the other side by then. */
+  adopt = (work: () => Promise<Project>) => this.#switch(work);
 
   async remove(id: Id) {
     const open = this.project?.id === id;

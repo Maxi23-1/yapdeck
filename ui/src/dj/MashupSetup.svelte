@@ -1,52 +1,23 @@
 <script lang="ts">
   // What it should be like. A card is enough, and everything else can be left to the app.
-  import Icon, { type IconName } from "../components/Icon.svelte";
-  import Slider from "../components/Slider.svelte";
+  import Icon from "../components/Icon.svelte";
   import Yapper from "../components/Yapper.svelte";
   import { describe } from "../lib/state.svelte";
-  import { clock, number, t, type Key } from "../lib/i18n.svelte";
-  import { DROPS, PACES, PRESETS, type Side } from "./api";
-  import { DROP_ICONS } from "./choices";
+  import { t, type Key } from "../lib/i18n.svelte";
+  import { PRESETS } from "./api";
   import { COLORS, decks } from "./decks.svelte";
   import { made, make, mash, untouched } from "./maker.svelte";
+  import MashupOptions from "./MashupOptions.svelte";
   import { news } from "./news.svelte";
   import { CHARACTERS } from "./presets";
-  import { percent, takes } from "./time";
+  import { takes } from "./time";
 
-  const songs = $derived(mash.songs.map((id) => decks.byId.get(id)));
+  const songs = $derived(mash.songs.map((id, place) => ({ title: decks.byId.get(id)?.title ?? "", color: COLORS[place] })));
   const ready = $derived(mash.songs.length >= 2);
   const { choices } = $derived(mash);
   const changed = $derived(JSON.stringify(choices) !== JSON.stringify(untouched()));
   let more = $state(false);
-
-  /** Those that may sing. One alone has the voice to itself, and none leaves only the music. */
-  const heard = $derived(mash.songs.flatMap((_, place) => (choices.muted.includes(place) || choices.voices === "none" ? [] : [place])));
-  function hear(place: number, on: boolean) {
-    const now = on ? [...heard, place] : heard.filter((other) => other !== place);
-    const muted = mash.songs.flatMap((_, other) => (now.includes(other) ? [] : [other]));
-    const voices = !now.length ? "none" : now.length === 1 ? "one" : choices.voices === "none" || choices.voices === "one" ? null : choices.voices;
-    mash.choices = { ...choices, muted: now.length ? muted : [], voices, lead: now.length === 1 ? now[0] : null };
-  }
-
-  const LENGTHS = [60, 120, 180, 240];
 </script>
-
-{#snippet option(name: string, chosen: boolean, run: () => void, icon?: IconName, color?: string)}
-  <button class={["chip", { tinted: color }]} aria-pressed={chosen} style:--color={color} onclick={run}>{#if icon}<Icon name={icon} size={16} />{/if}<span class="clip" dir="auto">{name}</span></button>
-{/snippet}
-
-{#snippet slide(key: "energy" | "effects" | "chaos", name: string, low: string, high: string)}
-  {const value = $derived(choices[key])}
-  <div class="line">
-    <span class="name">{name}</span>
-    <div class="slide">
-      {@render option(t("dj.mash.auto"), value === null, () => (mash.choices[key] = null))}
-      <small>{low}</small>
-      <div class={["grow", { unset: value === null }]}><Slider value={value ?? 0.5} label={name} text={value === null ? t("dj.mash.auto") : percent(value)} oninput={(next) => (mash.choices[key] = next)} /></div>
-      <small>{high}</small>
-    </div>
-  </div>
-{/snippet}
 
 <div class="setup">
   <div class="cards" role="radiogroup" aria-label={t("dj.mash.presets")} data-tour="dj.presets">
@@ -61,67 +32,7 @@
   </div>
 
   {#if more}
-    <div class="options">
-      <div class="line">
-        <span class="name">{t("dj.mash.voices")}</span>
-        <div class="chips">
-          {#each songs as song, place (mash.songs[place])}
-            {const on = $derived(heard.includes(place))}
-            {@render option(song?.title ?? "", on, () => hear(place, !on), on ? "mic" : "micOff", COLORS[place as Side])}
-          {:else}<span class="dim small-text">{t("dj.mash.songsFirst")}</span>{/each}
-        </div>
-      </div>
-      {#if heard.length > 1}
-        <div class="line">
-          <span class="name">{t("dj.mash.singing")}</span>
-          <div class="chips">
-            {@render option(t("dj.mash.auto"), choices.voices === null, () => (mash.choices.voices = null))}
-            {@render option(t("dj.mash.turns"), choices.voices === "turns", () => (mash.choices.voices = "turns"), "turns")}
-            {@render option(t("dj.mash.together"), choices.voices === "together", () => (mash.choices.voices = "together"), "people")}
-          </div>
-        </div>
-      {/if}
-      <div class="line">
-        <span class="name">{t("dj.mash.beat")}</span>
-        <div class="chips">
-          {@render option(t("dj.mash.auto"), choices.beat === null, () => (mash.choices.beat = null))}
-          {#each songs as song, place (mash.songs[place])}{@render option(song?.title ?? "", choices.beat === place, () => (mash.choices.beat = place), "drum", COLORS[place as Side])}{/each}
-        </div>
-      </div>
-      <div class="line">
-        <span class="name">{t("dj.length")}</span>
-        <div class="chips">
-          {@render option(t("dj.mash.auto"), choices.seconds === null, () => (mash.choices.seconds = null))}
-          {#each LENGTHS as seconds (seconds)}{@render option(clock(seconds), choices.seconds === seconds, () => (mash.choices.seconds = seconds))}{/each}
-        </div>
-      </div>
-      <div class="line">
-        <span class="name">{t("editor.speed")}</span>
-        <div class="chips">
-          {@render option(t("dj.mash.auto"), choices.tempo === null, () => (mash.choices.tempo = null))}
-          {#each PACES as pace (pace)}{@render option(t(`dj.pace.${pace}` as Key), choices.tempo === pace, () => (mash.choices.tempo = pace))}{/each}
-        </div>
-      </div>
-      <div class="line">
-        <span class="name">{t("dj.mash.drops")}</span>
-        <div class="chips">
-          {@render option(t("dj.mash.auto"), choices.drops === null, () => (mash.choices.drops = null))}
-          {#each [0, 1, 2, 3] as count (count)}{@render option(count ? number(count) : t("dj.mash.noDrops"), choices.drops === count, () => (mash.choices.drops = count))}{/each}
-        </div>
-      </div>
-      {#if choices.drops !== 0}
-        <div class="line full">
-          <span class="name">{t("dj.mash.dropKind")}</span>
-          <div class="chips">
-            {@render option(t("dj.mash.auto"), choices.dropKind === null, () => (mash.choices.dropKind = null))}
-            {#each DROPS as kind (kind)}{@render option(t(`dj.dropKind.${kind}` as Key), choices.dropKind === kind, () => (mash.choices.dropKind = kind), DROP_ICONS[kind])}{/each}
-          </div>
-        </div>
-      {/if}
-      {@render slide("energy", t("dj.mash.energy"), t("dj.mash.calm"), t("dj.mash.intense"))}
-      {@render slide("effects", t("dj.effects"), t("dj.mash.few"), t("dj.mash.many"))}
-      {@render slide("chaos", t("dj.mash.chaos"), t("dj.mash.safe"), t("dj.mash.wild"))}
-    </div>
+    <MashupOptions {songs} bind:choices={mash.choices} />
   {/if}
 
   <footer>
@@ -204,68 +115,6 @@
     color: inherit;
     opacity: 0.8;
   }
-  .options {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px 26px;
-    padding: 6px 6px 2px;
-    animation: rise 0.22s var(--ease);
-  }
-  .line {
-    display: grid;
-    grid-template-columns: 104px minmax(0, 1fr);
-    align-items: center;
-    gap: 10px;
-    min-height: 32px;
-  }
-  .full {
-    grid-column: 1 / -1;
-  }
-  .name {
-    font-weight: 640;
-    line-height: 17px;
-  }
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    min-width: 0;
-  }
-  .chip {
-    gap: 6px;
-    max-width: 210px;
-    height: 32px;
-    background: var(--raised);
-    font-size: 13px;
-  }
-  .chip:hover {
-    background: var(--hover);
-  }
-  .chip[aria-pressed="true"] {
-    background: var(--solid);
-  }
-  .tinted[aria-pressed="true"] {
-    background: var(--color);
-    color: var(--ink);
-  }
-  .slide {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-  }
-  .slide small {
-    flex: none;
-    color: var(--dim);
-    font-size: 12.5px;
-    font-weight: 560;
-  }
-  .slide .grow {
-    display: flex;
-  }
-  .unset {
-    --tone: var(--hover);
-    --knob: var(--faint);
-  }
   footer {
     display: flex;
     align-items: center;
@@ -328,9 +177,6 @@
     .who {
       width: 48px;
       height: 48px;
-    }
-    .options {
-      grid-template-columns: minmax(0, 1fr);
     }
   }
   @media (max-width: 1060px) and (max-height: 640px) {

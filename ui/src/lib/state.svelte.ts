@@ -147,6 +147,8 @@ const ERRORS: Record<string, Key> = {
   noBeat: "error.noBeat",
   nothingFits: "error.nothingFits",
   stems: "error.stems",
+  tooShort: "error.tooShort",
+  needsParts: "error.needsParts",
 };
 
 export function describe(error: unknown): string {

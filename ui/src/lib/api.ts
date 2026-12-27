@@ -1,6 +1,6 @@
 // The whole contract between the window and the Rust side. Every command and event is listed here.
 
-import type { DjCommands, DjEvents, MashupNames } from "../dj/api";
+import type { DjCommands, DjEvents, DropKind, MashupNames } from "../dj/api";
 
 export type Id = string;
 
@@ -604,8 +604,6 @@ export interface ProjectInfo {
 
 export const MIXES = ["smooth", "bass", "filter", "singer", "echo", "wash", "riser", "epic", "tape", "cut"] as const;
 export type MixStyle = (typeof MIXES)[number];
-export const DROPS = ["riser", "snare", "stutter", "vocal", "tape", "double"] as const;
-export type DropKind = (typeof DROPS)[number];
 export type DjNote = "noBeat" | "farTempo" | "shorter";
 
 /** What the user wants between two songs. Whatever is null is chosen. */

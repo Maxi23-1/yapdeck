@@ -13,7 +13,10 @@ use crate::{
 use serde::Serialize;
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex, OnceLock},
+    sync::{
+        atomic::{AtomicUsize, Ordering::Relaxed},
+        Arc, Mutex, OnceLock,
+    },
     thread,
 };
 use yapdeck_beat::Song;
@@ -183,6 +186,12 @@ impl App {
         let mut new_id = crate::util::new_id;
         let mixed = dj::mix(&project, &songs, row, joins, names, &mut new_id).map_err(cannot)?;
         self.make_extras(&open, &mixed.extras)?;
+        let heard: Vec<_> = mixed
+            .joins
+            .iter()
+            .map(|join| (join.from, join.to))
+            .collect();
+        make_heard(&open, &mixed.project, &heard);
         Ok(MixDone {
             project: mixed.project,
             joins: mixed.joins,
@@ -200,6 +209,7 @@ impl App {
         let mut new_id = crate::util::new_id;
         let done = dj::drop(&project, &songs, wish, names, &mut new_id).map_err(cannot)?;
         self.make_extras(&open, &done.extras)?;
+        make_heard(&open, &done.project, &[(done.from, done.until)]);
         Ok(DropDone {
             project: done.project,
             from: done.from,
@@ -298,6 +308,36 @@ impl App {
         self.forget_mashup();
         Ok(project)
     }
+}
+
+/// Makes what is about to be heard at another speed or pitch, so that it does not begin in silence.
+/// If something cannot be made, whoever plays the project says so.
+fn make_heard(open: &Open, project: &Project, stretches: &[(f64, f64)]) {
+    /// Seconds before and after each stretch.
+    const AROUND: f64 = 10.0;
+    const AT_ONCE: usize = 3;
+    let clips = project.tracks.iter().flat_map(|track| &track.clips);
+    let mut wanted: Vec<(&str, f64, f64)> = Vec::new();
+    for clip in clips.filter(|clip| clip.speed != 1.0 || clip.pitch != 0.0) {
+        let near = |(from, to): &(f64, f64)| clip.start < to + AROUND && clip.end() > from - AROUND;
+        let one = (clip.media.as_str(), clip.speed, clip.pitch);
+        if stretches.iter().any(near) && !wanted.contains(&one) {
+            wanted.push(one);
+        }
+    }
+    let next = AtomicUsize::new(0);
+    thread::scope(|scope| {
+        for _ in 0..wanted.len().min(AT_ONCE) {
+            scope.spawn(|| {
+                while let Some((media, speed, pitch)) = wanted.get(next.fetch_add(1, Relaxed)) {
+                    open.settle(Some(media));
+                    let name = Store::variant(media, *speed, *pitch);
+                    let made = || open.live.store.make_variant(media, *speed, *pitch);
+                    let _ = open.claim(&name, made);
+                }
+            });
+        }
+    });
 }
 
 /// Goes through a whole recording.

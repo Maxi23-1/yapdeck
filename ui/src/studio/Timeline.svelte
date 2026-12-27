@@ -12,6 +12,7 @@
   import * as edit from "./edit";
   import { animate, forgetPaint, isStill, paintNow, paintSoon } from "./frames";
   import Overview from "./Overview.svelte";
+  import Spots from "./dj/Spots.svelte";
   import { studio } from "./studio.svelte";
   import { pulse } from "./beats.svelte";
   import { firstBeatIn, gridStep, nearestLine } from "./tempo";
@@ -756,6 +757,7 @@
         oncontextmenu={context}
         onwheel={wheel}
       ></canvas>
+      <Spots {top} {lane} />
       <Cursor at={shownAt} />
     </div>
   </div>
