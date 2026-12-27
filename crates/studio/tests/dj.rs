@@ -473,7 +473,8 @@ fn every_way_works_and_big_moments_have_a_breath_before_them() {
 fn a_quiet_beginning_lies_under_the_end_of_the_old_song() {
     let mut room = Room::new("quiet", 124.0, 128.0);
     let mut song = (*room.songs["new"]).clone();
-    song.sections[0].energy = 0.2;
+    // Enough to take over in the verse, but not for a build-up to land on.
+    (song.sections[0].energy, song.sections[1].energy) = (0.2, 0.6);
     let (verse, peak) = (song.sections[1].from, song.sections[2].from);
     room.songs.insert("new".into(), Arc::new(song));
     let project = room.project();
