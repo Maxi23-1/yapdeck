@@ -22,8 +22,8 @@ use guard::Ledger;
 pub use guard::{keep_watch, stand_guard};
 pub use listeners::listeners;
 use output::OutputPolicy;
-pub use program::icon;
 use program::{family_heads, path_of, Names};
+pub use program::{icon, processes};
 use std::{
     collections::HashMap,
     ptr::null,

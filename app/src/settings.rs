@@ -6,6 +6,7 @@ use crate::{
     gain,
     model::{NoiseFilter, Route, Settings},
     patch::{patched, Patch},
+    paths::is_portable,
     playback::sound_gain,
     remote::Topic,
     store::Document,
@@ -108,6 +109,15 @@ impl App {
             self.refresh_tray();
         }
         new
+    }
+
+    /// A portable version may have been moved since it was told to start with the computer. Leaves
+    /// alone what was switched off in the settings of the system.
+    pub fn follow_portable_program(&self) {
+        let entry = self.handle.autolaunch();
+        if is_portable() && self.settings().autostart && entry.is_enabled().unwrap_or(false) {
+            self.set_autostart(true);
+        }
     }
 
     fn set_autostart(&self, on: bool) {

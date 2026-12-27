@@ -7,15 +7,16 @@ use crate::{
     mic::{self, Mic},
     mixer::Mixer,
     model::{Library, SettingsFile, Sound, VoiceBook},
-    paths::{instance_name, Paths},
+    paths::{instance_name, is_portable, Paths},
     playback::Playback,
     profiles::Profiles,
     recording::Recording,
     remote::Remote,
     store::{self, Document, Saver},
     studio::Studio,
-    talk,
+    talk, timing,
     tray::Tray,
+    trouble,
     updates::{self, Updates},
     util::{lock, Id},
     voices::LiveVoice,
@@ -26,8 +27,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock},
 };
-use tauri::{AppHandle, Manager, RunEvent};
-use tauri_plugin_autostart::MacosLauncher;
+use tauri::{plugin::TauriPlugin, AppHandle, Manager, RunEvent, Wry};
 use tokio::sync::Semaphore;
 use yapdeck_engine::Engine;
 use yapdeck_sources::Sources;
@@ -149,23 +149,24 @@ impl App {
             .get_or_init(|| Sources::new(self.paths.root.clone()))
     }
 
-    /// Starts everything that was on when the app was last closed.
+    /// Starts everything that was on when the app was last closed. The window does not wait for it.
     fn begin(&self) {
+        // The slowest to answer, on a thread of its own. The window asks for them first.
+        mic::watch_devices(self.handle.clone());
         // Keeps a freshly made key and marks the version of an old file.
         self.saver.mark(Document::Settings);
-        if let Err(error) = self.create_tray() {
-            // Some Linux desktops have no tray. The window and a second launch still work.
-            self.problem("tray", error.to_string());
-        }
         self.prepare_strong_filter();
         self.apply_audio_settings();
         self.apply_voice();
-        mic::watch_devices(self.handle.clone());
+        timing::mark("audio");
         self.refresh_hotkeys();
         self.refresh_profiles();
+        timing::mark("hotkeys");
         self.restart_remote();
         self.wake_mixer();
+        self.follow_portable_program();
         updates::watch(self.handle.clone());
+        timing::mark("everything else");
     }
 
     /// The window may not be there yet, so it comes for the files itself.
@@ -193,6 +194,19 @@ impl App {
             eprintln!("could not empty the cache: {error}");
         }
     }
+}
+
+fn autostart() -> TauriPlugin<Wry> {
+    let mut builder = tauri_plugin_autostart::Builder::new().arg(AUTOSTART);
+    if is_portable() {
+        // An installed Yapdeck keeps its own entry.
+        builder = builder.app_name("Yapdeck portable");
+    }
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder.macos_launcher(tauri_plugin_autostart::MacosLauncher::LaunchAgent);
+    }
+    builder.build()
 }
 
 pub fn run(request: Request) {
@@ -225,10 +239,7 @@ pub fn run(request: Request) {
             },
         ))
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_autostart::init(
-            MacosLauncher::LaunchAgent,
-            Some(vec![AUTOSTART]),
-        ))
+        .plugin(autostart())
         .plugin(tauri_plugin_updater::Builder::new().build());
     #[cfg(not(windows))]
     {
@@ -238,18 +249,35 @@ pub fn run(request: Request) {
 
     let app = builder
         .setup(move |tauri| {
-            let app = App::new(tauri.handle().clone()).map_err(|error| {
-                std::io::Error::other(error.detail.unwrap_or_else(|| error.kind.into()))
-            })?;
+            timing::mark("tauri");
+            let app = App::new(tauri.handle().clone()).unwrap_or_else(|error| {
+                trouble::explain(&error);
+                std::process::exit(1);
+            });
+            #[cfg(windows)]
+            if !trouble::has_browser_engine() {
+                std::process::exit(1);
+            }
+            timing::mark("library and settings");
             tauri.manage(app);
             with(tauri.handle(), |app| {
-                app.begin();
-                app.perform(&request.actions);
                 app.open_files(request.files.clone());
                 let stay_hidden = request.autostart && app.settings().start_hidden;
                 if request.wants_window() && !stay_hidden {
                     app.show_window();
                 }
+                if let Err(error) = app.create_tray() {
+                    // Some Linux desktops have no tray. The window and a second launch still work.
+                    app.problem("tray", error.to_string());
+                }
+            });
+            timing::mark("tray");
+            let (handle, actions) = (tauri.handle().clone(), request.actions.clone());
+            std::thread::spawn(move || {
+                with(&handle, |app| {
+                    app.begin();
+                    app.perform(&actions);
+                })
             });
             Ok(())
         })

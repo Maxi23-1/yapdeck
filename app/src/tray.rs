@@ -60,6 +60,11 @@ fn find(language: &str) -> Option<Value> {
     serde_json::from_str(text).ok()
 }
 
+/// A text for before there is a window, in the system's language.
+pub fn system_word(name: &str) -> String {
+    Words::new(None).get(name).to_owned()
+}
+
 impl App {
     pub fn create_tray(&self) -> tauri::Result<()> {
         let handle = &self.handle;

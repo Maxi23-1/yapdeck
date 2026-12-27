@@ -82,6 +82,12 @@ impl App {
         self.tell_window("mixer", || self.mixer_state());
     }
 
+    /// Asks the page to load itself again, which it only does if nobody would notice.
+    #[cfg(windows)]
+    pub fn announce_heavy(&self) {
+        self.tell_window("heavy", || ());
+    }
+
     pub fn announce_opened(&self) {
         self.tell_window("opened", || ());
     }

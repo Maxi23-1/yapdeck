@@ -51,7 +51,7 @@ pub fn family_heads() -> HashMap<u32, u32> {
 }
 
 /// Process id, parent and file name.
-fn processes() -> Vec<(u32, u32, String)> {
+pub fn processes() -> Vec<(u32, u32, String)> {
     let mut all = Vec::new();
     unsafe {
         let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
