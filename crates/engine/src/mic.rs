@@ -7,7 +7,8 @@ use crate::{
     devices::{self, Direction, OpenStream},
     noise::{NoiseFilter, NoiseSettings},
     outlet::{AtomicF32, LiveFeed, Outlet, Voice},
-    resample::Resampler,
+    priority,
+    resample::{convert, Resampler},
     soft_clip, Limiter, Meters, Route, RATE,
 };
 use rtrb::{Consumer, Producer, RingBuffer};
@@ -38,7 +39,7 @@ pub enum MicMessage {
     HearSelf(bool),
     /// Keep the microphone open just to show its level.
     Watch(bool),
-    /// Collect the finished voice until the sender is replaced or dropped.
+    /// Collect the finished voice, at [`RATE`], until the sender is replaced or dropped.
     Record(Option<std::sync::mpsc::Sender<Vec<f32>>>),
     /// Adds what a program plays, as mono at [`RATE`], until [`MicMessage::Unshare`].
     Share(u64, Consumer<f32>, Arc<AtomicF32>),
@@ -79,7 +80,7 @@ enum Output {
 impl MicThread {
     pub fn run(self) {
         yapdeck_dsp::prepare_thread();
-        raise_priority();
+        priority::raise();
         let mut state = State {
             mixer: Mixer::new(self.meters.clone()),
             port: None,
@@ -169,7 +170,8 @@ impl State {
                 }
             }
             MicMessage::Record(sink) => {
-                self.mixer.recorder = sink;
+                let rate = self.mixer.rate;
+                self.mixer.recorder = sink.map(|sink| Recorder::new(sink, rate));
                 self.close();
             }
             MicMessage::Share(id, ring, gain) => self.mixer.shared.push(Shared {
@@ -286,6 +288,41 @@ struct Shared {
     gain: Arc<AtomicF32>,
 }
 
+/// Whoever records the finished voice. The microphone's rate can change on the way, when another
+/// program starts to use it.
+struct Recorder {
+    sink: std::sync::mpsc::Sender<Vec<f32>>,
+    resampler: Option<Resampler<1>>,
+}
+
+impl Recorder {
+    fn new(sink: std::sync::mpsc::Sender<Vec<f32>>, rate: u32) -> Self {
+        let mut recorder = Self {
+            sink,
+            resampler: None,
+        };
+        recorder.set_rate(rate);
+        recorder
+    }
+
+    fn set_rate(&mut self, rate: u32) {
+        self.resampler = (rate != RATE).then(|| Resampler::new(rate as f64, RATE as f64));
+    }
+
+    /// False once nobody listens any more.
+    fn take(&mut self, voice: &[f32]) -> bool {
+        let audio = match &mut self.resampler {
+            None => voice.to_vec(),
+            Some(resampler) => {
+                let mut audio = Vec::with_capacity(voice.len() * 2);
+                convert(resampler, voice, &mut audio);
+                audio
+            }
+        };
+        self.sink.send(audio).is_ok()
+    }
+}
+
 /// Turns blocks of microphone audio into blocks for the listener.
 struct Mixer {
     outlet: Outlet,
@@ -299,7 +336,7 @@ struct Mixer {
     crossfade: f32,
     rate: u32,
     own: Option<Producer<f32>>,
-    recorder: Option<std::sync::mpsc::Sender<Vec<f32>>>,
+    recorder: Option<Recorder>,
     sounds: Vec<f32>,
     resampler: Option<Resampler<2>>,
     chunk: [f32; 128],
@@ -346,6 +383,9 @@ impl Mixer {
         }
         if let Some(noise) = &mut self.noise {
             noise.set_rate(rate);
+        }
+        if let Some(recorder) = &mut self.recorder {
+            recorder.set_rate(rate);
         }
         self.resampler = (rate != RATE).then(|| Resampler::new(RATE as f64, rate as f64));
         self.old_chain = None;
@@ -453,10 +493,8 @@ impl Mixer {
                 let _ = own.push(*sample);
             }
         }
-        if let Some(recorder) = &self.recorder {
-            if recorder.send(voice.to_vec()).is_err() {
-                self.recorder = None;
-            }
+        if self.recorder.as_mut().is_some_and(|it| !it.take(voice)) {
+            self.recorder = None;
         }
         if replace {
             Output::Replace
@@ -543,7 +581,8 @@ impl Port {
             #[cfg(windows)]
             Route::Direct => {
                 // Nobody may be recording right now. Opening the microphone ourselves makes
-                // Windows run the component, so there is something to hear or show.
+                // Windows run the component, so there is something to hear or show. If it does not
+                // run even then, what we record ourselves is used.
                 let own = listens.then(|| Capture::open(settings, None)).flatten();
                 if listens && own.is_none() {
                     return None;
@@ -743,22 +782,70 @@ mod direct {
 
     /// Longest silence between two blocks of a recording that is still going on.
     const STALL_MS: u64 = 120;
+    /// How long the component may be silent before we listen without it. What comes in meanwhile is
+    /// kept, so it has to fit into the ring of [`Source::microphone`].
+    const PATIENCE_MS: u64 = 300;
+    /// How often to look whether the component has started.
+    const LOOK_MS: u64 = 100;
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub enum Turn {
+        Component,
+        /// The microphone as we record it ourselves.
+        Own,
+        Nobody,
+    }
+
+    /// Decides whose audio is used. Both carry the same voice, so it is always just one of them.
+    pub struct Turns {
+        /// When the component delivered for the last time.
+        heard: u64,
+        pub last: Turn,
+    }
+
+    impl Turns {
+        pub fn new(now: u64) -> Self {
+            Self {
+                heard: now,
+                last: Turn::Nobody,
+            }
+        }
+
+        /// Asked with whether each of them has audio ready.
+        pub fn next(&mut self, now: u64, component: bool, own: bool) -> Turn {
+            if component {
+                self.heard = now;
+                self.last = Turn::Component;
+                return Turn::Component;
+            }
+            if own && now.saturating_sub(self.heard) >= PATIENCE_MS {
+                self.last = Turn::Own;
+                return Turn::Own;
+            }
+            Turn::Nobody
+        }
+    }
 
     /// The component inside the Windows audio engine, reached through shared memory.
     pub struct Direct {
         section: Option<Section>,
+        looked: Option<u64>,
         /// The stream whose clock drives everything.
         leader: Option<(usize, u64)>,
-        /// Keeps the microphone running when no other program is recording.
+        /// Keeps the microphone running when no other program is recording, and stands in for the
+        /// component when that does not deliver.
         own: Option<Capture>,
+        turns: Turns,
     }
 
     impl Direct {
         pub fn new(own: Option<Capture>) -> Self {
             Self {
                 section: None,
+                looked: None,
                 leader: None,
                 own,
+                turns: Turns::new(now_ms()),
             }
         }
 
@@ -775,17 +862,14 @@ mod direct {
             self.leader = None;
         }
 
-        pub fn poll(&mut self) -> Poll {
-            if let Some(own) = &mut self.own {
-                own.discard();
-            }
-            if self.section.is_none() {
+        /// Finds the stream to follow. Returns its rate, if it is not the one from before, and
+        /// whether it has audio.
+        fn follow(&mut self, now: u64) -> Option<(u32, bool, bool)> {
+            if self.section.is_none() && self.looked.is_none_or(|at| now >= at + LOOK_MS) {
+                self.looked = Some(now);
                 self.section = Section::open();
             }
-            let Some(section) = &self.section else {
-                return Poll::Wait(Duration::from_millis(100));
-            };
-            let now = now_ms();
+            let section = self.section.as_ref()?;
             section.app_heartbeat.store(now, Relaxed);
             let running = |index: usize| {
                 let slot = &section.slots[index];
@@ -803,20 +887,42 @@ mod direct {
                     section.slots[index].mic.trim(0);
                 }
             }
-            let Some((index, _)) = self.leader else {
-                return Poll::Wait(Duration::from_millis(30));
-            };
-            let slot = &section.slots[index];
-            if slot.mic.available() == 0 {
-                return Poll::Wait(Duration::from_millis(1));
-            }
-            Poll::Ready {
-                rate: slot.sample_rate.load(Relaxed).max(8000),
-                fresh,
+            let slot = &section.slots[self.leader?.0];
+            let rate = slot.sample_rate.load(Relaxed).max(8000);
+            Some((rate, fresh, slot.mic.available() > 0))
+        }
+
+        pub fn poll(&mut self) -> Poll {
+            let now = now_ms();
+            let found = self.follow(now);
+            let before = self.turns.last;
+            let ready = found.is_some_and(|(_, _, ready)| ready);
+            let own = self.own.as_ref().is_some_and(|own| own.available() > 0);
+            match (self.turns.next(now, ready, own), found, &mut self.own) {
+                (Turn::Component, Some((rate, fresh, _)), own) => {
+                    // The same audio, a moment later.
+                    if let Some(own) = own {
+                        own.discard();
+                    }
+                    Poll::Ready {
+                        rate,
+                        fresh: fresh && before != Turn::Own,
+                    }
+                }
+                (Turn::Own, _, Some(own)) => own.poll(),
+                (_, None, None) if self.section.is_none() => {
+                    Poll::Wait(Duration::from_millis(LOOK_MS))
+                }
+                (_, None, None) => Poll::Wait(Duration::from_millis(30)),
+                (_, None, Some(_)) if before != Turn::Own => Poll::Wait(Duration::from_millis(20)),
+                _ => Poll::Wait(Duration::from_millis(1)),
             }
         }
 
         pub fn read(&mut self, out: &mut [f32]) -> usize {
+            if let (Turn::Own, Some(own)) = (self.turns.last, &mut self.own) {
+                return own.read(out);
+            }
             let (Some(section), Some((index, _))) = (&self.section, self.leader) else {
                 return 0;
             };
@@ -830,6 +936,9 @@ mod direct {
 
         /// Every stream of the same rate gets the same audio. Windows normally runs just one.
         pub fn write(&mut self, samples: &[f32], output: Output) {
+            if self.turns.last == Turn::Own {
+                return;
+            }
             let (Some(section), Some((index, _))) = (&self.section, self.leader) else {
                 return;
             };
@@ -849,7 +958,11 @@ mod direct {
     }
 
     impl Capture {
-        /// Empties a recording that exists only to keep the microphone awake.
+        fn available(&self) -> usize {
+            self.source.available()
+        }
+
+        /// Empties a recording that is not needed, because the component delivers the same.
         fn discard(&mut self) {
             if let Source::Microphone(_, ring) = &mut self.source {
                 if let Ok(chunk) = ring.read_chunk(ring.slots()) {
@@ -858,13 +971,43 @@ mod direct {
             }
         }
     }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn we_listen_ourselves_only_while_the_component_is_silent() {
+            let mut turns = Turns::new(1000);
+            assert_eq!(turns.next(1000, false, true), Turn::Nobody);
+            assert_eq!(turns.next(1299, false, true), Turn::Nobody);
+            assert_eq!(turns.next(1300, false, true), Turn::Own);
+            assert_eq!(turns.next(1301, false, false), Turn::Nobody);
+            assert_eq!(turns.next(1310, false, true), Turn::Own);
+            // It starts to deliver, and a short gap in it is only waited for.
+            assert_eq!(turns.next(1320, true, true), Turn::Component);
+            assert_eq!(turns.next(1500, false, true), Turn::Nobody);
+            assert_eq!(turns.last, Turn::Component);
+            assert_eq!(turns.next(1510, true, true), Turn::Component);
+            assert_eq!(turns.next(1810, false, true), Turn::Own);
+        }
+    }
 }
 
-fn raise_priority() {
-    #[cfg(windows)]
-    unsafe {
-        use windows_sys::{w, Win32::System::Threading::AvSetMmThreadCharacteristicsW};
-        let mut task = 0;
-        AvSetMmThreadCharacteristicsW(w!("Pro Audio"), &mut task);
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recordings_keep_one_rate_when_the_microphone_changes_its_own() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut recorder = Recorder::new(tx, 16_000);
+        assert!(recorder.take(&[0.5; 1600]));
+        recorder.set_rate(48_000);
+        assert!(recorder.take(&[0.5; 4800]));
+        let audio: Vec<f32> = rx.try_iter().flatten().collect();
+        assert!((audio.len() as i32 - 9600).abs() < 8, "{}", audio.len());
+        drop(rx);
+        assert!(!recorder.take(&[0.0]));
     }
 }

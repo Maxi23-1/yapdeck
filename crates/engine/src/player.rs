@@ -5,7 +5,7 @@ use crate::{
     mic::MicMessage,
     monitor::Monitor,
     outlet::{Voice, VoiceControl},
-    Event, NowPlaying, Play, RATE,
+    priority, Event, NowPlaying, Play, RATE,
 };
 use rtrb::{Producer, RingBuffer};
 use std::{
@@ -31,7 +31,8 @@ pub trait Stream: Send {
     fn next(&mut self, out: &mut Vec<f32>) -> bool;
     /// False if it cannot go there.
     fn seek(&mut self, seconds: f32) -> bool;
-    /// Seconds that are made ahead of time. Changes are heard this much later.
+    /// Seconds that are made ahead of time. Changes are heard this much later. Where that turns out
+    /// to be too little, more is made.
     fn ahead(&self) -> f32 {
         AHEAD_SECONDS
     }
@@ -110,6 +111,8 @@ struct Playing {
     pending: Vec<f32>,
     monitor: Option<Feed>,
     mic: Option<Feed>,
+    /// Seconds to keep in the rings.
+    ahead: f32,
     /// Where in the file the current feeds started.
     origin: f32,
     last_heard: (u64, Instant),
@@ -122,15 +125,20 @@ pub struct Player {
     pub volumes: Volumes,
     pub now: Arc<Mutex<Vec<NowPlaying>>>,
     pub events: Box<dyn Fn(Event) + Send>,
+    /// Seconds that this computer was found to need ahead of time.
+    pub cushion: f32,
 }
 
 impl Player {
     pub fn run(mut self) {
         yapdeck_dsp::prepare_thread();
+        priority::raise();
         let mut playing: Vec<Playing> = Vec::new();
         loop {
             let wait = if !playing.is_empty() {
-                TICK
+                let shortest = playing.iter().map(|sound| sound.ahead);
+                let shortest = shortest.fold(AHEAD_SECONDS, f32::min);
+                TICK.min(Duration::from_secs_f32(shortest / 8.0))
             } else if self.monitor.is_open() {
                 Duration::from_secs(1)
             } else {
@@ -158,6 +166,7 @@ impl Player {
                         sound: sound.sound.clone(),
                     });
                 }
+                self.cushion = sound.learn().max(self.cushion);
                 alive
             });
             if !self.monitor.tend(!playing.is_empty()) {
@@ -257,9 +266,13 @@ impl Player {
             pending: Vec::new(),
             monitor: None,
             mic: None,
+            ahead: AHEAD_SECONDS,
             origin: 0.0,
             last_heard: (0, Instant::now()),
         };
+        if let Some(stream) = &sound.stream {
+            sound.ahead = stream.ahead().max(self.cushion).min(AHEAD_SECONDS);
+        }
         self.start(&mut sound, play.start);
         (self.events)(Event::Started {
             id,
@@ -286,10 +299,8 @@ impl Player {
         sound.origin = seconds;
         sound.last_heard = (0, Instant::now());
 
-        let ahead = sound.stream.as_ref().map_or(AHEAD_SECONDS, |s| s.ahead());
-        let (monitor, monitor_voice) =
-            feed(sound.gain * self.volumes.monitor, sound.to_monitor, ahead);
-        let (mic, mic_voice) = feed(sound.gain * self.volumes.mic, sound.to_mic, ahead);
+        let (monitor, monitor_voice) = feed(sound.gain * self.volumes.monitor, sound.to_monitor);
+        let (mic, mic_voice) = feed(sound.gain * self.volumes.mic, sound.to_mic);
         (sound.monitor, sound.mic) = (monitor, mic);
         if sound.paused {
             sound
@@ -322,11 +333,11 @@ impl Player {
     }
 }
 
-fn feed(gain: f32, wanted: bool, ahead: f32) -> (Option<Feed>, Option<Voice>) {
+fn feed(gain: f32, wanted: bool) -> (Option<Feed>, Option<Voice>) {
     if !wanted {
         return (None, None);
     }
-    let (ring, rx) = RingBuffer::new((RATE as f32 * ahead) as usize * 2);
+    let (ring, rx) = RingBuffer::new((RATE as f32 * AHEAD_SECONDS) as usize * 2);
     let control = VoiceControl::new(gain);
     let voice = Voice::new(rx, control.clone());
     (Some(Feed { ring, control }), Some(voice))
@@ -375,6 +386,17 @@ impl Playing {
         }
     }
 
+    /// Keeps more in the rings after they ran dry. Returns how much, or zero if all is well.
+    fn learn(&mut self) -> f32 {
+        // The microphone's ring also empties when somebody starts to listen.
+        let dry = |feed: &Feed| feed.control.ran_dry.swap(false, Relaxed);
+        if self.over || !self.monitor.as_ref().is_some_and(dry) {
+            return 0.0;
+        }
+        self.ahead = (self.ahead * 1.6).min(AHEAD_SECONDS);
+        self.ahead
+    }
+
     /// Tops up the rings. Returns false once the sound is over everywhere.
     fn feed(&mut self) -> bool {
         while !self.over && (self.pending.is_empty() || self.deliver()) {
@@ -419,18 +441,86 @@ impl Playing {
     /// Both rings advance together. One that nobody pulls must not hold back the other, so its
     /// share is dropped once it is full and the other has room.
     fn deliver(&mut self) -> bool {
-        let room = |feed: &Option<Feed>| feed.as_ref().map_or(0, |feed| feed.ring.slots());
+        let wanted = (self.ahead * RATE as f32) as usize * 2;
+        let missing = |feed: &Feed| {
+            let whole = feed.ring.buffer().capacity();
+            wanted.min(whole).saturating_sub(whole - feed.ring.slots())
+        };
+        let room = |feed: &Option<Feed>| feed.as_ref().map_or(0, missing);
         let count = room(&self.monitor)
             .max(room(&self.mic))
             .min(self.pending.len())
             & !1;
         for feed in self.monitor.iter_mut().chain(self.mic.iter_mut()) {
-            let count = count.min(feed.ring.slots()) & !1;
+            let count = count.min(missing(feed)) & !1;
             if let Ok(chunk) = feed.ring.write_chunk_uninit(count) {
                 chunk.fill_from_iter(self.pending[..count].iter().copied());
             }
         }
         self.pending.drain(..count);
         self.pending.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::outlet::Outlet;
+
+    struct Tone;
+
+    impl Stream for Tone {
+        fn next(&mut self, out: &mut Vec<f32>) -> bool {
+            out.extend([0.5; 1024]);
+            true
+        }
+        fn seek(&mut self, _: f32) -> bool {
+            true
+        }
+        fn ahead(&self) -> f32 {
+            0.1
+        }
+    }
+
+    #[test]
+    fn keeps_little_ahead_until_that_was_too_little() {
+        let (monitor, voice) = feed(1.0, true);
+        let mut sound = Playing {
+            id: 1,
+            sound: String::new(),
+            path: PathBuf::new(),
+            gain: 1.0,
+            duration: 100.0,
+            looping: false,
+            paused: false,
+            to_monitor: true,
+            to_mic: false,
+            stream: Some(Box::new(Tone)),
+            over: false,
+            pending: Vec::new(),
+            monitor,
+            mic: None,
+            ahead: Tone.ahead(),
+            origin: 0.0,
+            last_heard: (0, Instant::now()),
+        };
+        let mut outlet = Outlet::new();
+        outlet.add(voice.unwrap());
+        let queued = |sound: &Playing| {
+            let ring = &sound.monitor.as_ref().unwrap().ring;
+            (ring.buffer().capacity() - ring.slots()) / 2
+        };
+        for _ in 0..5 {
+            assert!(sound.feed());
+            assert_eq!(queued(&sound), 4800);
+            assert_eq!(sound.learn(), 0.0);
+            outlet.mix(&mut [0.0; 960], drop);
+        }
+        // The feeder came too late once.
+        outlet.mix(&mut [0.0; 9600], drop);
+        assert!(sound.learn() > 0.15);
+        assert!(sound.feed());
+        assert_eq!(queued(&sound), 7680);
+        assert_eq!(sound.learn(), 0.0);
     }
 }

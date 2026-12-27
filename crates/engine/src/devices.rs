@@ -1,5 +1,6 @@
 //! Finding and opening sound devices.
 
+use crate::priority;
 use cpal::{
     traits::{DeviceTrait, HostTrait, StreamTrait},
     BufferSize, Device, SampleFormat, Stream, StreamConfig,
@@ -159,6 +160,14 @@ fn buffer(frames: u32) -> BufferSize {
     }
 }
 
+/// Each stream has a thread of its own, which starts out like any other. Left at that, a busy window
+/// is enough to make it late, and that is heard as crackling.
+fn raise_once(raised: &mut bool) {
+    if !std::mem::replace(raised, true) {
+        priority::raise();
+    }
+}
+
 /// Sends the microphone to `ring` as mono.
 pub fn open_input(device: &Device, make_ring: impl FnOnce(u32) -> Producer<f32>) -> OpenResult {
     let supported = device.default_input_config()?;
@@ -169,6 +178,7 @@ pub fn open_input(device: &Device, make_ring: impl FnOnce(u32) -> Producer<f32>)
     let mut push = move |frame: f32| {
         let _ = ring.push(frame);
     };
+    let mut raised = false;
 
     macro_rules! build {
         ($sample:ty, $scale:expr) => {{
@@ -176,6 +186,7 @@ pub fn open_input(device: &Device, make_ring: impl FnOnce(u32) -> Producer<f32>)
             device.build_input_stream(
                 config,
                 move |data: &[$sample], _: &_| {
+                    raise_once(&mut raised);
                     for frame in data.chunks_exact(channels) {
                         push(frame.iter().map(|s| $scale(*s)).sum::<f32>() * scale);
                     }
@@ -213,12 +224,14 @@ where
     let lost = Arc::new(AtomicBool::new(false));
     // Large enough for any callback; longer ones are served in parts.
     let mut stereo = vec![0.0f32; 4096];
+    let mut raised = false;
 
     macro_rules! build {
         ($sample:ty, $scale:expr) => {
             device.build_output_stream(
                 config,
                 move |data: &mut [$sample], _: &_| {
+                    raise_once(&mut raised);
                     for part in data.chunks_mut(stereo.len() / 2 * channels) {
                         let frames = part.len() / channels;
                         let stereo = &mut stereo[..frames * 2];

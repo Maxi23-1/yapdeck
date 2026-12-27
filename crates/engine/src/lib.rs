@@ -12,6 +12,7 @@ mod monitor;
 mod noise;
 mod outlet;
 mod player;
+mod priority;
 mod resample;
 mod strong;
 
@@ -20,6 +21,7 @@ pub use devices::{list as list_devices, raw_id, DeviceInfo, DeviceList, Directio
 pub use live::LiveOutput;
 pub use noise::{NoiseFilter, NoiseMode, NoiseSettings};
 pub use player::Stream;
+pub use priority::lower as work_quietly;
 pub use strong::{check_strong_filter, set_strong_filter};
 
 use limiter::Limiter;
@@ -175,6 +177,7 @@ impl Engine {
             volumes: volumes(&settings),
             now: now.clone(),
             events: Box::new(events),
+            cushion: 0.0,
         };
         let spawn = |name: &str, work: Box<dyn FnOnce() + Send>| {
             thread::Builder::new()
@@ -312,7 +315,8 @@ impl Engine {
         self.tell_mic(MicMessage::Watch(on));
     }
 
-    /// Collects your voice, after effects, until the receiver is dropped or recording stops.
+    /// Collects your voice, after effects, until the receiver is dropped or recording stops. Mono at
+    /// [`RATE`].
     pub fn record_voice(&self) -> Receiver<Vec<f32>> {
         let (tx, rx) = channel();
         self.tell_mic(MicMessage::Record(Some(tx)));

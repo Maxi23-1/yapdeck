@@ -49,6 +49,8 @@ pub struct VoiceControl {
     /// The outlet has played the last sample, or faded out.
     pub finished: AtomicBool,
     pub frames_played: AtomicU64,
+    /// The outlet needed more than there was, until somebody looks.
+    pub ran_dry: AtomicBool,
 }
 
 pub fn glide_for(seconds: f32) -> f32 {
@@ -65,6 +67,7 @@ impl VoiceControl {
             complete: AtomicBool::new(false),
             finished: AtomicBool::new(false),
             frames_played: AtomicU64::new(0),
+            ran_dry: AtomicBool::new(false),
         })
     }
 
@@ -117,6 +120,9 @@ impl Voice {
             chunk.commit_all();
         }
         control.frames_played.fetch_add(count as u64 / 2, Relaxed);
+        if count < out.len() && !complete {
+            control.ran_dry.store(true, Relaxed);
+        }
         !(complete && self.ring.is_empty())
     }
 
