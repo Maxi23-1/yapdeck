@@ -12,11 +12,11 @@ out="$root/target/macos"
 driver="$out/YapdeckMic.driver"
 source="$out/blackhole-$commit"
 
-if [ ! -d "$source" ]; then
-  mkdir -p "$source"
-  curl -fsSL "https://github.com/ExistentialAudio/BlackHole/archive/$commit.tar.gz" |
-    tar -xz -C "$source" --strip-components 1
-fi
+# Always fetched again: a build cache may bring the folder back without its files.
+rm -rf "$source"
+mkdir -p "$source"
+curl -fsSL --retry 3 "https://github.com/ExistentialAudio/BlackHole/archive/$commit.tar.gz" |
+  tar -xz -C "$source" --strip-components 1
 
 rm -rf "$driver"
 mkdir -p "$driver/Contents/MacOS" "$driver/Contents/Resources"
