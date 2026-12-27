@@ -5,18 +5,20 @@
 //! ([`Store`]), and a [`Mixer`] reads the stretches it needs while it plays, so a long song costs no
 //! more memory than a short clip. Exporting runs the same mixer, so what you hear is what you get.
 
+pub mod dj;
 mod export;
 mod media;
 mod mixer;
 mod parts;
 mod project;
+mod tone;
 pub mod tools;
 
 pub use export::{convert, export, render, save, AudioFile, Format};
 pub use media::{link_or_copy, Pcm, Store, Writer, PEAK_FRAMES};
 pub use mixer::{Live, Mixer, Region};
 pub use parts::{PartsWriter, PARTS};
-pub use project::{Clip, Media, Project, Tempo, Track};
+pub use project::{Clip, Line, Media, PartOf, Project, Tempo, Track};
 
 /// A stereo frame.
 pub type Frame = [f32; 2];

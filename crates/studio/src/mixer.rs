@@ -6,6 +6,7 @@
 use crate::{
     frames,
     media::{Pcm, Store},
+    tone::Tone,
     Clip, Frame, Project, Track, RATE,
 };
 use std::{
@@ -582,6 +583,8 @@ struct ClipNode {
     /// Whether the clip starts and ends with a tiny fade.
     edges: (bool, bool),
     gain: f32,
+    /// Only there while the clip has a filter or a bass line.
+    tone: Option<Box<Tone>>,
     audio: Vec<Frame>,
 }
 
@@ -610,6 +613,7 @@ impl ClipNode {
             end: start + length + frames(tail),
             edges,
             gain: clip.gain,
+            tone: None,
             audio: Vec::new(),
         };
         let mut at = cursor;
@@ -628,6 +632,12 @@ impl ClipNode {
         self.read(clip, at + self.effects.latency as i64, out.len());
         self.effects.process(&mut self.audio);
         ramp(&mut self.gain, clip.gain, &mut self.audio);
+        if clip.sweep.is_empty() && clip.bass.is_empty() {
+            self.tone = None;
+        } else {
+            let tone = self.tone.get_or_insert_default();
+            tone.process(clip, (at - self.start) as f64 / RATE, &mut self.audio);
+        }
         let plain = clip.points.is_empty() && clip.fade_in <= 0.0 && clip.fade_out <= 0.0;
         for (i, (out, frame)) in out.iter_mut().zip(&self.audio).enumerate() {
             let level = if plain {

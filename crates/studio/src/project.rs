@@ -68,8 +68,34 @@ pub struct Clip {
     pub fade_in: f64,
     pub fade_out: f64,
     /// The volume line: moments after the start of the clip, and the level at each.
-    pub points: Vec<(f64, f32)>,
+    pub points: Line,
+    /// The filter line. Above 0 the low sounds go, below 0 the high ones, and 1 and -1 leave little.
+    pub sweep: Line,
+    /// The bass line: how much of the low sounds is left.
+    pub bass: Line,
     pub effects: Vec<EffectConfig>,
+}
+
+/// Moments after the start of a clip, and a value at each. Straight in between.
+pub type Line = Vec<(f64, f32)>;
+
+/// The value of a line at a moment. `rest` is what an empty one means.
+pub(crate) fn line_at(line: &[(f64, f32)], at: f64, rest: f32) -> f32 {
+    let next = line.partition_point(|point| point.0 <= at);
+    match (next.checked_sub(1).map(|i| line[i]), line.get(next)) {
+        (Some((t0, a)), Some(&(t1, b))) => a + (b - a) * ((at - t0) / (t1 - t0)) as f32,
+        (Some((_, value)), None) | (None, Some(&(_, value))) => value,
+        (None, None) => rest,
+    }
+}
+
+/// What a recording is a part of.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PartOf {
+    /// The recording that was taken apart.
+    pub song: String,
+    /// 0 is the voice, then come the drums, the bass and the rest.
+    pub part: u8,
 }
 
 /// A recording that clips are cut from.
@@ -81,6 +107,9 @@ pub struct Media {
     /// The file is `<id>.<ext>` in the project's folder.
     pub ext: String,
     pub duration: f64,
+    /// Set if it is only the voice, the drums, the bass or the rest of a song.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<PartOf>,
 }
 
 impl Default for Project {
@@ -130,6 +159,8 @@ impl Default for Clip {
             fade_in: 0.0,
             fade_out: 0.0,
             points: Vec::new(),
+            sweep: Vec::new(),
+            bass: Vec::new(),
             effects: Vec::new(),
         }
     }
@@ -157,7 +188,7 @@ impl Clip {
     /// Level at `at` seconds after the start, before the clip's own gain.
     pub(crate) fn envelope(&self, at: f64) -> f32 {
         let ease = |t: f64| (t * t * (3.0 - 2.0 * t)) as f32;
-        let mut level = self.line(at);
+        let mut level = line_at(&self.points, at, 1.0);
         if at < self.fade_in {
             level *= ease((at / self.fade_in).max(0.0));
         }
@@ -166,18 +197,6 @@ impl Clip {
             level *= ease((left / self.fade_out).max(0.0));
         }
         level
-    }
-
-    fn line(&self, at: f64) -> f32 {
-        let next = self.points.partition_point(|point| point.0 <= at);
-        match (
-            next.checked_sub(1).map(|i| self.points[i]),
-            self.points.get(next),
-        ) {
-            (Some((t0, a)), Some(&(t1, b))) => a + (b - a) * ((at - t0) / (t1 - t0)) as f32,
-            (Some((_, level)), None) | (None, Some(&(_, level))) => level,
-            (None, None) => 1.0,
-        }
     }
 }
 
@@ -241,11 +260,20 @@ impl Project {
                 } else {
                     0.0
                 };
-                for point in &mut clip.points {
-                    time(&mut point.0, 0.0);
+                for point in clip.points.iter_mut().chain(&mut clip.bass) {
                     level(&mut point.1);
                 }
-                clip.points.sort_by(|a, b| a.0.total_cmp(&b.0));
+                for point in &mut clip.sweep {
+                    point.1 = if point.1.is_finite() {
+                        point.1.clamp(-1.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                }
+                for line in [&mut clip.points, &mut clip.sweep, &mut clip.bass] {
+                    line.iter_mut().for_each(|point| time(&mut point.0, 0.0));
+                    line.sort_by(|a, b| a.0.total_cmp(&b.0));
+                }
             }
             track.clips.retain(|clip| clip.length > 0.0);
             track.clips.sort_by(|a, b| a.start.total_cmp(&b.start));
@@ -278,6 +306,8 @@ impl Project {
                             fade_in: 0.0,
                             fade_out: 0.0,
                             points: Vec::new(),
+                            sweep: Vec::new(),
+                            bass: Vec::new(),
                             effects: effects(&clip.effects),
                             ..clip.clone()
                         })
