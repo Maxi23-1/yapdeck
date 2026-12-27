@@ -1205,6 +1205,7 @@
   "studio.dj.said.slower": "“{title}” goes {value} slower.",
   "studio.dj.said.fasterBack": "“{title}” starts {value} faster and then finds its own speed.",
   "studio.dj.said.slowerBack": "“{title}” starts {value} slower and then finds its own speed.",
+  "studio.dj.said.skipped": "Its quiet beginning is left out.",
   "studio.dj.said.best": "It comes in with its best part.",
   "studio.dj.said.louder": "Made louder to match.",
   "studio.dj.said.quieter": "Made quieter to match.",

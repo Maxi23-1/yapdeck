@@ -77,6 +77,15 @@ impl Style {
         self == Self::Epic
     }
 
+    /// How much has to be going on in the new song when it takes over, 0 to 1.
+    pub fn lands_on(self) -> f32 {
+        if matches!(self, Self::Riser | Self::Epic) {
+            0.7
+        } else {
+            0.5
+        }
+    }
+
     /// What the old and the new song do in `beats` beats from the start of the way on.
     pub fn moves(self, beats: f64) -> (Moves, Moves) {
         let l = beats;

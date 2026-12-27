@@ -1835,6 +1835,7 @@
   "studio.dj.said.slower": "“{title}” va un {value} más lento.",
   "studio.dj.said.fasterBack": "“{title}” empieza un {value} más rápido y luego vuelve a su velocidad.",
   "studio.dj.said.slowerBack": "“{title}” empieza un {value} más lento y luego vuelve a su velocidad.",
+  "studio.dj.said.skipped": "Sin su comienzo tranquilo.",
   "studio.dj.said.best": "Entra con su mejor parte.",
   "studio.dj.said.louder": "Más fuerte, para que quede igual.",
   "studio.dj.said.quieter": "Más baja, para que quede igual.",

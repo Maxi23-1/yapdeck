@@ -28,7 +28,7 @@
     return [
       has("noBeat") ? t("studio.dj.said.noBeat") : has("farTempo") ? t("studio.dj.said.farTempo") : tn("studio.dj.said.beats", join.beats),
       changed ? t(join.back ? (join.tempo > 1 ? "studio.dj.said.fasterBack" : "studio.dj.said.slowerBack") : join.tempo > 1 ? "studio.dj.said.faster" : "studio.dj.said.slower", { title, value }) : null,
-      join.best ? t("studio.dj.said.best") : null,
+      join.best ? t("studio.dj.said.best") : has("skipped") ? t("studio.dj.said.skipped") : null,
       Math.abs(join.level) >= 1 ? t(join.level > 0 ? "studio.dj.said.louder" : "studio.dj.said.quieter") : null,
       has("shorter") && !has("farTempo") ? t("studio.dj.said.shorter") : null,
     ].filter((fact) => fact !== null);

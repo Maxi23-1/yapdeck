@@ -187,8 +187,9 @@ class StudioDj {
     const { done } = this;
     if (done?.kind !== "mix") return;
     // Another style brings its own length. Everything else stays as it was made.
-    const { style, beats, best } = done.made[index];
-    const now: Join = "style" in change ? { ...OPEN, back: done.joins[index].back } : { style, beats, best, back: done.joins[index].back };
+    const { style, beats } = done.made[index];
+    const { best, back } = done.joins[index];
+    const now: Join = "style" in change ? { ...OPEN, back } : { style, beats, best, back };
     return this.#mix(done.before, done.row, done.joins.with(index, { ...now, ...change }), index, true);
   }
 

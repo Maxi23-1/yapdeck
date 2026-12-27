@@ -193,6 +193,19 @@ fn enter(tune: &Tune, run: &Run) -> f64 {
     }
 }
 
+/// Where the new song gets going, if it has a quiet beginning. `first` is where it could start.
+fn wake(tune: &Tune, run: &Run, first: f64, least: f32) -> f64 {
+    // Nobody wants to lose half of a song because all of it is calm.
+    let last = tune.beat(run.start + run.length() * 0.45);
+    let loud = tune.sections.iter().filter(|part| part.energy >= least);
+    let bars = loud
+        .map(|part| ((tune.beat(part.from) - first) / BAR as f64).round())
+        .find(|bars| *bars >= 0.0);
+    bars.map(|bars| first + bars * BAR as f64)
+        .filter(|beat| *beat <= last)
+        .unwrap_or(first)
+}
+
 /// `line` counts beats from the beat `start` on, the result seconds of the project.
 fn on_time(tune: &Tune, start: f64, line: &Line) -> Line {
     line.iter()
@@ -337,8 +350,17 @@ fn one(
     let entry = match peak {
         Some(peak) if overlaps => peak - beats / each,
         Some(peak) => peak,
-        None => first,
+        None if join.best.is_some() => first,
+        // The old one leaves while the new one is still quiet.
+        None => {
+            let awake = wake(&tune_b, &b, first, style.lands_on());
+            let early = if overlaps { beats / each } else { 0.0 };
+            (awake - early).max(first)
+        }
     };
+    if peak.is_none() && tune_b.time(entry) - tune_b.time(first) > 4.0 {
+        notes.push(Note::Skipped);
+    }
 
     // Beat on beat
     let (meets, early) = if overlaps {

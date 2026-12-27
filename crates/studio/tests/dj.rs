@@ -470,6 +470,45 @@ fn every_way_works_and_big_moments_have_a_breath_before_them() {
 }
 
 #[test]
+fn a_quiet_beginning_lies_under_the_end_of_the_old_song() {
+    let mut room = Room::new("quiet", 124.0, 128.0);
+    let mut song = (*room.songs["new"]).clone();
+    song.sections[0].energy = 0.2;
+    let (verse, peak) = (song.sections[1].from, song.sections[2].from);
+    room.songs.insert("new".into(), Arc::new(song));
+    let project = room.project();
+    let lands = |join: Join| {
+        let mixed = room.mix(&project, join).unwrap();
+        let song = clips(&mixed.project)
+            .find(|clip| clip.media == "new")
+            .unwrap();
+        let join = mixed.joins[0].clone();
+        let moment = song.from + (join.to - song.start) * song.speed;
+        (moment, song.from, join.notes.contains(&Note::Skipped))
+    };
+    for (style, part) in [
+        (Style::Bass, verse),
+        (Style::Echo, verse),
+        (Style::Cut, verse),
+        (Style::Riser, peak),
+    ] {
+        let (moment, _, skipped) = lands(with(style));
+        assert!((moment - part).abs() < 0.02, "{style:?}: {moment}, {part}");
+        assert!(skipped, "{style:?}");
+        // From the very beginning, if somebody wants it like that.
+        let whole = Join {
+            best: Some(false),
+            ..with(style)
+        };
+        let (_, from, skipped) = lands(whole);
+        assert!(from < 0.5 && !skipped, "{style:?}: {from}");
+    }
+    // All of it fits under a way that is as long as the beginning.
+    let (moment, from, skipped) = lands(with(Style::Smooth));
+    assert!((moment - verse).abs() < 0.02 && from < 0.5 && !skipped);
+}
+
+#[test]
 fn a_song_that_is_apart_changes_hands_part_by_part() {
     let room = Room::new("parts", 124.0, 124.0);
     let mut project = room.project();

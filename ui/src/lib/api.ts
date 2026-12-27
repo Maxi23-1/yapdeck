@@ -604,7 +604,7 @@ export interface ProjectInfo {
 
 export const MIXES = ["smooth", "bass", "filter", "singer", "echo", "wash", "riser", "epic", "tape", "cut"] as const;
 export type MixStyle = (typeof MIXES)[number];
-export type DjNote = "noBeat" | "farTempo" | "shorter";
+export type DjNote = "noBeat" | "farTempo" | "shorter" | "skipped";
 
 /** What the user wants between two songs. Whatever is null is chosen. */
 export interface Join {

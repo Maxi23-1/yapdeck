@@ -58,6 +58,8 @@ pub enum Note {
     FarTempo,
     /// There was no room for the length that was asked for.
     Shorter,
+    /// The new song begins after its quiet start.
+    Skipped,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
