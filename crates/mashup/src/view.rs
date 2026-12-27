@@ -415,11 +415,11 @@ impl<'a> View<'a> {
             let from = best[to].1;
             // What comes before the first phrase is counted from its end.
             let from_end = from == 0;
-            for bar in from..to {
-                self.since[bar] = if from_end {
-                    (8 - (to - bar) % 8) % 8
+            for (n, since) in self.since[from..to].iter_mut().enumerate() {
+                *since = if from_end {
+                    (8 - (to - from - n) % 8) % 8
                 } else {
-                    bar - from
+                    n
                 };
             }
             to = from;

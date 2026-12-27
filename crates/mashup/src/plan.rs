@@ -659,7 +659,7 @@ fn write_down(pair: [&Source; 2], pairing: &Pairing, draft: Draft, wish: &Wish) 
         effects,
         pump,
         loud: wish.loud,
-        verdict: ((0.6 * fit + 0.4 * harmony - 0.5) / 0.5 - 1.6 * (apart - 0.08).max(0.0))
+        verdict: ((0.6 * fit + 0.4 * harmony - 0.45) / 0.45 - 1.3 * (apart - 0.08).max(0.0))
             .clamp(0.05, 1.0),
         reasons,
         warnings,
@@ -704,9 +704,9 @@ impl Lanes<'_> {
             .is_some_and(|song| !self.views[song].details.sings);
         match (cell.backing, part) {
             (_, DRUMS) => Some(music),
+            (backing, REST) if instrumental && (has_drums(kind) || backing == Backing::Own) => None,
             (Backing::Own, _) => cell.slot.voice.map(|song| (song, cell.voice)),
             (Backing::Bass, REST) => None,
-            (_, REST) if instrumental && has_drums(kind) => None,
             _ => Some(music),
         }
     }
@@ -801,8 +801,9 @@ impl Lanes<'_> {
             let (start, end) = (self.starts[*from], self.starts[*to]);
             let kind = self.cells[*from].slot.kind;
             let mut level = own + self.level(section).0;
-            if let (REST, Some(singer)) = (part, self.cells[*from].slot.voice) {
-                level -= self.balance(section, singer).1;
+            if let Some(singer) = self.cells[*from].slot.voice {
+                let share = [0.0, 0.6, 0.0, 1.0][part];
+                level -= self.balance(section, singer).1 * share;
             }
             let set = |curve: &mut Curve, at: f64, value: f32| {
                 let last = curve.last().map_or(value, |x| x.1);
@@ -889,6 +890,8 @@ impl Lanes<'_> {
             Kind::Break | Kind::Tease => 2.5,
             _ => 0.5,
         };
+        // Where hardly anything else plays, the voice has to carry the moment by itself.
+        let level = level.max(LEVEL + mood(cells[0].slot.kind) - 2.0);
         let mut wanted = level + above;
         // Words live between 1 and 4 kHz. There the voice has to win against the chords.
         let (mut voice, mut chords, mut loud) = (1e-9, 1e-9, 1e-9);

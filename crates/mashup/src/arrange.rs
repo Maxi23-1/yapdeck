@@ -342,14 +342,20 @@ impl Search<'_> {
                     self.harmony[singer]
                 };
                 let harmony = harmony.score(at, *from, slot.bars);
-                let own = self.own[singer].score(at, at, slot.bars);
+                // Its own chords fit by nature, but that says nothing about these two songs.
+                let own = self.own[singer].score(at, at, slot.bars).min(0.75);
                 let modes = [
                     (Backing::Full, harmony, 0.0),
                     (Backing::Bass, 0.5 + 0.4 * harmony, 0.16),
                     (
                         Backing::Own,
                         own.max(0.5),
-                        if slot.kind == Kind::Break { 0.03 } else { 0.12 },
+                        // A melody without words brings its bass along: that always fits.
+                        if slot.kind == Kind::Break || !voice.details.sings {
+                            0.03
+                        } else {
+                            0.12
+                        },
                     ),
                 ];
                 for (backing, harmony, price) in modes {
@@ -357,7 +363,7 @@ impl Search<'_> {
                     let possible = match backing {
                         Backing::Full => true,
                         Backing::Bass => !chords && voice.details.sings,
-                        Backing::Own => voice.details.sings && singer != slot.music,
+                        Backing::Own => singer != slot.music,
                     };
                     if !possible {
                         continue;

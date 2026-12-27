@@ -580,18 +580,17 @@ fn ticks(beats: &[f64], curves: &[Curves; 4]) -> Vec<Tick> {
                         .for_each(|(sum, x)| *sum += x);
                 }
             }
-            for half in 0..2 {
-                let at = from + (to - from) * half as f64 / 2.0;
-                let level = |from: f64, to: f64, band: usize| {
-                    let from = (from * STEPS).round().max(0.0) as usize;
-                    let to = (to * STEPS).round() as usize;
-                    let rows = curves[DRUMS].band.get(from..to).unwrap_or(&[]);
-                    rows.iter().map(|row| row[band].sqrt()).sum::<f32>() / rows.len().max(1) as f32
-                };
-                for (hit, band) in [0, 2, 3].into_iter().enumerate() {
-                    let rise =
-                        level(at - 0.01, at + 0.05, band) - level(at - 0.05, at - 0.01, band);
-                    tick.hits[hit][half] = rise.max(0.0);
+            let level = |from: f64, to: f64, band: usize| {
+                let from = (from * STEPS).round().max(0.0) as usize;
+                let to = (to * STEPS).round().max(0.0) as usize;
+                let rows = curves[DRUMS].band.get(from..to).unwrap_or(&[]);
+                rows.iter().map(|row| row[band].sqrt()).sum::<f32>() / rows.len().max(1) as f32
+            };
+            for (hits, band) in tick.hits.iter_mut().zip([0, 2, 3]) {
+                for (half, hit) in hits.iter_mut().enumerate() {
+                    let at = from + (to - from) * half as f64 / 2.0;
+                    let before = level(at - 0.05, at - 0.01, band);
+                    *hit = (level(at - 0.01, at + 0.05, band) - before).max(0.0);
                 }
             }
             tick

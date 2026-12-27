@@ -302,7 +302,7 @@ fn write_down(
             kind: turn.kind,
             from: at * beat,
             to: end * beat,
-            voice: Some(turn.song).filter(|_| sung(view, turn.bar, turn.bars) > 0.15),
+            voice: (sung(view, turn.bar, turn.bars) > 0.15).then_some(turn.song),
             drums: Some(if turn.under.is_some() {
                 1 - turn.song
             } else {
