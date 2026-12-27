@@ -4,7 +4,7 @@
   import { call, pickFiles } from "../lib/bridge";
   import { clock, t, tn } from "../lib/i18n.svelte";
   import { openPaths } from "../lib/paths";
-  import { app, attempt, watchLevels } from "../lib/state.svelte";
+  import { app, attempt, explore, watchLevels } from "../lib/state.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
   import Modal from "./Modal.svelte";
   import { PALETTE } from "../lib/palette";
@@ -74,8 +74,8 @@
     </div>
   {:else}
     <div class="options">
-      {@render option("search", 9, t("add.online"), t("add.onlineAbout"), () => ((app.page = "discover"), onclose()))}
-      {@render option("link", 2, t("add.link"), t("add.linkAbout"), () => ((app.page = "discover"), onclose()))}
+      {@render option("search", 9, t("add.online"), t("add.onlineAbout"), () => (explore(), onclose()))}
+      {@render option("link", 2, t("add.link"), t("add.linkAbout"), () => (explore(), onclose()))}
       {@render option("upload", 6, t("add.files"), t("add.filesAbout"), files)}
       {@render option("folder", 4, t("add.folder"), t("add.folderAbout"), folder)}
       {@render option("mic", 0, t("add.record"), t("add.recordAbout"), record)}

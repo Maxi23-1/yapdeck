@@ -5,12 +5,14 @@
   import { LANGUAGES, language, maybe, setLanguage, t, tn, type Key } from "../lib/i18n.svelte";
   import { PALETTE } from "../lib/palette";
   import { app, attempt, chooseVoice, saveSettings, toggleHearSelf, watchLevels } from "../lib/state.svelte";
+  import Haul from "../components/Haul.svelte";
   import Hotkey from "../components/Hotkey.svelte";
   import Icon, { type IconName } from "../components/Icon.svelte";
   import Logo from "../components/Logo.svelte";
   import MicSetup from "../components/MicSetup.svelte";
   import Select from "../components/Select.svelte";
   import Titlebar from "../components/Titlebar.svelte";
+  import WelcomeSearch from "../components/WelcomeSearch.svelte";
   import Yapper from "../components/Yapper.svelte";
 
   const STEPS = ["hello", "mic", "output", "voice", "sounds", "finish"] as const;
@@ -61,9 +63,9 @@
     if (files) app.sheet = { type: "files", files, title: item.app };
   }
 
-  async function finish(page: "sounds" | "discover" = "sounds") {
+  async function finish() {
     if (app.voice.hearSelf) toggleHearSelf(false);
-    app.page = page;
+    app.page = "sounds";
     await saveSettings({ onboarded: true });
   }
 
@@ -138,6 +140,7 @@
                 <span style:background={PALETTE[6]}><Icon name="folder" size={24} /></span>
                 <div><strong>{t("welcome.own")}</strong><small>{t("welcome.ownAbout")}</small></div>
               </button>
+              <Haul />
             </div>
           {:else}
             <h1>{t("welcome.finish")}</h1>
@@ -170,12 +173,15 @@
       {/if}
     </footer>
   </section>
+  {#if app.exploring}<WelcomeSearch {color} onclose={() => (app.exploring = false)} />{/if}
 </div>
 
 <style>
   .welcome {
+    position: relative;
     display: flex;
     height: 100%;
+    overflow: clip;
   }
   .stage {
     position: relative;
@@ -212,16 +218,19 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
+    /* The window buttons float there. */
+    padding-top: 48px;
   }
   .scroll {
     flex: 1;
     display: grid;
-    align-items: center;
+    align-items: safe center;
     overflow-y: auto;
-    padding: 40px 52px 10px;
+    padding: 0 52px 10px;
   }
   .content {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 16px;
     max-width: 590px;
     animation: rise 0.32s var(--ease);
@@ -245,6 +254,7 @@
   }
   .stack {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
     margin-top: 6px;
   }
@@ -341,13 +351,25 @@
   .dots {
     flex: 1;
     display: flex;
+    min-width: 0;
     gap: 6px;
   }
   .dots i {
-    width: 26px;
+    flex: 0 1 26px;
     height: 7px;
     border-radius: 9px;
     background: var(--raised);
     transition: background 0.3s;
+  }
+  @media (max-width: 960px) {
+    .scroll {
+      padding-inline: 30px;
+    }
+    footer {
+      padding: 14px 22px 20px 30px;
+    }
+    footer .btn {
+      padding: 0 17px;
+    }
   }
 </style>

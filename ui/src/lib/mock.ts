@@ -1,6 +1,6 @@
 // Stands in for the Rust side when the interface runs in a plain browser during development.
 
-import type { Boot, Commands, EffectSpec, Events, Levels, MixerProgram, Playing, Settings, Sound, Voice } from "./api";
+import type { Boot, Collection, Commands, EffectSpec, Events, Levels, MixerProgram, Playing, Settings, Sound, Voice } from "./api";
 import presets from "../../../crates/dsp/presets/voices.json";
 import clips from "../../../crates/dsp/presets/clips.json";
 import { studioTable } from "./mockStudio";
@@ -55,7 +55,7 @@ let sounds: Sound[] = Array.from({ length: amount }, (_, at) => {
     added: 1e12 - at * 1000, plays: (at * 13) % 40, lastPlayed: null, project: null, before: null,
   };
 });
-const collections = [
+const collections: Collection[] = [
   { id: "memes", name: "Memes", color: 9, emoji: "😂", hotkey: null }, { id: "react", name: "Reactions", color: 7, emoji: "👏", hotkey: null },
   { id: "fails", name: "Fails", color: 0, emoji: "💀", hotkey: null }, { id: "games", name: "Games", color: 4, emoji: "🎮", hotkey: null },
   { id: "music", name: "Music", color: 2, emoji: "🎵", hotkey: null },
@@ -90,6 +90,9 @@ let playing: (Playing & { at: number })[] = [];
 let voice: Boot["voice"] = { on: params.has("voice"), current: params.get("voice") || "clean", hearSelf: false };
 let nextId = 1;
 let filterReady = !params.has("nofilter");
+let toolsReady = !params.has("notools");
+/** MyInstants is the only one that needs no download. */
+const needTools = (source: string) => { if (!toolsReady && source !== "myinstants") throw { kind: "needsTools" }; };
 let mixerState: Boot["mixer"] = { micMuted: false, soundsMuted: false, sharing: [] };
 const program = (id: string, name: string, volume: number, active = true): MixerProgram => ({ id, name, volume, muted: false, level: 0, active, output: null, shared: null, effect: null });
 const programs = [program("discord", "Discord", 1), program("chrome", "Google Chrome", 0.6), program("spotify", "Spotify", 0.35), program("game", "Counter-Strike 2", 0.8), program("steam", "Steam Client WebHelper", 1, false), program("system", "system", 0.5, false)];
@@ -140,10 +143,28 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
   set_voice_on: ({ on }) => { voice = { ...voice, on }; emit("voice", voice); },
   set_hear_self: ({ on }) => { voice = { ...voice, hearSelf: on }; emit("voice", voice); },
   sources: () => [["myinstants", "MyInstants"], ["youtube", "YouTube"], ["soundcloud", "SoundCloud"], ["voicemod", "Voicemod"], ["youtubemusic", "YouTube Music"], ["spotify", "Spotify"], ["tidal", "TIDAL"], ["deezer", "Deezer"]].map(([id, name]) => ({ id, name, hasTrending: true })),
-  search: ({ source, page }) => ({ hits: Array.from({ length: 20 }, (_, at) => hit(at + page * 20, source)), next: page < 5 ? page + 1 : null }),
-  trending: ({ source, page }) => ({ hits: Array.from({ length: 20 }, (_, at) => hit(at + page * 20, source)), next: page < 5 ? page + 1 : null }),
+  search: ({ source, page }) => needTools(source) ?? ({ hits: Array.from({ length: 20 }, (_, at) => hit(at + page * 20, source)), next: page < 5 ? page + 1 : null }),
+  trending: ({ source, page }) => needTools(source) ?? ({ hits: Array.from({ length: 20 }, (_, at) => hit(at + page * 20, source)), next: page < 5 ? page + 1 : null }),
   draft_from_hit: ({ hit }) => ({ id: "draft", title: hit.title, duration: 8, bars: bars(4), source: null }),
-  resolve_link: () => ({ service: "Spotify", kind: "playlist", title: "Party bangers", thumbnail: null, truncated: true, tracks: Array.from({ length: 100 }, (_, at) => ({ title: `Song number ${at + 1}`, artist: "The Band", duration: 180 + at, thumbnail: null, hit: null })) }),
+  add_draft: ({ id, options }) => {
+    const sound: Sound = { ...sounds[0], id: `new${nextId++}`, title: options.title ?? id, hotkey: null, added: Date.now(), ...(options.collections ? { collections: options.collections } : {}) };
+    sounds = [...sounds, sound];
+    emit("library", { sounds, collections });
+    return sound;
+  },
+  create_collection: ({ name, color, emoji }) => {
+    const made = { id: `c${nextId++}`, name, color, emoji, hotkey: null };
+    collections.push(made);
+    emit("library", { sounds, collections: [...collections] });
+    return made;
+  },
+  draft_from_file: ({ path }) => ({ id: "draft", title: path, duration: 8, bars: bars(4), source: null }),
+  install_tools: async () => {
+    for (let step = 0; step <= 20; step++) { emit("tools", step / 20); await new Promise((done) => setTimeout(done, 80)); }
+    toolsReady = true;
+    return { ytdlp: "2026.12.12", jsRuntime: "deno", ready: true };
+  },
+  resolve_link: () => needTools("spotify") ?? ({ service: "Spotify", kind: "playlist", title: "Party bangers", thumbnail: null, truncated: true, tracks: Array.from({ length: 100 }, (_, at) => ({ title: `Song number ${at + 1}`, artist: "The Band", duration: 180 + at, thumbnail: null, hit: null })) }),
   tools_status: () => ({ ytdlp: "2026.12.12", jsRuntime: "deno", ready: true }),
   detect_apps: () => [{ app: "Soundpad", path: "x", count: 214 }],
   devices: () => (table.boot!({}) as Boot).devices,

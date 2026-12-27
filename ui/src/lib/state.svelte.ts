@@ -54,6 +54,8 @@ class App {
   levels = $state.raw<Levels>(SILENT);
 
   page = $state<Page>("sounds");
+  /** Looking for sounds online during the welcome tour, which covers the pages. */
+  exploring = $state(false);
   /** The collection on screen, or one of "all", "favorites" and "unsorted". */
   shelf = $state<string>("all");
   settingsSection = $state<string>("audio");
@@ -346,6 +348,12 @@ export async function chooseNoise(noiseFilter: Settings["noiseFilter"]) {
 }
 
 // Library helpers
+
+/** Opens the page that looks for sounds online, wherever the user is. */
+export function explore() {
+  if (app.settings.onboarded) app.page = "discover";
+  else app.exploring = true;
+}
 
 /** Opens a sound in the sound editor. */
 export function openEditor(id: Id) {
