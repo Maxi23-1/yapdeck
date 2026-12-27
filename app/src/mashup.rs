@@ -20,14 +20,11 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use yapdeck_engine::{Play, Stream, RATE};
 use yapdeck_mashup::{
     plan, project, render, Error, Kind, Plan, Reason, Rendered, Source, Warning, Words,
 };
 use yapdeck_studio::{Pcm, Project, Tempo};
 
-/// What playback calls it.
-const MASHUP: &str = "mashup";
 /// What all recordings of mashups are called at the start.
 pub const PREFIX: &str = "mash-";
 /// Versions whose best moments are not used again.
@@ -301,27 +298,6 @@ struct Bench {
     /// The songs of the last time. What was found out about them takes a few seconds.
     sources: Vec<Source>,
     seeds: Vec<u64>,
-}
-
-/// Plays a recording.
-struct Playback {
-    pcm: Arc<Pcm>,
-    at: i64,
-}
-
-impl Stream for Playback {
-    fn next(&mut self, out: &mut Vec<f32>) -> bool {
-        let mut block = [[0.0; 2]; 1024];
-        self.pcm.read(self.at, &mut block);
-        self.at += block.len() as i64;
-        out.extend_from_slice(block.as_flattened());
-        self.at < self.pcm.frames()
-    }
-
-    fn seek(&mut self, seconds: f32) -> bool {
-        self.at = (f64::from(seconds) * f64::from(RATE)) as i64;
-        true
-    }
 }
 
 fn cancelled() -> AppError {
@@ -696,23 +672,10 @@ impl App {
 
     // What becomes of it
 
-    fn stop_mashup(&self) {
-        self.stop_sound(MASHUP);
-    }
-
-    pub fn play_mashup(&self, at: f64, to_others: bool) -> Result<()> {
-        let pcm = self.last_mashup()?.rendered.mix.clone();
-        let play = Play {
-            sound: MASHUP.to_owned(),
-            path: PathBuf::new(),
-            gain: 1.0,
-            start: at as f32,
-            looping: false,
-            to_monitor: true,
-            to_mic: to_others && self.reaches_others(),
-            duration: Some(pcm.duration() as f32),
-        };
-        self.play_stream(play, Box::new(Playback { pcm, at: 0 }));
+    /// On the desk, so whoever hears the decks hears it too.
+    pub fn play_mashup(&self, at: f64) -> Result<()> {
+        let mix = self.last_mashup()?.rendered.mix.clone();
+        self.desk_plays_mashup(mix, at);
         Ok(())
     }
 

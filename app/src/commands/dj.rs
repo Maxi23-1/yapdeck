@@ -244,8 +244,18 @@ pub async fn dj_forget_mashup(handle: AppHandle) -> Result<()> {
 }
 
 #[command]
-pub fn dj_play_mashup(app: Yapdeck, at: f64, to_others: bool) -> Result<()> {
-    app.play_mashup(at, to_others)
+pub fn dj_play_mashup(app: Yapdeck, at: f64) -> Result<()> {
+    app.play_mashup(at)
+}
+
+#[command]
+pub fn dj_pause_mashup(app: Yapdeck, paused: bool) {
+    app.pause_mashup(paused);
+}
+
+#[command]
+pub fn dj_stop_mashup(app: Yapdeck) {
+    app.stop_mashup();
 }
 
 #[command]

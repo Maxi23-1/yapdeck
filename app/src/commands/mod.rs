@@ -197,6 +197,8 @@ pub fn register(builder: Builder<Wry>) -> Builder<Wry> {
         dj::dj_draft_song,
         dj::dj_cancel_mashup,
         dj::dj_play_mashup,
+        dj::dj_pause_mashup,
+        dj::dj_stop_mashup,
         dj::dj_edit_mashup,
         dj::dj_export_mashup,
         dj::dj_keep_mashup,

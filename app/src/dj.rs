@@ -1088,6 +1088,22 @@ impl App {
         }
     }
 
+    pub fn desk_plays_mashup(&self, mix: Arc<Pcm>, at: f64) {
+        self.dj_desk().play_mashup(mix, at);
+        self.mind_the_decks();
+    }
+
+    pub fn pause_mashup(&self, paused: bool) {
+        self.dj_desk().pause_mashup(paused);
+        self.mind_the_decks();
+    }
+
+    pub fn stop_mashup(&self) {
+        if let Some(desk) = self.dj.desk() {
+            desk.stop_mashup();
+        }
+    }
+
     /// False if the decks were silent anyway.
     pub fn stop_decks(&self) {
         if let Some(desk) = self.dj.desk() {
