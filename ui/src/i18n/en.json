@@ -183,6 +183,7 @@
   "chain.add": "Add effect",
   "chain.remove": "Remove {name}",
   "chain.move": "Move {name}",
+  "chain.readyMade": "Ready-made",
 
   "discover.placeholder": "Search for a sound, or paste a link",
   "discover.services": "Links and playlists from {list} and more work here too.",

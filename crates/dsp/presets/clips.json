@@ -65,9 +65,10 @@
     "edit": {
       "effects": [
         { "kind": "autotune", "params": { "key": 9, "scale": 2, "speed": 0, "amount": 100, "transpose": 0, "formant": 0 } },
-        { "kind": "compressor", "params": { "threshold": -26, "ratio": 4, "attack": 5, "release": 120, "makeup": 3 } },
+        { "kind": "compressor", "params": { "threshold": -24, "ratio": 3, "attack": 5, "release": 120, "makeup": 7 } },
         { "kind": "exciter", "params": { "amount": 20, "freq": 3200 } },
-        { "kind": "reverb", "params": { "size": 40, "decay": 1.6, "damping": 7000, "predelay": 12, "mix": 16 } }
+        { "kind": "reverb", "params": { "size": 40, "decay": 1.6, "damping": 7000, "predelay": 12, "mix": 16 } },
+        { "kind": "gain", "params": { "gain": 2, "ceiling": -1 } }
       ]
     }
   },
@@ -78,8 +79,9 @@
     "edit": {
       "effects": [
         { "kind": "autotune", "params": { "key": 0, "scale": 3, "speed": 0, "amount": 100, "transpose": 0, "formant": 0 } },
-        { "kind": "compressor", "params": { "threshold": -26, "ratio": 4, "attack": 5, "release": 120, "makeup": 5 } },
-        { "kind": "exciter", "params": { "amount": 30, "freq": 3200 } }
+        { "kind": "compressor", "params": { "threshold": -24, "ratio": 3, "attack": 5, "release": 120, "makeup": 7 } },
+        { "kind": "exciter", "params": { "amount": 30, "freq": 3200 } },
+        { "kind": "gain", "params": { "gain": 1.5, "ceiling": -1 } }
       ]
     }
   },
@@ -116,8 +118,9 @@
     "edit": {
       "effects": [
         { "kind": "melody", "params": { "tune": 0, "key": 0, "tempo": 112, "glide": 20, "vibrato": 25, "transpose": 0, "formant": 0 } },
-        { "kind": "compressor", "params": { "threshold": -26, "ratio": 4, "attack": 5, "release": 120, "makeup": 3 } },
-        { "kind": "reverb", "params": { "size": 45, "decay": 1.8, "damping": 7000, "predelay": 12, "mix": 18 } }
+        { "kind": "compressor", "params": { "threshold": -24, "ratio": 3, "attack": 5, "release": 120, "makeup": 7 } },
+        { "kind": "reverb", "params": { "size": 45, "decay": 1.8, "damping": 7000, "predelay": 12, "mix": 18 } },
+        { "kind": "gain", "params": { "gain": 2.5, "ceiling": -1 } }
       ]
     }
   },

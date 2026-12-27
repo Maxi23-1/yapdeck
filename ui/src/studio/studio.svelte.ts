@@ -1,7 +1,7 @@
 // The open project: what is selected, every change with its undo, and playback. The window owns the
 // project and sends it whole after each change; the Rust side plays and saves it.
 
-import type { AddMedia, Clip, EffectConfig, Id, Media, Project, Sound, Tool, Track } from "../lib/api";
+import type { AddMedia, Clip, Id, Media, Project, Sound, Tool, Track } from "../lib/api";
 import { call, listen } from "../lib/bridge";
 import { t, tn, type Key } from "../lib/i18n.svelte";
 import { PALETTE } from "../lib/palette";
@@ -776,6 +776,3 @@ class Studio {
 }
 
 export const studio = new Studio();
-/** Presets leave out what is usual. */
-export const complete = (effects: Partial<EffectConfig>[]): EffectConfig[] =>
-  effects.map((effect) => ({ kind: effect.kind!, enabled: effect.enabled ?? true, params: { ...effect.params } }));

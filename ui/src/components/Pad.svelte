@@ -2,7 +2,7 @@
   import type { Sound } from "../lib/api";
   import { clock, t, tn } from "../lib/i18n.svelte";
   import { keyLabel } from "../lib/keys";
-  import { app, effectiveMode, pauseSound, press, release, soundColor, stopSound } from "../lib/state.svelte";
+  import { BRIEF, app, effectiveMode, pauseSound, press, release, soundColor, stopSound } from "../lib/state.svelte";
   import Bars from "./Bars.svelte";
   import Icon from "./Icon.svelte";
 
@@ -32,8 +32,9 @@
   const playing = $derived(app.playingBySound.get(sound.id));
   /** How many times it is playing over itself. */
   const copies = $derived(playing ? app.playing.filter((item) => item.sound === sound.id).length : 0);
+  // In steps that can be told apart, so that a long song does not repaint for nothing.
   const progress = $derived(
-    playing ? Math.min(1, playing.position / Math.max(0.05, playing.duration)) : null,
+    playing ? Math.min(1, Math.round((playing.position / Math.max(0.05, playing.duration)) * 400) / 400) : null,
   );
   const look = $derived(app.settings.padStyle);
   const size = $derived(app.settings.padSize);
@@ -62,7 +63,7 @@
 </script>
 
 <div
-  class={[`pad ${look} ${size}`, { selected, selecting, opened, playing: !!playing, paused: playing?.paused, controls }]}
+  class={[`pad ${look} ${size}`, { selected, selecting, opened, playing: !!playing, brief: playing && playing.duration < BRIEF, paused: playing?.paused, controls }]}
   data-sound={sound.id}
   style:--color={soundColor(sound)}
   style:--progress={progress ?? 0}
@@ -191,6 +192,8 @@
   }
   .playing .flood {
     opacity: 1;
+  }
+  .brief .flood {
     transition: transform 0.06s linear;
   }
   .more,

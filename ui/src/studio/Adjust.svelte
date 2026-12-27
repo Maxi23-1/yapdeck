@@ -1,6 +1,7 @@
 <script lang="ts">
   // What is chosen, a whole track or everything: volume, speed, ready-made effects and repairs.
-  import type { ClipEdit, EffectConfig, Voice } from "../lib/api";
+  import type { EffectConfig, Voice } from "../lib/api";
+  import { chainOf, complete } from "../lib/effects";
   import { maybe, number, t, tn } from "../lib/i18n.svelte";
   import { app } from "../lib/state.svelte";
   import ChainEditor from "../components/ChainEditor.svelte";
@@ -10,7 +11,7 @@
   import Toggle from "../components/Toggle.svelte";
   import { label } from "./draw";
   import * as edit from "./edit";
-  import { complete, studio, type Scope } from "./studio.svelte";
+  import { studio, type Scope } from "./studio.svelte";
 
   const SHORT = 11;
   let everything = $state(false);
@@ -23,19 +24,14 @@
   const effects = $derived(scope === "clips" ? (clip?.effects ?? []) : scope === "track" ? studio.current!.effects : (studio.project?.effects ?? []));
   const same = (chain: EffectConfig[]) => JSON.stringify(chain) === JSON.stringify(effects);
 
-  /** Effects that work on a track too, where nothing can be faster or backwards. */
-  const chainOf = (wanted: ClipEdit): EffectConfig[] => [
-    ...(wanted.pitch ? [{ kind: "pitch", enabled: true, params: { pitch: wanted.pitch, formant: wanted.pitch } }] : []),
-    ...complete(wanted.effects),
-  ];
   const presets = $derived(
     app.clipPresets
       .filter((preset) => scope === "clips" || (!preset.edit.reverse && chainOf(preset.edit).length))
       .map((preset) => {
         const shape = { speed: preset.edit.speed ?? 1, pitch: preset.edit.pitch ?? 0, reverse: preset.edit.reverse ?? false };
         const on = scope === "clips"
-          ? !!clip && same(complete(preset.edit.effects ?? [])) && clip.speed === shape.speed && clip.pitch === shape.pitch && clip.reverse === shape.reverse
-          : same(chainOf({ ...preset.edit, effects: preset.edit.effects ?? [] }));
+          ? !!clip && same(complete(preset.edit.effects)) && clip.speed === shape.speed && clip.pitch === shape.pitch && clip.reverse === shape.reverse
+          : same(chainOf(preset.edit));
         return { ...preset, shape, on };
       }),
   );
@@ -50,8 +46,8 @@
   }
 
   function use(preset: (typeof presets)[number] | null) {
-    if (scope !== "clips") return setEffects(preset ? chainOf({ ...preset.edit, effects: preset.edit.effects ?? [] }) : []);
-    studio.reshape(preset ? { ...preset.shape, effects: complete(preset.edit.effects ?? []) } : { speed: 1, pitch: 0, reverse: false, effects: [] });
+    if (scope !== "clips") return setEffects(preset ? chainOf(preset.edit) : []);
+    studio.reshape(preset ? { ...preset.shape, effects: complete(preset.edit.effects) } : { speed: 1, pitch: 0, reverse: false, effects: [] });
   }
 
   const percent = (value: number) => `${number(value * 100)}%`;

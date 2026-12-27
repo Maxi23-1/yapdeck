@@ -1,4 +1,4 @@
-use super::{Context, Effect};
+use super::{Context, Effect, CONTROL_BLOCK};
 use crate::catalog::{EffectSpec, ParamSpec};
 use crate::primitives::{semitones_to_ratio, time_coefficient};
 use crate::voice::{Analysis, Grain, Synthesis};
@@ -54,6 +54,9 @@ struct Melody {
     /// Seconds since the tune began, and since somebody was last heard.
     clock: f32,
     silent_for: f32,
+    /// Time passes in steps of a control block, however the audio is cut up.
+    counted: usize,
+    loudest: f32,
     singer: Singer,
 }
 
@@ -82,6 +85,8 @@ pub(super) fn build(context: &Context) -> Box<dyn Effect> {
         formant: 1.0,
         clock: 0.0,
         silent_for: 0.0,
+        counted: 0,
+        loudest: 0.0,
         singer: Singer::default(),
     })
 }
@@ -89,6 +94,20 @@ pub(super) fn build(context: &Context) -> Box<dyn Effect> {
 /// The octave of `key` that lies just below the middle of what is usual, as tunes go up from it.
 fn octave_of(key: f32, usual: f32) -> f32 {
     key + 12.0 * ((usual - 4.0 - key) / 12.0).round()
+}
+
+impl Melody {
+    fn count(&mut self, block: &[f32]) {
+        self.loudest = block.iter().fold(self.loudest, |most, x| most.max(x.abs()));
+        self.counted += block.len();
+        if self.counted < CONTROL_BLOCK {
+            return;
+        }
+        let seconds = self.counted as f32 / self.sample_rate;
+        self.silent_for = if self.loudest > SILENCE { 0.0 } else { self.silent_for + seconds };
+        self.clock = if self.silent_for > PAUSE_S { 0.0 } else { self.clock + seconds };
+        (self.counted, self.loudest) = (0, 0.0);
+    }
 }
 
 impl Effect for Melody {
@@ -107,25 +126,13 @@ impl Effect for Melody {
     }
 
     fn process(&mut self, block: &mut [f32]) {
-        let seconds = block.len() as f32 / self.sample_rate;
-        let loudest = block.iter().fold(0.0f32, |most, x| most.max(x.abs()));
-        if loudest > SILENCE {
-            self.silent_for = 0.0;
-        } else {
-            self.silent_for += seconds;
-        }
-        if self.silent_for > PAUSE_S {
-            self.clock = 0.0;
-        } else {
-            self.clock += seconds;
-        }
-        self.analysis.push(block);
-        block.fill(0.0);
-
         let step = (self.clock * self.steps_per_second) as usize % self.notes.len();
         let note = f32::from(self.notes[step]);
         let wobble = (self.clock * VIBRATO_HZ * TAU).sin() * self.vibrato;
         let Self { sample_rate, key, glide_s, transpose, formant, .. } = *self;
+        self.count(block);
+        self.analysis.push(block);
+        block.fill(0.0);
         let singer = &mut self.singer;
         self.synthesis.render(&self.analysis, block, formant, |mark| {
             let rate = sample_rate / mark.period;
@@ -163,6 +170,7 @@ impl Effect for Melody {
         self.synthesis.reset();
         self.singer = Singer::default();
         (self.clock, self.silent_for) = (0.0, 0.0);
+        (self.counted, self.loudest) = (0, 0.0);
     }
 
     fn latency(&self) -> usize {

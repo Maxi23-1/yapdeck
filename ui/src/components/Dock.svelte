@@ -78,7 +78,7 @@
           <span class="dim small-text num time">{clock(latest.position)} / {clock(latest.duration)}</span>
         </div>
         <button class="track" aria-label={t("action.seek")} onclick={seek} style:color={sound ? soundColor(sound) : "var(--accent)"}>
-          <Bars bars={sound?.bars ?? new Array(96).fill(90)} count={84} played={latest.position / Math.max(0.05, latest.duration)} />
+          <Bars bars={sound?.bars ?? new Array(96).fill(90)} count={84} played={Math.round((latest.position / Math.max(0.05, latest.duration)) * 420) / 420} />
         </button>
       </div>
       <button class="btn icon small" aria-label={t("action.stop")} title={t("action.stop")} onclick={() => attempt(call("stop", { id: latest.id }))}><Icon name="stop" size={17} /></button>

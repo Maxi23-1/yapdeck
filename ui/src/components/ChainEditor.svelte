@@ -1,6 +1,7 @@
 <script lang="ts">
   // The effect chain, for live voices and for sound files alike.
   import type { EffectConfig, ParamSpec } from "../lib/api";
+  import { chainOf } from "../lib/effects";
   import { maybe, number, t } from "../lib/i18n.svelte";
   import { openMenu, type MenuItem } from "../lib/menu.svelte";
   import { app } from "../lib/state.svelte";
@@ -54,8 +55,19 @@
     onchange([...chain, { kind, enabled: true, params }]);
   }
 
-  const groups = $derived(
-    Object.entries(GROUPS)
+  /** Whole combinations, the ones that sounds can have. */
+  const readyMade = $derived({
+    label: t("chain.readyMade"),
+    icon: "wand" as IconName,
+    items: app.clipPresets
+      .map((preset) => ({ label: maybe(`clip.${preset.id}`, preset.name), more: chainOf(preset.edit) }))
+      .filter((preset) => preset.more.length)
+      .map(({ label, more }) => ({ label, run: () => onchange([...chain, ...more]) })),
+  });
+
+  const groups = $derived([
+    readyMade,
+    ...Object.entries(GROUPS)
       .map(([group, icon]) => ({
         label: maybe(`group.${group}`, group),
         icon,
@@ -64,7 +76,7 @@
           .map((effect) => ({ label: effectName(effect.kind), run: () => add(effect.kind) })),
       }))
       .filter((group) => group.items.length),
-  );
+  ]);
   const addMenu = (): MenuItem[] => groups;
 
   function move(from: number, to: number) {

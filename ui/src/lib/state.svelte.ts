@@ -192,6 +192,8 @@ export function replaceSound(sound: Sound) {
 
 // Meters and progress. Polled only while the window is visible and something moves.
 
+/** Sounds shorter than this, in seconds, move visibly from one moment to the next. */
+export const BRIEF = 12;
 let polling = false;
 let watchers = 0;
 
@@ -235,10 +237,12 @@ async function poll() {
     app.levels = SILENT;
     return;
   }
-  // Often enough for a moving mouth, but not when there is nothing to show.
+  // Often enough for a moving mouth or a short sound, but not when there is little to show.
   const { mic, voice, sounds, monitor } = app.levels;
+  const speaking = watchers > 0 || app.voice.hearSelf || (app.voice.on && app.mic.live);
   const quiet = Math.max(mic, voice, sounds, monitor) < 0.01 && app.playing.length === 0;
-  setTimeout(poll, quiet ? 150 : 45);
+  const brief = app.playing.some((item) => item.duration < BRIEF && !item.paused);
+  setTimeout(poll, quiet ? 150 : speaking || brief ? 45 : 120);
 }
 
 // Settings
