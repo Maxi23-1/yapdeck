@@ -24,6 +24,11 @@
   -webkit-font-smoothing: antialiased;
 }
 
+/* Until the settings are known, the window shows its own background, which has the right colour. */
+:root[data-theme] body {
+  background: var(--bg);
+}
+
 :root[data-theme="light"] {
   --bg: #f1f0ed;
   --pane: #ffffff;
@@ -71,7 +76,6 @@ body,
 }
 
 body {
-  background: var(--bg);
   color: var(--text);
   overflow: hidden;
   user-select: none;
