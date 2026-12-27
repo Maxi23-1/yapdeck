@@ -121,6 +121,9 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
+  :global([dir="rtl"]) h1 {
+    text-align: right;
+  }
   .buttons {
     display: flex;
     gap: 8px;

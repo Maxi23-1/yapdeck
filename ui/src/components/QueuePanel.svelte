@@ -263,6 +263,10 @@
     font-size: 18px;
     font-weight: 720;
   }
+  /* Next to the picture, whichever way the title itself is written. */
+  :global([dir="rtl"]) :is(.about h2, .name strong) {
+    text-align: right;
+  }
   .done {
     padding: 22px 6px 8px;
     text-align: center;
