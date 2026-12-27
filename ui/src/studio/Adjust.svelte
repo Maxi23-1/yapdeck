@@ -137,7 +137,7 @@
         <h4>{t("studio.repairs")}</h4>
         {@render slider(t("studio.strength"), percent(strength), strength, { max: 1, step: 0.05, reset: 0.8 }, (value) => (strength = value))}
         <div class="repairs">
-          {@render repair("mic", t("studio.voiceOnly"), t("studio.voiceOnlyAbout"), () => studio.run({ type: "voice", filter: "strong", strength }, "studio.removingNoise"))}
+          {@render repair("mic", t("studio.voiceOnly"), t("studio.voiceOnlyAbout"), () => studio.keepVoice(strength))}
           {@render repair("noise", t("studio.hiss"), t("studio.hissAbout"), () => studio.run({ type: "noise", strength, sample: null }, "studio.removingNoise"))}
           {#if studio.range}{@render repair("ear", t("studio.learnNoise"), t("studio.learnNoiseAbout"), () => studio.learnNoise(strength))}{/if}
           {@render repair("scissors", t("studio.cutSilences"), t("studio.cutSilencesAbout"), () => studio.cutSilences())}

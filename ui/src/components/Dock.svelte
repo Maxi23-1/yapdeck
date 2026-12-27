@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { call } from "../lib/bridge";
   import { clock, language, maybe, number, t } from "../lib/i18n.svelte";
-  import { app, attempt, playingTitle, saveSettings, soundColor, toggleHearSelf, toggleVoice, trySettings } from "../lib/state.svelte";
+  import { app, attempt, playingTitle, saveSettings, soundColor, toggleHearSelf, toggleVoice, trySettings, watchListeners } from "../lib/state.svelte";
   import Bars from "./Bars.svelte";
   import Icon from "./Icon.svelte";
   import NowPlaying from "./NowPlaying.svelte";
@@ -24,10 +25,16 @@
       return { text: t("mic.noCable"), fix: true };
     if (app.mixer.sharing.length)
       return { text: t("mic.sharing", { names: new Intl.ListFormat(language()).format(app.mixer.sharing) }), sharing: true };
+    if (app.bypass) {
+      const { program: name, microphone } = app.bypass;
+      return { text: microphone ? t("mic.elsewhere", { name, mic: microphone.name }) : t("mic.skipped", { name }), skipped: true };
+    }
     return app.mic.live
       ? { text: t("mic.live"), live: true }
       : { text: t("mic.waiting") };
   });
+
+  $effect(() => untrack(watchListeners));
 
   /** The list of everything that plays. */
   let listing = $state(false);
@@ -91,11 +98,14 @@
       {#if status.muted || status.sharing}
         <span class={["sign", { muted: status.muted }]}><Icon name={status.muted ? "micOff" : "people"} /></span>
       {:else}
-        <span class={["light", { live: status.live, fix: status.fix }]}></span>
+        <span class={["light", { live: status.live, fix: status.fix || status.skipped }]}></span>
       {/if}
-      <span class={["grow status", { dim: !status.live && !status.muted && !status.sharing }]} title={status.text} dir="auto">{status.text}</span>
+      <span class={["grow status", { dim: !status.live && !status.muted && !status.sharing && !status.skipped }]} title={status.text} dir="auto">{status.text}</span>
       {#if status.muted}
         <button class="btn small main" onclick={() => attempt(call("mute_mic", { on: false }))}>{t("mixer.unmute")}</button>
+      {/if}
+      {#if status.skipped}
+        <button class="btn small main" onclick={() => (app.sheet = { type: "heard" })}>{t("connect.repair")}</button>
       {/if}
       {#if status.fix}
         <button class="btn small main" onclick={() => ((app.settingsSection = "audio"), (app.page = "settings"))}>{t("mic.fix")}</button>

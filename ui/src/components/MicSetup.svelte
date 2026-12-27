@@ -99,6 +99,7 @@
           <span class="spinner"></span>
         {:else if ready}
           <div class="buttons">
+            <button class="btn small bare" onclick={() => (app.sheet = { type: "heard" })}>{t("connect.notHeard")}</button>
             <button class="btn small" disabled={checking} onclick={check}>{checking ? t("connect.checking") : t("connect.check")}</button>
             <button class="btn small bare" disabled={checking} onclick={() => connect(false)}>{t("connect.remove")}</button>
           </div>
@@ -109,6 +110,8 @@
       <div role="status">
         {#if ready && outcome === "works"}
           <p class="result good"><Icon name="check" />{t("connect.works", { name: microphone })}</p>
+        {:else if ready && outcome === "partly"}
+          <p class="result"><Icon name="warning" /><span class="grow">{t("connect.partly")}</span><button class="btn small main" onclick={() => (app.sheet = { type: "heard" })}>{t("connect.howTo")}</button></p>
         {:else if ready && outcome === "ignored"}
           <p class="result"><Icon name="warning" /><span class="grow">{t("connect.ignored")}</span><button class="btn small main" onclick={() => connect(true)}>{t("connect.repair")}</button></p>
         {:else if ready && outcome === "closed"}

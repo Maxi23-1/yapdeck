@@ -16,6 +16,8 @@ pub struct MicStatus {
     pub supported: bool,
     pub attached: bool,
     pub outdated: bool,
+    /// Whether it sits where no program can skip it.
+    pub everywhere: bool,
     pub live: bool,
 }
 
@@ -217,7 +219,8 @@ mod component {
     use std::path::PathBuf;
     use yapdeck_engine::{raw_id, Direction};
     use yapdeck_mic_setup::{
-        endpoint_guid, is_attached, is_current, probe, run_elevated, Outcome, Probe, INCOMPATIBLE,
+        endpoint_guid, is_attached, is_current, is_for_all, probe, run_elevated, Outcome, Probe,
+        INCOMPATIBLE,
     };
 
     /// Next to the program both when installed and in a cargo target folder.
@@ -231,12 +234,14 @@ mod component {
     }
 
     pub fn inspect(_: &AppHandle, input: Option<&str>) -> MicStatus {
-        let attached =
-            raw_id(input, Direction::Input).is_some_and(|id| is_attached(endpoint_guid(&id)));
+        let device = raw_id(input, Direction::Input);
+        let endpoint = device.as_deref().map(endpoint_guid);
+        let attached = endpoint.is_some_and(is_attached);
         MicStatus {
             supported: true,
             attached,
             outdated: attached && !is_current(),
+            everywhere: endpoint.is_some_and(is_for_all),
             live: false,
         }
     }

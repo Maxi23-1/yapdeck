@@ -5,7 +5,7 @@ import type { AddMedia, Clip, Id, Media, Project, Sound, Tool, Track } from "../
 import { call, listen } from "../lib/bridge";
 import { t, tn, type Key } from "../lib/i18n.svelte";
 import { PALETTE } from "../lib/palette";
-import { STUDIO, app, attempt, describe, toast } from "../lib/state.svelte";
+import { STUDIO, app, attempt, describe, needStrongFilter, toast } from "../lib/state.svelte";
 import * as edit from "./edit";
 import { waves } from "./waves.svelte";
 
@@ -553,6 +553,15 @@ class Studio {
   }
 
   // Tools
+
+  /** Drops everything but the voice, with the best filter there is. */
+  async keepVoice(strength: number) {
+    if (this.busy) return;
+    this.busy = "noise.fetching";
+    const strong = await needStrongFilter();
+    this.busy = null;
+    await this.run({ type: "voice", filter: strong ? "strong" : "balanced", strength }, "studio.removingNoise");
+  }
 
   /** Runs a tool on the recordings behind the chosen clips, or behind all of them. */
   async run(tool: Tool, label: Key, all = false) {

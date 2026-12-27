@@ -30,6 +30,11 @@ pub fn endpoint_guid(device_id: &str) -> &str {
     device_id.rsplit('.').next().unwrap_or(device_id)
 }
 
+/// Whether programs that ask for the microphone without any processing get the component too.
+pub fn is_for_all(endpoint: &str) -> bool {
+    device::place_of(endpoint).is_some_and(Place::is_for_all)
+}
+
 /// Exit code, and system error, for a microphone that ignores the component everywhere.
 pub const INCOMPATIBLE: i32 = ERROR_NOT_SUPPORTED as i32;
 

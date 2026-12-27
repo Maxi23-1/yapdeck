@@ -5,7 +5,7 @@
   import { t } from "../lib/i18n.svelte";
   import { openMenu } from "../lib/menu.svelte";
   import { PALETTE } from "../lib/palette";
-  import { app, attempt, saveSettings, toggleHearSelf, trySettings, watchLevels } from "../lib/state.svelte";
+  import { app, attempt, chooseNoise, saveSettings, toggleHearSelf, toast, trySettings, watchLevels } from "../lib/state.svelte";
   import AppIcon, { programColor } from "../components/AppIcon.svelte";
   import EffectSheet from "../components/EffectSheet.svelte";
   import Fader from "../components/Fader.svelte";
@@ -78,7 +78,10 @@
     (["off", "light", "balanced", "strong"] as const).map((noiseFilter) => ({
       label: t(`noise.${noiseFilter}`),
       checked: app.settings.noiseFilter === noiseFilter,
-      run: () => saveSettings({ noiseFilter }),
+      run: () => {
+        chooseNoise(noiseFilter);
+        if (noiseFilter === "strong") call("has_strong_filter").then((has) => has || toast(t("noise.fetching"))).catch(() => {});
+      },
     }));
   const quietly = (work: Promise<unknown>) => void work.catch(() => {});
 

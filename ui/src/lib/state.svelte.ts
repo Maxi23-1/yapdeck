@@ -1,6 +1,7 @@
 import type {
   AppError,
   Boot,
+  Bypass,
   Collection,
   EffectSpec,
   Id,
@@ -40,7 +41,11 @@ class App {
   clipPresets = $state.raw<Boot["clipPresets"]>([]);
   settings = $state.raw<Settings>({} as Settings);
   devices = $state.raw<Boot["devices"]>({ inputs: [], outputs: [] });
-  mic = $state.raw<Boot["mic"]>({ supported: false, attached: false, outdated: false, live: false });
+  mic = $state.raw<Boot["mic"]>({ supported: false, attached: false, outdated: false, everywhere: false, live: false });
+  /** Who records without getting anything from us, while nobody else does. */
+  bypass = $state.raw<Bypass | null>(null);
+  /** How much of the strong noise filter was downloaded, while it is. */
+  filterProgress = $state<number | null>(null);
   voice = $state.raw<Boot["voice"]>({ on: false, current: null, hearSelf: false });
 
   mixer = $state.raw<Boot["mixer"]>({ micMuted: false, soundsMuted: false, sharing: [] });
@@ -80,6 +85,7 @@ export type Sheet =
   | { type: "hotkey"; sound: Id }
   | { type: "tools"; retry: () => void }
   | { type: "update" }
+  | { type: "heard" }
   | { type: "lab" };
 
 export const app = new App();
@@ -179,6 +185,7 @@ export async function start() {
     const text = t(key, { detail });
     toast(text === key ? t("error.other") : text, { tone: "bad" });
   });
+  listen("filter", (progress) => (app.filterProgress = progress));
   listen("update", (update) => (app.update = update));
   document.addEventListener("visibilitychange", wake);
   matchMedia("(prefers-color-scheme: light)").addEventListener("change", applyLook);
@@ -245,6 +252,31 @@ async function poll() {
   setTimeout(poll, quiet ? 150 : speaking || brief ? 45 : 120);
 }
 
+/** Looks who is recording while the window has nothing to show. Returns the undo. */
+export function watchListeners(): () => void {
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout>;
+  const look = async () => {
+    const wanted = !document.hidden && app.settings.route === "direct" && app.mic.attached;
+    let next: Bypass | null = null;
+    try {
+      const live = wanted && (await call("tick")).live;
+      if (wanted && !live) next = await call("find_bypass");
+      if (wanted && !stopped && live !== app.mic.live) app.mic = { ...app.mic, live };
+    } catch {
+      // The next look tries again.
+    }
+    if (stopped) return;
+    if (JSON.stringify(next) !== JSON.stringify(app.bypass)) app.bypass = next;
+    timer = setTimeout(look, app.sheet?.type === "heard" ? 1000 : 5000);
+  };
+  look();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
+}
+
 // Settings
 
 export function applySettings(settings: Settings) {
@@ -286,6 +318,31 @@ export async function saveSettings(patch: Partial<Settings>) {
   applySettings({ ...app.settings, ...patch });
   const saved = await attempt(call("update_settings", { patch }));
   if (saved) applySettings(saved);
+}
+
+let fetching: Promise<boolean> | null = null;
+
+/** Downloads the strong noise filter unless it is there. False if that failed. */
+export function needStrongFilter(): Promise<boolean> {
+  fetching ??= fetchStrongFilter().finally(() => (fetching = null));
+  return fetching;
+}
+
+async function fetchStrongFilter(): Promise<boolean> {
+  if (await call("has_strong_filter").catch(() => false)) return true;
+  app.filterProgress = 0;
+  const done = await attempt(call("install_strong_filter").then(() => true));
+  app.filterProgress = null;
+  return done ?? false;
+}
+
+let chosenNoise: Settings["noiseFilter"] = "off";
+
+export async function chooseNoise(noiseFilter: Settings["noiseFilter"]) {
+  chosenNoise = noiseFilter;
+  if (noiseFilter === "strong" && !(await needStrongFilter())) return;
+  // Another one may have been chosen during the download.
+  if (chosenNoise === noiseFilter) await saveSettings({ noiseFilter });
 }
 
 // Library helpers

@@ -50,6 +50,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
+          targets: ${{ runner.os == 'macOS' && 'x86_64-apple-darwin' || '' }}
       - uses: Swatinem/rust-cache@v2
       - name: Install system libraries
         if: runner.os == 'Linux'
@@ -73,3 +74,6 @@ jobs:
       # Also when something is only untidy, to learn everything from one run.
       - run: cargo test --workspace --no-fail-fast
         if: ${{ !cancelled() }}
+      # Releases are for both kinds of Mac, and only linking shows what is missing.
+      - run: cargo test -p yapdeck-studio --no-run --target x86_64-apple-darwin
+        if: ${{ !cancelled() && runner.os == 'macOS' }}

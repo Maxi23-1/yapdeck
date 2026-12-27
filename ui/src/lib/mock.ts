@@ -89,6 +89,7 @@ function emit<K extends keyof Events>(event: K, payload: Events[K]) {
 let playing: (Playing & { at: number })[] = [];
 let voice: Boot["voice"] = { on: params.has("voice"), current: params.get("voice") || "clean", hearSelf: false };
 let nextId = 1;
+let filterReady = !params.has("nofilter");
 let mixerState: Boot["mixer"] = { micMuted: false, soundsMuted: false, sharing: [] };
 const program = (id: string, name: string, volume: number, active = true): MixerProgram => ({ id, name, volume, muted: false, level: 0, active, output: null, shared: null, effect: null });
 const programs = [program("discord", "Discord", 1), program("chrome", "Google Chrome", 0.6), program("spotify", "Spotify", 0.35), program("game", "Counter-Strike 2", 0.8), program("steam", "Steam Client WebHelper", 1, false), program("system", "system", 0.5, false)];
@@ -116,10 +117,10 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
   boot: () => ({
     version: "0.1.0", platform: "windows", sounds, collections, voices, effects, clipPresets: clips, settings,
     devices: { inputs: [{ id: "a", name: "Microphone (USB headset)", isDefault: true, isVirtual: false }], outputs: [{ id: "b", name: "Headphones (USB headset)", isDefault: true, isVirtual: false }, { id: "c", name: "CABLE Input", isDefault: false, isVirtual: true }] },
-    mic: { supported: true, attached: !params.has("unset"), outdated: false, live: !params.has("unset") }, voice, mixer: mixerState,
+    mic: { supported: true, attached: !params.has("unset"), outdated: false, everywhere: !params.has("skip"), live: !params.has("unset") && !params.has("skip") }, voice, mixer: mixerState,
     update: params.has("update") ? { version: "0.2.0", notes: "Downloads are much faster.\nCollections update at once." } : null,
   }),
-  tick: () => ({ levels: levels(), playing: advance(), live: true }),
+  tick: () => ({ levels: levels(), playing: advance(), live: !params.has("skip") }),
   play: ({ sound }) => {
     const found = sounds.find((item) => item.id === sound)!;
     playing = [...playing.filter((item) => item.sound !== sound), { id: nextId++, sound, position: 0, duration: found.duration, paused: false, looping: false, at: now() }];
@@ -147,7 +148,14 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
   detect_apps: () => [{ app: "Soundpad", path: "x", count: 214 }],
   devices: () => (table.boot!({}) as Boot).devices,
   mic_status: () => (table.boot!({}) as Boot).mic,
-  attach_mic: () => ({ supported: true, attached: true, outdated: false, live: true }),
+  attach_mic: () => ({ supported: true, attached: true, outdated: false, everywhere: false, live: false }),
+  find_bypass: () => params.has("skip") ? { program: "Discord", discord: true, microphone: params.get("skip") === "other" ? { id: "usb", name: "USB Microphone" } : null } : null,
+  open_discord: () => {},
+  has_strong_filter: () => filterReady,
+  install_strong_filter: async () => {
+    for (let step = 0; step <= 20; step++) { emit("filter", step / 20); await new Promise((done) => setTimeout(done, 150)); }
+    filterReady = true;
+  },
   check_mic: () => params.get("check") ?? "works",
   mixer: () => {
     const beat = (at: number) => Math.abs(Math.sin(now() * (3 + at)) * Math.sin(now() * 1.3 + at));
@@ -199,5 +207,5 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
 
 export async function mock(command: keyof Commands, args: unknown): Promise<unknown> {
   await new Promise((done) => setTimeout(done, 30));
-  return structuredClone((table[command] as ((args: unknown) => unknown) | undefined)?.(args));
+  return structuredClone(await (table[command] as ((args: unknown) => unknown) | undefined)?.(args));
 }

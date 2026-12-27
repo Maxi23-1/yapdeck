@@ -4,6 +4,7 @@
   import CollectionSheet from "./components/CollectionSheet.svelte";
   import Dock from "./components/Dock.svelte";
   import Editor from "./components/Editor.svelte";
+  import HeardSheet from "./components/HeardSheet.svelte";
   import HotkeySheet from "./components/HotkeySheet.svelte";
   import Icon from "./components/Icon.svelte";
   import ImportSheet from "./components/ImportSheet.svelte";
@@ -72,6 +73,7 @@
     {:else if app.sheet.type === "add"}<AddSheet onclose={close} />
     {:else if app.sheet.type === "hotkey" && app.byId.has(app.sheet.sound)}<HotkeySheet sound={app.byId.get(app.sheet.sound)!} onclose={close} />
     {:else if app.sheet.type === "tools"}<ToolsSheet retry={app.sheet.retry} onclose={close} />
+    {:else if app.sheet.type === "heard"}<HeardSheet onclose={close} />
     {:else if app.sheet.type === "update"}<UpdateSheet onclose={close} />{/if}
   {/key}
 {/if}

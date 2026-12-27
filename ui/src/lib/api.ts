@@ -215,15 +215,27 @@ export interface MicStatus {
   attached: boolean;
   /** Installed, but from another version. */
   outdated: boolean;
+  /** Sits where no program can skip it, not even one that wants the microphone without processing. */
+  everywhere: boolean;
   /** A program is recording right now, so sounds and effects are reaching it. */
   live: boolean;
 }
 
 /**
- * What other programs get from the chosen microphone. works: sounds and effects. ignored: only the
- * plain microphone. closed: nothing, it is unplugged, switched off or not allowed.
+ * What other programs get from the chosen microphone. works: sounds and effects. partly: the same,
+ * except for programs that want the microphone without processing. ignored: only the plain
+ * microphone. closed: nothing, it is unplugged, switched off or not allowed.
  */
-export type MicCheck = "works" | "ignored" | "closed";
+export type MicCheck = "works" | "partly" | "ignored" | "closed";
+
+/** A program that records while nothing of ours gets to it. */
+export interface Bypass {
+  program: string;
+  /** For which there are instructions. */
+  discord: boolean;
+  /** The microphone it uses, if it is not the chosen one. */
+  microphone: { id: string; name: string } | null;
+}
 
 /** Every running copy of one program that can make sound. */
 export interface MixerProgram {
@@ -609,6 +621,10 @@ export interface Commands {
   tools_status: [{}, ToolsStatus];
   /** Progress arrives as "tools" events, 0 to 1. */
   install_tools: [{}, ToolsStatus];
+  /** The strong noise filter is a download of its own. */
+  has_strong_filter: [{}, boolean];
+  /** Progress arrives as "filter" events, 0 to 1. */
+  install_strong_filter: [{}, void];
   start_recording: [{}, void];
   stop_recording: [{}, Draft];
 
@@ -643,6 +659,10 @@ export interface Commands {
   detach_mic: [{}, MicStatus];
   /** Records for up to a few seconds to see what other programs get. */
   check_mic: [{}, MicCheck];
+  /** Takes a moment if there is one. */
+  find_bypass: [{}, Bypass | null];
+  /** Opens the voice settings of Discord. */
+  open_discord: [{}, void];
 
   // Mixer
   /** Polled many times a second while the mixer is on screen. */
@@ -693,6 +713,7 @@ export interface Events {
   media: { name: string; ready: boolean };
   opened: null;
   tools: number;
+  filter: number;
   /** A sound could not be played, a hotkey could not be registered, and so on. */
   problem: { kind: string; detail: string };
   update: Update | null;
