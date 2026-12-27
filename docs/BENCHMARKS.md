@@ -13,7 +13,7 @@ Taken on 26 December 2026 on one computer: Ryzen 7 5800X, Windows 11 build 26300
 | Tray, playing an MP3 of 5:23 | **0.2%**, **9 MB** | 1.4%, 67 MB | not measured |
 | Tray, changing the voice live | 0.8%, 12 MB | – | – |
 | Window open, nothing playing | 0%, 210 to 220 MB | 0%, **58 MB** | 0%, 234 MB |
-| Installer | 5.9 MB, and 6.8 MB in 0.3.0 | through Steam | 6.4 MB |
+| Installer | 5.9 MB, and 7.6 MB in 0.4.0 | through Steam | 6.4 MB |
 
 ## What to keep in mind
 

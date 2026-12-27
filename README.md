@@ -25,8 +25,8 @@ you already use**. No account, no subscription, no ads, nothing locked.
 - **0% CPU** when nothing plays, and 0.8% of one core while it changes your voice live.
 - Closing the window really closes it. An open window takes about 210 MB, nearly all of it the system's
   web view, and gives everything back when you close it.
-- An installer of about 7 MB. The one large part, a neural network that removes noise, is only downloaded if
-  you choose it.
+- An installer of under 8 MB. The two large parts, one that removes noise and one that takes songs apart, are
+  only downloaded if you choose them.
 
 [How this was measured](docs/BENCHMARKS.md), with every number and the ones that do not favor us.
 
