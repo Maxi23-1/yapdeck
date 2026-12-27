@@ -1,7 +1,7 @@
 ![Yapdeck: every sound, every voice, your real mic](docs/images/hero.png)
 
 <p align="center">
-  <a href="https://github.com/Maxi23-1/yapdeck/releases"><b>Download</b></a> ·
+  <a href="https://github.com/Maxi23-1/yapdeck/releases/latest"><b>Download</b></a> ·
   <a href="#yapdeck-next-to-the-others">Compare</a> ·
   <a href="docs/GUIDE.md">Guide</a> ·
   <a href="docs/TROUBLESHOOTING.md">Troubleshooting</a> ·
@@ -17,9 +17,6 @@ Play any sound and change your voice in Discord, in games and in every other app
 you already use**. No account, no subscription, no ads, nothing locked.
 
 ![Playing sounds, switching voices, finding a sound online and giving it an effect](docs/images/demo.gif)
-
-> **Status:** the first release is being finished. Until it is on the releases page, you can
-> [build it yourself](#build-it-yourself). Star the repository to find it again.
 
 ## So light you forget it is there
 
