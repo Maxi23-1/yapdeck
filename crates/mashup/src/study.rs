@@ -215,7 +215,8 @@ fn listen(pcm: &Pcm, part: usize, cents: f32) -> Curves {
                 let mut fine = [0.0; 2];
                 for frame in part_of {
                     for (side, ear) in ears.iter_mut().enumerate() {
-                        let heard = ear[1].next(ear[0].next(frame[side]));
+                        let once = ear[0].next(frame[side]);
+                        let heard = ear[1].next(once);
                         loud += heard * heard;
                     }
                     let mono = (frame[0] + frame[1]) * 0.5;

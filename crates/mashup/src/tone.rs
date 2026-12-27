@@ -351,7 +351,8 @@ impl<'a> Music<'a> {
                 self.dips[0].set(Shape::Peak, 1100.0, 0.5, body);
                 self.dips[1].set(Shape::Peak, 2900.0, 0.8, -3.0 * voice);
                 for frame in piece.iter_mut() {
-                    *frame = self.dips[1].next(self.dips[0].next(*frame));
+                    let once = self.dips[0].next(*frame);
+                    *frame = self.dips[1].next(once);
                 }
             }
             let kick = self.kick.get(at).copied().unwrap_or(0.0);

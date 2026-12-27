@@ -85,7 +85,8 @@ impl Glue {
         for piece in audio.chunks_mut(32) {
             for frame in piece.iter_mut() {
                 for (x, cut) in frame.iter_mut().zip(&mut self.cut) {
-                    *x = cut[1].next(cut[0].next(*x));
+                    let once = cut[0].next(*x);
+                    *x = cut[1].next(once);
                 }
                 let power = frame[0] * frame[0] + frame[1] * frame[1];
                 self.level += (power - self.level) * if power > self.level { come } else { go };
@@ -130,7 +131,8 @@ impl Meter {
     pub fn push(&mut self, audio: &[Frame]) {
         for frame in audio {
             for (x, ear) in frame.iter().zip(&mut self.ears) {
-                let heard = ear[1].next(ear[0].next(*x));
+                let once = ear[0].next(*x);
+                let heard = ear[1].next(once);
                 self.power += heard * heard;
             }
             self.peak = self.peak.max(self.truth.next(*frame));
