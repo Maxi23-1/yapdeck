@@ -1,21 +1,9 @@
 //! A song that is ready to be mixed.
 
-use crate::{grid::Grid, key::Key, tape::PARTS};
-use serde::{Deserialize, Serialize};
+use crate::{grid::Grid, tape::PARTS};
 use std::sync::{Arc, OnceLock, PoisonError, RwLock};
+use yapdeck_beat::{Key, Section, Song};
 use yapdeck_studio::Pcm;
-
-/// A part of a song that belongs together, such as a chorus.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Section {
-    /// Seconds.
-    pub from: f64,
-    pub to: f64,
-    /// How much is going on, 0 to 1, compared with the rest of the song.
-    pub energy: f32,
-    /// Share of it in which somebody sings, if that is known.
-    pub voice: f32,
-}
 
 pub struct Track {
     pub id: String,
@@ -35,7 +23,24 @@ pub struct Track {
     pub sure: f32,
 }
 
+/// What all songs are brought to, in LUFS. Leaves room for two of them at once.
+const LOUDNESS: f32 = -14.0;
+
 impl Track {
+    pub fn from_song(id: String, title: String, pcm: Arc<Pcm>, song: &Song) -> Self {
+        let grid = Grid::new(&song.beats, song.downbeat, song.bpm);
+        let gain = 10f32.powf((LOUDNESS - song.loudness).clamp(-15.0, 12.0) / 20.0);
+        Self {
+            key: song.key.filter(|_| song.key_sure > 0.2),
+            gain: if song.loudness < 0.0 { gain } else { 1.0 },
+            start: song.start,
+            end: song.end,
+            sections: song.sections.clone(),
+            sure: song.sure,
+            ..Self::new(id, title, pcm, grid)
+        }
+    }
+
     pub fn new(id: String, title: String, pcm: Arc<Pcm>, grid: Grid) -> Self {
         Self {
             id,

@@ -1,6 +1,7 @@
 use crate::{
     cli::{Request, AUTOSTART},
     commands,
+    dj::Dj,
     drafts::Draft,
     hotkeys::Hotkeys,
     imports::Running,
@@ -53,6 +54,7 @@ pub struct App {
     pub recording: Mutex<Option<Recording>>,
     pub decoding: Arc<Semaphore>,
     pub studio: Studio,
+    pub dj: Dj,
     pub hotkeys: Hotkeys,
     pub profiles: Profiles,
     pub mic: Mic,
@@ -109,6 +111,7 @@ impl App {
             recording: Mutex::default(),
             decoding: Arc::new(Semaphore::new(1)),
             studio: Studio::default(),
+            dj: Dj::default(),
             hotkeys: Hotkeys::default(),
             profiles: Profiles::default(),
             mic: Mic::default(),
@@ -137,6 +140,7 @@ impl App {
                 store::save(&self.paths.voices(), &voices)
             }
             Document::Studio => self.save_project(),
+            Document::Dj => self.save_crate(),
         };
         if let Err(error) = result {
             self.problem("storage", error.to_string());
@@ -178,6 +182,7 @@ impl App {
 
     /// Leaves nothing behind: no key held down, no unsaved change, no temporary file.
     pub fn shut_down(&self) {
+        self.stop_decks();
         self.engine.stop_all(0.0);
         self.close_mixer();
         talk::hold(None);

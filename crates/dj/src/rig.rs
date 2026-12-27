@@ -35,6 +35,8 @@ pub enum Action {
     Cue { deck: Side, down: bool },
     Hot { deck: Side, index: usize },
     ClearHot { deck: Side, index: usize },
+    /// The marks that were kept from the last time.
+    Cues { deck: Side, cues: Vec<Option<f64>> },
     Sync { deck: Side, on: bool },
     /// 1 is the song's own speed.
     Tempo { deck: Side, value: f64 },
@@ -401,6 +403,7 @@ impl Rig {
         | Toggle { deck }
         | Cue { deck, .. }
         | ClearHot { deck, .. }
+        | Cues { deck, .. }
         | Tempo { deck, .. }
         | Lock { deck, .. }
         | Pitch { deck, .. }
@@ -437,6 +440,11 @@ impl Rig {
             ClearHot { index, .. } => {
                 if let Some(slot) = target.cues.get_mut(index) {
                     *slot = None;
+                }
+            }
+            Cues { cues, .. } => {
+                for (slot, cue) in target.cues.iter_mut().zip(cues) {
+                    *slot = cue.filter(|at| at.is_finite());
                 }
             }
             Tempo { value, .. } => {

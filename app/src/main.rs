@@ -7,6 +7,7 @@ mod backup;
 mod cable;
 mod cli;
 mod commands;
+mod dj;
 mod drafts;
 #[cfg(any(target_os = "macos", test))]
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]

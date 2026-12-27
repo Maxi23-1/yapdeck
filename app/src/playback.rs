@@ -299,6 +299,7 @@ impl App {
     }
 
     pub fn stop_all(&self) {
+        self.stop_decks();
         if lock(&self.playback).mark_stopping(|_| true) {
             self.engine.stop_all(self.settings().fade());
             self.playing_changed();

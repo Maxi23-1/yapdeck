@@ -7,6 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+yapdeck-beat = { path = "../beat" }
 yapdeck-dsp = { path = "../dsp" }
 yapdeck-engine = { path = "../engine" }
 yapdeck-stretch = { path = "../stretch" }

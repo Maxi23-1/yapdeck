@@ -137,20 +137,22 @@ impl App {
         }
     }
 
-    pub fn add_draft(&self, id: &str, options: AddOptions) -> Result<Sound> {
+    /// For somebody else to keep.
+    pub fn take_draft(&self, id: &str) -> Result<Arrival> {
         self.stop_sound(id);
         let draft = lock(&self.drafts).remove(id);
         let draft = draft.ok_or_else(AppError::not_found)?;
-        self.add_sound(
-            Arrival {
-                path: draft.path,
-                keep_file: draft.is_theirs,
-                title: draft.title,
-                source: draft.source,
-                analysis: draft.analysis,
-            },
-            options,
-        )
+        Ok(Arrival {
+            path: draft.path,
+            keep_file: draft.is_theirs,
+            title: draft.title,
+            source: draft.source,
+            analysis: draft.analysis,
+        })
+    }
+
+    pub fn add_draft(&self, id: &str, options: AddOptions) -> Result<Sound> {
+        self.add_sound(self.take_draft(id)?, options)
     }
 
     /// Best effort: the cache is emptied on exit anyway.

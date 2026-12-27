@@ -2,6 +2,7 @@
 
 use crate::{
     app::App,
+    dj::{DjSong, Listening},
     imports::ImportProgress,
     model::Sound,
     remote::{Message, Topic},
@@ -92,6 +93,22 @@ impl App {
 
     pub fn announce_media(&self, news: MediaNews) {
         self.tell_window("media", || news);
+    }
+
+    pub fn announce_dj_song(&self, song: &DjSong) {
+        self.tell_window("djSong", || song.clone());
+    }
+
+    pub fn announce_dj_listening(&self, listening: &Listening) {
+        self.tell_window("djListening", || listening.clone());
+    }
+
+    pub fn announce_dj_queue(&self) {
+        self.tell_window("djQueue", || self.with_crate(|songs| songs.queue.clone()));
+    }
+
+    pub fn announce_dj_playing(&self, playing: bool) {
+        self.tell_window("djPlaying", || playing);
     }
 
     pub fn announce_tools(&self, progress: f32) {

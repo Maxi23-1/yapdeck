@@ -10,13 +10,14 @@ mod deck;
 mod desk;
 mod fx;
 mod grid;
-mod key;
 mod reader;
 mod rig;
 mod sampler;
 mod stretch;
 mod tape;
 mod tone;
+#[cfg(test)]
+mod tests;
 mod track;
 mod vinyl;
 
@@ -24,10 +25,10 @@ pub use blend::{Style, STYLES};
 pub use desk::{Desk, Outputs};
 pub use fx::{Effect, EFFECTS};
 pub use grid::Grid;
-pub use key::Key;
 pub use rig::{Action, AutoState, BlendState, DeckState, Rig, Side, State};
 pub use tape::PARTS;
-pub use track::{Section, Track};
+pub use track::Track;
+pub use yapdeck_beat::{Key, Section};
 
 /// A stereo frame.
 pub type Frame = [f32; 2];

@@ -125,6 +125,11 @@ impl Desk {
         state.decks.iter_mut().for_each(|deck| deck.level = 0.0);
         answer
     }
+
+    /// The same without a new measurement of the levels.
+    pub fn peek(&self) -> State {
+        lock(&self.state).clone()
+    }
 }
 
 fn lock(state: &Mutex<State>) -> MutexGuard<'_, State> {

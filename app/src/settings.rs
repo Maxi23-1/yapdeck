@@ -118,6 +118,7 @@ impl App {
 
     pub fn apply_audio_settings(&self) {
         self.engine.apply(self.engine_settings());
+        self.refresh_dj_level();
     }
 
     fn engine_settings(&self) -> yapdeck_engine::Settings {

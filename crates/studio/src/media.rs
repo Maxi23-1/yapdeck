@@ -253,6 +253,35 @@ impl Store {
         })
     }
 
+    /// Deletes the oldest recordings until the rest takes up at most `most` bytes. Those that `keep`
+    /// wants stay in any case.
+    pub fn prune(&self, most: u64, keep: impl Fn(&str) -> bool) {
+        let mut files = Vec::new();
+        for file in fs::read_dir(&self.folder).into_iter().flatten().flatten() {
+            let path = file.path();
+            let is_pcm = path.extension().is_some_and(|extension| extension == "pcm");
+            if let (true, Ok(about)) = (is_pcm, file.metadata()) {
+                files.push((about.modified().ok(), about.len(), path));
+            }
+        }
+        files.sort();
+        let mut size: u64 = files.iter().map(|(_, size, _)| size).sum();
+        for (_, length, path) in files {
+            if size <= most {
+                return;
+            }
+            let name = path.file_stem().and_then(|name| name.to_str()).unwrap_or_default();
+            if keep(name) {
+                continue;
+            }
+            self.open.lock().unwrap_or_else(PoisonError::into_inner).remove(name);
+            if fs::remove_file(&path).is_ok() {
+                let _ = fs::remove_file(path.with_extension("peaks"));
+                size -= length;
+            }
+        }
+    }
+
     /// Name of `media` at another speed or pitch.
     pub fn variant(media: &str, speed: f64, pitch: f64) -> String {
         if speed == 1.0 && pitch == 0.0 {

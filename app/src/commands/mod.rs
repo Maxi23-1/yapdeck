@@ -1,5 +1,6 @@
 //! What the window can call. Names, arguments and results are fixed by `ui/src/lib/api.ts`.
 
+mod dj;
 mod finding;
 mod library;
 mod mixer;
@@ -130,6 +131,26 @@ pub fn register(builder: Builder<Wry>) -> Builder<Wry> {
         studio::studio_share,
         studio::studio_copy,
         studio::studio_clipboard,
+        dj::dj_crate,
+        dj::dj_state,
+        dj::dj,
+        dj::dj_add_files,
+        dj::dj_add_sounds,
+        dj::dj_add_hit,
+        dj::dj_add_draft,
+        dj::dj_remove,
+        dj::dj_rename,
+        dj::dj_set_queue,
+        dj::dj_arrange,
+        dj::dj_sheet,
+        dj::dj_wave,
+        dj::dj_load,
+        dj::dj_pad,
+        dj::dj_to_others,
+        dj::dj_record,
+        dj::dj_stop_recording,
+        dj::dj_export,
+        dj::dj_draft,
         system::take_opened,
         system::suspend_hotkeys,
         system::running_programs,

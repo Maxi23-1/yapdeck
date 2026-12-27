@@ -1,0 +1,1030 @@
+//! The songs for the decks, and everything between the decks and the rest of the app.
+//!
+//! A song is decoded and listened to once. What was learned about it is kept in the data folder, the
+//! decoded sound only in the cache.
+
+use crate::{
+    app::{self, App},
+    audio,
+    drafts::{self, DraftInfo},
+    error::{AppError, Result},
+    files::{extension, title_of, Arrival},
+    model::Origin,
+    store::{self, Document},
+    util::{is_safe_id, lock, new_id, now_ms, Id},
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, AtomicUsize, Ordering::*},
+        Arc, Condvar, Mutex, OnceLock, PoisonError,
+    },
+    thread,
+    time::{Duration, Instant},
+};
+use tauri::AppHandle;
+use yapdeck_beat::{Key, Song};
+use yapdeck_dj::{Action, Desk, Outputs, Side, State, Track};
+use yapdeck_engine::Decoder;
+use yapdeck_studio::{Pcm, Store};
+
+/// Longest song or set that is taken, in seconds.
+const LONGEST: f64 = 3.0 * 60.0 * 60.0;
+/// Decoded songs are kept until they take this much room, in bytes.
+const ROOM: u64 = 3 << 30;
+/// Longest sound for a pad, in seconds.
+const PAD: f64 = 60.0;
+/// A song is not chosen again by itself until this many others have played.
+const REST: usize = 12;
+
+/// Where the file of a song is.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum Place {
+    /// A sound of the library.
+    Sound { id: Id },
+    /// Wherever the user keeps it.
+    File { path: PathBuf },
+    /// Downloaded for the decks.
+    Own { ext: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DjSong {
+    pub id: Id,
+    pub title: String,
+    pub artist: Option<String>,
+    pub place: Place,
+    pub source: Option<Origin>,
+    pub duration: f64,
+    /// Milliseconds since 1970.
+    pub added: u64,
+    /// Version of what was learned about it, or 0 if nobody has listened yet.
+    pub heard: u32,
+    pub bpm: f32,
+    pub key: Option<Key>,
+    pub sure: f32,
+    /// How much is going on in its strongest part, against other songs, 0 to 1.
+    pub energy: f32,
+    pub cues: Vec<Option<f64>>,
+    /// The voice, the drums and the rest have been told apart.
+    pub split: bool,
+    /// It could not be read.
+    pub broken: bool,
+}
+
+impl Default for DjSong {
+    fn default() -> Self {
+        Self {
+            id: Id::default(),
+            title: String::new(),
+            artist: None,
+            place: Place::Own { ext: String::new() },
+            source: None,
+            duration: 0.0,
+            added: 0,
+            heard: 0,
+            bpm: 0.0,
+            key: None,
+            sure: 0.0,
+            energy: 0.0,
+            cues: Vec::new(),
+            split: false,
+            broken: false,
+        }
+    }
+}
+
+/// What is remembered between runs.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Crate {
+    pub songs: Vec<DjSong>,
+    /// What comes next when it mixes alone.
+    pub queue: Vec<Id>,
+    /// Goes on with songs that fit when the queue is empty.
+    pub endless: bool,
+    /// Others hear the decks.
+    pub to_others: bool,
+}
+
+/// What the window draws.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Sheet {
+    pub id: Id,
+    #[serde(flatten)]
+    pub song: Song,
+    pub columns: usize,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DjState {
+    #[serde(flatten)]
+    pub desk: State,
+    pub to_others: bool,
+    /// The user muted all sounds, so nobody hears the decks either.
+    pub muted: bool,
+    /// Seconds since recording began.
+    pub recording: Option<f64>,
+}
+
+/// News about listening to songs.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Listening {
+    /// Songs that still wait.
+    pub left: usize,
+}
+
+struct Tape {
+    since: Instant,
+    writer: thread::JoinHandle<std::io::Result<Arc<Pcm>>>,
+}
+
+#[derive(Default)]
+pub struct Dj {
+    songs: Mutex<Option<Crate>>,
+    desk: OnceLock<Desk>,
+    store: OnceLock<Store>,
+    /// What is on the decks.
+    loaded: Mutex<[Option<Arc<Track>>; 2]>,
+    /// Goes up with every load, so that of two loads for one deck the later one wins.
+    turns: [AtomicUsize; 2],
+    /// Songs that somebody is listening to right now.
+    busy: Mutex<HashSet<Id>>,
+    done: Condvar,
+    waiting: Mutex<Vec<Id>>,
+    is_listening: AtomicBool,
+    is_minding: AtomicBool,
+    played: Mutex<Vec<Id>>,
+    pads: Mutex<HashMap<Id, Arc<Pcm>>>,
+    tape: Mutex<Option<Tape>>,
+    /// The last recording, until the next one.
+    taped: Mutex<Option<Arc<Pcm>>>,
+}
+
+impl Dj {
+    /// The desk, if anybody has used it yet.
+    fn desk(&self) -> Option<&Desk> {
+        self.desk.get()
+    }
+}
+
+/// `Artist - Title` is how most files are called.
+fn split_title(name: &str) -> (Option<String>, String) {
+    match name.split_once(" - ") {
+        Some((artist, title)) if !artist.trim().is_empty() && !title.trim().is_empty() => {
+            (Some(artist.trim().to_owned()), title.trim().to_owned())
+        }
+        _ => (None, name.to_owned()),
+    }
+}
+
+impl App {
+    fn dj_folder(&self) -> PathBuf {
+        self.paths.root.join("dj")
+    }
+
+    fn dj_file(&self, name: &str) -> PathBuf {
+        self.dj_folder().join(name)
+    }
+
+    fn dj_list(&self) -> PathBuf {
+        self.dj_file("songs.json")
+    }
+
+    /// Runs `action` with the list of songs, which is read when it is first needed.
+    pub fn with_crate<T>(&self, action: impl FnOnce(&mut Crate) -> T) -> T {
+        let mut songs = lock(&self.dj.songs);
+        let songs = songs.get_or_insert_with(|| store::load(&self.dj_list()));
+        action(songs)
+    }
+
+    pub fn save_crate(&self) -> std::io::Result<()> {
+        let Some(songs) = lock(&self.dj.songs).clone() else {
+            return Ok(());
+        };
+        fs::create_dir_all(self.dj_folder())?;
+        store::save(&self.dj_list(), &songs)
+    }
+
+    fn dj_store(&self) -> Result<&Store> {
+        if let Some(store) = self.dj.store.get() {
+            return Ok(store);
+        }
+        let store = Store::new(self.paths.cache().join("decks"))?;
+        Ok(self.dj.store.get_or_init(|| store))
+    }
+
+    fn dj_desk(&self) -> &Desk {
+        self.dj.desk.get_or_init(|| {
+            let (ears, others) = (self.handle.clone(), self.handle.clone());
+            let desk = Desk::new(Outputs {
+                ears: Box::new(move || app::with(&ears, |app| app.engine.feed())),
+                others: Box::new(move |level| {
+                    app::with(&others, |app| app.engine.share(level))
+                }),
+            });
+            desk.set_others(self.dj_level());
+            desk
+        })
+    }
+
+    pub fn dj_song(&self, id: &str) -> Result<DjSong> {
+        let find = |songs: &mut Crate| songs.songs.iter().find(|song| song.id == id).cloned();
+        self.with_crate(find).ok_or_else(AppError::not_found)
+    }
+
+    fn change_song(&self, id: &str, change: impl FnOnce(&mut DjSong)) -> Option<DjSong> {
+        let song = self.with_crate(|songs| {
+            let song = songs.songs.iter_mut().find(|song| song.id == id)?;
+            change(song);
+            Some(song.clone())
+        });
+        if let Some(song) = &song {
+            self.saver.mark(Document::Dj);
+            self.announce_dj_song(song);
+        }
+        song
+    }
+
+    fn song_file(&self, song: &DjSong) -> Result<PathBuf> {
+        match &song.place {
+            Place::Sound { id } => {
+                let library = lock(&self.library);
+                let sound = library.sound(id).ok_or_else(AppError::not_found)?;
+                Ok(self.sound_file(sound))
+            }
+            Place::File { path } => Ok(path.clone()),
+            Place::Own { ext } => Ok(self.dj_file(&format!("{}.{ext}", song.id))),
+        }
+    }
+
+    // The list
+
+    fn add_songs(&self, fresh: Vec<DjSong>) -> Vec<DjSong> {
+        let added = self.with_crate(|songs| {
+            let mut added = Vec::with_capacity(fresh.len());
+            for song in fresh {
+                // What is there already is only pointed at.
+                let same = |known: &&DjSong| {
+                    known.place == song.place && !matches!(song.place, Place::Own { .. })
+                };
+                match songs.songs.iter().find(same) {
+                    Some(known) => added.push(known.clone()),
+                    None => {
+                        songs.songs.push(song.clone());
+                        added.push(song);
+                    }
+                }
+            }
+            added
+        });
+        self.saver.mark(Document::Dj);
+        self.listen_to(added.iter().map(|song| song.id.clone()).collect(), false);
+        added
+    }
+
+    /// Takes in files, which stay where they are.
+    pub fn dj_add_files(&self, paths: Vec<PathBuf>) -> Vec<DjSong> {
+        let song = |path: PathBuf| {
+            let duration = Decoder::open(&path).ok()?.duration();
+            let (artist, title) = split_title(&title_of(&path));
+            Some(DjSong {
+                id: new_id(),
+                title,
+                artist,
+                place: Place::File { path },
+                duration: duration.map_or(0.0, f64::from),
+                added: now_ms(),
+                ..DjSong::default()
+            })
+        };
+        self.add_songs(paths.into_iter().filter_map(song).collect())
+    }
+
+    pub fn dj_add_sounds(&self, ids: &[Id]) -> Vec<DjSong> {
+        let songs = {
+            let library = lock(&self.library);
+            let known = ids.iter().filter_map(|id| library.sound(id));
+            let song = |sound: &crate::model::Sound| {
+                let (artist, title) = split_title(&sound.title);
+                let author = sound.source.as_ref().and_then(|source| source.author.clone());
+                DjSong {
+                    id: new_id(),
+                    title,
+                    artist: artist.or(author),
+                    place: Place::Sound {
+                        id: sound.id.clone(),
+                    },
+                    source: sound.source.clone(),
+                    duration: f64::from(sound.duration),
+                    added: now_ms(),
+                    ..DjSong::default()
+                }
+            };
+            known.map(song).collect()
+        };
+        self.add_songs(songs)
+    }
+
+    /// Moves a download to the songs of the decks.
+    pub fn dj_keep(&self, arrival: Arrival) -> Result<DjSong> {
+        let id = new_id();
+        let ext = extension(&arrival.path);
+        fs::create_dir_all(self.dj_folder())?;
+        let place = if arrival.keep_file {
+            Place::File {
+                path: arrival.path.clone(),
+            }
+        } else {
+            fs::rename(&arrival.path, self.dj_file(&format!("{id}.{ext}")))?;
+            Place::Own { ext }
+        };
+        let (artist, title) = split_title(&arrival.title);
+        let author = arrival.source.as_ref().and_then(|source| source.author.clone());
+        let song = DjSong {
+            id,
+            title,
+            artist: artist.or(author),
+            place,
+            source: arrival.source,
+            duration: f64::from(arrival.analysis.duration),
+            added: now_ms(),
+            ..DjSong::default()
+        };
+        let mut added = self.add_songs(vec![song]);
+        added.pop().ok_or_else(AppError::not_found)
+    }
+
+    pub fn dj_remove(&self, ids: &[Id]) {
+        let gone = self.with_crate(|songs| {
+            let (gone, kept) = std::mem::take(&mut songs.songs)
+                .into_iter()
+                .partition::<Vec<_>, _>(|song| ids.contains(&song.id));
+            songs.songs = kept;
+            songs.queue.retain(|id| !ids.contains(id));
+            gone
+        });
+        for song in gone.iter().filter(|song| is_safe_id(&song.id)) {
+            for ext in ["json", "wave"] {
+                let _ = fs::remove_file(self.dj_file(&format!("{}.{ext}", song.id)));
+            }
+            if let Place::Own { ext } = &song.place {
+                let _ = fs::remove_file(self.dj_file(&format!("{}.{ext}", song.id)));
+            }
+        }
+        self.saver.mark(Document::Dj);
+    }
+
+    pub fn dj_rename(&self, id: &str, title: String, artist: Option<String>) -> Result<DjSong> {
+        let change = |song: &mut DjSong| (song.title, song.artist) = (title, artist);
+        self.change_song(id, change).ok_or_else(AppError::not_found)
+    }
+
+    pub fn dj_set_queue(&self, queue: Vec<Id>, endless: bool) {
+        self.with_crate(|songs| (songs.queue, songs.endless) = (queue, endless));
+        self.saver.mark(Document::Dj);
+    }
+
+    // Listening
+
+    /// Learns about songs one after another, without getting in the way of anything.
+    fn listen_to(&self, ids: Vec<Id>, first: bool) {
+        {
+            let mut waiting = lock(&self.dj.waiting);
+            waiting.retain(|id| !ids.contains(id));
+            // The last one is taken next.
+            let at = if first { waiting.len() } else { 0 };
+            waiting.splice(at..at, ids.into_iter().rev());
+        }
+        if self.dj.is_listening.swap(true, AcqRel) {
+            return;
+        }
+        let handle = self.handle.clone();
+        thread::spawn(move || {
+            yapdeck_engine::work_quietly();
+            app::with(&handle, |app| {
+                while let Some(id) = app.next_to_hear() {
+                    let _ = app.learn(&id);
+                    let left = lock(&app.dj.waiting).len();
+                    app.announce_dj_listening(&Listening { left });
+                }
+            });
+        });
+    }
+
+    fn next_to_hear(&self) -> Option<Id> {
+        let mut waiting = lock(&self.dj.waiting);
+        while let Some(id) = waiting.pop() {
+            if self.dj_song(&id).is_ok_and(|song| song.heard != yapdeck_beat::VERSION) {
+                return Some(id);
+            }
+        }
+        // Under the same lock that new ones are added with, so none is left behind.
+        self.dj.is_listening.store(false, Release);
+        None
+    }
+
+    /// Songs that nobody has listened to yet, or that can be understood better now.
+    pub fn dj_catch_up(&self) {
+        let ids = self.with_crate(|songs| {
+            let is_new = |song: &&DjSong| song.heard != yapdeck_beat::VERSION && !song.broken;
+            songs.songs.iter().filter(is_new).map(|song| song.id.clone()).collect::<Vec<_>>()
+        });
+        if !ids.is_empty() {
+            self.listen_to(ids, false);
+        }
+    }
+
+    /// Slow the first time: decodes a song and finds its beats. If somebody is already at it, this
+    /// waits for them.
+    fn learn(&self, id: &str) -> Result<(Arc<Pcm>, Song)> {
+        {
+            let mut busy = lock(&self.dj.busy);
+            while busy.contains(id) {
+                busy = self.dj.done.wait(busy).unwrap_or_else(PoisonError::into_inner);
+            }
+            busy.insert(id.to_owned());
+        }
+        let result = self.learn_now(id);
+        lock(&self.dj.busy).remove(id);
+        self.dj.done.notify_all();
+        if let Err(error) = &result {
+            // The file may only be on a disk that is not plugged in.
+            if error.kind == "unsupported" {
+                self.change_song(id, |song| song.broken = true);
+            }
+        }
+        result
+    }
+
+    fn learn_now(&self, id: &str) -> Result<(Arc<Pcm>, Song)> {
+        let known = self.dj_song(id)?;
+        let store = self.dj_store()?;
+        let pcm = match store.get(id) {
+            Some(pcm) => pcm,
+            None => {
+                let file = self.song_file(&known)?;
+                if !file.exists() {
+                    return Err(AppError::not_found());
+                }
+                self.make_room();
+                store.decode(id, &file, LONGEST).map_err(AppError::unsupported)?
+            }
+        };
+        if known.heard == yapdeck_beat::VERSION {
+            if let Some(song) = self.read_song(id) {
+                return Ok((pcm, song));
+            }
+        }
+        let song = yapdeck_beat::analyse(pcm.frames(), |at, out| pcm.read(at, out));
+        self.write_song(id, &song)?;
+        fs::write(self.dj_file(&format!("{id}.wave")), &song.wave)?;
+        let strongest = song.sections.iter().map(|part| part.energy).fold(0.0, f32::max);
+        self.change_song(id, |known| {
+            known.heard = song.version;
+            known.duration = song.duration;
+            known.bpm = song.bpm;
+            known.key = song.key;
+            known.sure = song.sure;
+            known.energy = strongest;
+            known.broken = false;
+        });
+        Ok((pcm, song))
+    }
+
+    fn read_song(&self, id: &str) -> Option<Song> {
+        let text = fs::read(self.dj_file(&format!("{id}.json"))).ok()?;
+        let song: Song = serde_json::from_slice(&text).ok()?;
+        (song.version == yapdeck_beat::VERSION).then_some(song)
+    }
+
+    fn write_song(&self, id: &str, song: &Song) -> Result<()> {
+        fs::create_dir_all(self.dj_folder())?;
+        store::save(&self.dj_file(&format!("{id}.json")), song)?;
+        Ok(())
+    }
+
+    /// Lets go of songs that were decoded long ago.
+    fn make_room(&self) {
+        let Ok(store) = self.dj_store() else { return };
+        let mut used: Vec<Id> = lock(&self.dj.loaded)
+            .iter()
+            .flatten()
+            .map(|track| track.id.clone())
+            .collect();
+        used.extend(lock(&self.dj.busy).iter().cloned());
+        store.prune(ROOM, |name| used.iter().any(|id| name.starts_with(id.as_str())));
+    }
+
+    /// Slow the first time.
+    pub fn dj_sheet(&self, id: &str) -> Result<Sheet> {
+        let song = match self.read_song(id) {
+            Some(song) if self.dj_song(id).is_ok() => song,
+            _ => self.learn(id)?.1,
+        };
+        Ok(Sheet {
+            id: id.to_owned(),
+            song,
+            columns: yapdeck_beat::COLUMNS,
+        })
+    }
+
+    /// Coloured columns of the wave.
+    pub fn dj_wave(&self, id: &str) -> Result<Vec<u8>> {
+        if !is_safe_id(id) {
+            return Err(AppError::not_found());
+        }
+        Ok(fs::read(self.dj_file(&format!("{id}.wave")))?)
+    }
+
+    // The decks
+
+    /// Slow the first time: puts a song on a deck.
+    pub fn dj_load(&self, deck: Side, id: &str) -> Result<()> {
+        let turn = self.dj.turns.get(deck).ok_or_else(AppError::not_found)?;
+        let mine = turn.fetch_add(1, AcqRel) + 1;
+        // Whatever waits in the background waits a little longer.
+        let (pcm, song) = self.learn(id)?;
+        let known = self.dj_song(id)?;
+        let title = known.title.clone();
+        let track = Arc::new(Track::from_song(id.to_owned(), title, pcm, &song));
+        if turn.load(Acquire) != mine {
+            return Ok(());
+        }
+        let desk = self.dj_desk();
+        lock(&self.dj.loaded)[deck] = Some(track.clone());
+        desk.load(deck, track.clone());
+        desk.act(Action::Cues {
+            deck,
+            cues: known.cues.clone(),
+        });
+        let mut played = lock(&self.dj.played);
+        played.retain(|other| other != id);
+        played.push(id.to_owned());
+        drop(played);
+        // The system then has it in memory, and the disk can sleep.
+        thread::spawn(move || {
+            yapdeck_engine::work_quietly();
+            track.warm();
+        });
+        self.mind_the_decks();
+        Ok(())
+    }
+
+    pub fn dj_act(&self, action: Action) {
+        let deck = match &action {
+            Action::Hot { deck, .. } | Action::ClearHot { deck, .. } => Some((*deck, true)),
+            Action::TurnGrid { deck, .. }
+            | Action::ShiftGrid { deck, .. }
+            | Action::PaceGrid { deck, .. } => Some((*deck, false)),
+            _ => None,
+        };
+        self.dj_desk().act(action);
+        if let Some((deck, cues)) = deck {
+            self.remember_soon(deck, cues);
+        }
+        self.mind_the_decks();
+    }
+
+    /// Keeps cues or corrected beats for the next time, once the desk has seen to them.
+    fn remember_soon(&self, deck: Side, cues: bool) {
+        let handle = self.handle.clone();
+        thread::spawn(move || {
+            thread::sleep(Duration::from_millis(80));
+            app::with(&handle, |app| {
+                let track = lock(&app.dj.loaded).get(deck).cloned().flatten();
+                let Some(track) = track else { return };
+                if cues {
+                    let state = app.dj_desk().state();
+                    let deck = &state.decks[deck];
+                    if deck.track.as_ref() == Some(&track.id) {
+                        let cues = deck.cues.to_vec();
+                        app.change_song(&track.id, |song| song.cues = cues);
+                    }
+                    return;
+                }
+                let grid = track.grid();
+                let Some(mut song) = app.read_song(&track.id) else {
+                    return;
+                };
+                song.beats = grid.beats().iter().map(|beat| *beat as f32).collect();
+                song.downbeat = grid.downbeat();
+                song.bpm = grid.bpm() as f32;
+                // The user has seen to it.
+                song.sure = 1.0;
+                if let Err(error) = app.write_song(&track.id, &song) {
+                    app.report(Err(error));
+                }
+                app.change_song(&track.id, |known| (known.bpm, known.sure) = (song.bpm, 1.0));
+            });
+        });
+    }
+
+    pub fn dj_state(&self) -> DjState {
+        let recording = lock(&self.dj.tape);
+        DjState {
+            desk: self.dj.desk().map(Desk::state).unwrap_or_default(),
+            to_others: self.with_crate(|songs| songs.to_others),
+            muted: self.is_muted(),
+            recording: recording.as_ref().map(|tape| tape.since.elapsed().as_secs_f64()),
+        }
+    }
+
+    /// Plays one of the user's sounds over the mix.
+    pub fn dj_pad(&self, id: &str, on_beat: bool) -> Result<()> {
+        let sound = lock(&self.library).sound(id).cloned();
+        let sound = sound.ok_or_else(AppError::not_found)?;
+        let gain = crate::playback::sound_gain(&sound, &self.settings());
+        let known = lock(&self.dj.pads).get(id).cloned();
+        let pcm = match known {
+            Some(pcm) => pcm,
+            None => {
+                let name = format!("pad-{}-{}", sound.id, new_id());
+                let store = self.dj_store()?;
+                let pcm = store.decode(&name, &self.sound_file(&sound), PAD);
+                let pcm = pcm.map_err(AppError::unsupported)?;
+                lock(&self.dj.pads).insert(sound.id.clone(), pcm.clone());
+                pcm
+            }
+        };
+        self.dj_desk().play_pad(id.to_owned(), pcm, gain, on_beat);
+        Ok(())
+    }
+
+    /// The file behind a sound changed, so a pad has to read it again.
+    pub fn forget_pad(&self, id: &str) {
+        lock(&self.dj.pads).remove(id);
+    }
+
+    /// Level at which others hear the decks.
+    fn dj_level(&self) -> Option<f32> {
+        let wanted = self.with_crate(|songs| songs.to_others);
+        (wanted && !self.is_muted() && self.reaches_others()).then(|| self.settings().mic_volume)
+    }
+
+    pub fn dj_to_others(&self, on: bool) {
+        self.with_crate(|songs| songs.to_others = on);
+        self.saver.mark(Document::Dj);
+        self.refresh_dj_level();
+    }
+
+    /// Call when sounds were muted, or when the way to others changed.
+    pub fn refresh_dj_level(&self) {
+        if let Some(desk) = self.dj.desk() {
+            desk.set_others(self.dj_level());
+        }
+    }
+
+    /// False if the decks were silent anyway.
+    pub fn stop_decks(&self) {
+        if let Some(desk) = self.dj.desk() {
+            desk.stop();
+        }
+    }
+
+    // Alone
+
+    /// Follows the decks while they play: tells the window, and brings the next song.
+    fn mind_the_decks(&self) {
+        if self.dj.is_minding.swap(true, AcqRel) {
+            return;
+        }
+        let handle = self.handle.clone();
+        thread::spawn(move || {
+            let mut was_playing = None;
+            let mut idle = Instant::now();
+            loop {
+                thread::sleep(Duration::from_millis(150));
+                let goes_on = app::with(&handle, |app| {
+                    let Some(desk) = app.dj.desk() else {
+                        return false;
+                    };
+                    let state = desk.peek();
+                    let playing = state.decks.iter().any(|deck| deck.playing);
+                    if was_playing != Some(playing) {
+                        was_playing = Some(playing);
+                        app.announce_dj_playing(playing);
+                    }
+                    if state.auto.on {
+                        if let Some(deck) = state.auto.wants {
+                            app.bring_next(deck, &state);
+                        }
+                    }
+                    if playing || state.auto.on {
+                        idle = Instant::now();
+                    }
+                    idle.elapsed() < Duration::from_secs(3)
+                });
+                if !goes_on {
+                    app::with(&handle, |app| app.dj.is_minding.store(false, Release));
+                    return;
+                }
+            }
+        });
+    }
+
+    fn bring_next(&self, deck: Side, state: &State) {
+        let queued = self.with_crate(|songs| {
+            let known: HashSet<&Id> = songs.songs.iter().map(|song| &song.id).collect();
+            songs.queue.retain(|id| known.contains(id));
+            (!songs.queue.is_empty()).then(|| songs.queue.remove(0))
+        });
+        let next = match queued {
+            Some(id) => {
+                self.saver.mark(Document::Dj);
+                self.announce_dj_queue();
+                Some(id)
+            }
+            None => self.choose_next(state),
+        };
+        let Some(id) = next else {
+            // Nothing left: the last song plays to its end.
+            if !state.decks.iter().any(|deck| deck.playing) {
+                self.dj_desk().act(Action::Auto { on: false });
+            }
+            return;
+        };
+        if let Err(error) = self.dj_load(deck, &id) {
+            // It is not tried again in this set.
+            lock(&self.dj.played).push(id);
+            self.report(Err(error));
+        }
+        // The desk needs a moment before it stops asking.
+        thread::sleep(Duration::from_millis(60));
+    }
+
+    /// A song that goes well with the one that plays and was not heard lately.
+    fn choose_next(&self, state: &State) -> Option<Id> {
+        let current = state.decks.iter().find(|deck| deck.playing);
+        let current = current.and_then(|deck| deck.track.clone());
+        let played = lock(&self.dj.played).clone();
+        self.with_crate(|songs| {
+            if !songs.endless {
+                return None;
+            }
+            let from = songs.songs.iter().find(|song| Some(&song.id) == current.as_ref());
+            let is_song = |song: &&DjSong| {
+                song.heard > 0 && !song.broken && song.duration > 45.0 && Some(&song.id) != current.as_ref()
+            };
+            let rested = |song: &DjSong| {
+                let ago = played.iter().rev().position(|id| *id == song.id);
+                ago.map_or(0.0, |ago| (REST as f32 - ago as f32).max(0.0))
+            };
+            let cost = |song: &DjSong| from.map_or(0.0, |from| distance(from, song)) + rested(song);
+            let all = songs.songs.iter().filter(is_song);
+            all.min_by(|a, b| cost(a).total_cmp(&cost(b))).map(|song| song.id.clone())
+        })
+    }
+
+    /// Puts songs in an order in which each goes well into the next.
+    pub fn dj_arrange(&self, ids: Vec<Id>) -> Vec<Id> {
+        let songs = self.with_crate(|songs| {
+            let find = |id: &Id| songs.songs.iter().find(|song| song.id == *id).cloned();
+            ids.iter().filter_map(find).collect::<Vec<_>>()
+        });
+        arrange(songs)
+    }
+
+    // Recording
+
+    pub fn dj_record(&self) -> Result<()> {
+        let mut tape = lock(&self.dj.tape);
+        if tape.is_some() {
+            return Ok(());
+        }
+        let pieces = self.dj_desk().record();
+        let name = format!("take-{}", new_id());
+        self.dj_store()?;
+        let handle = self.handle.clone();
+        let writer = thread::spawn(move || {
+            app::with(&handle, |app| {
+                let store = app.dj_store().map_err(|error| {
+                    std::io::Error::other(error.detail.unwrap_or_default())
+                })?;
+                store.write(&name, |writer| {
+                    let most = (LONGEST * 48_000.0) as usize;
+                    let mut count = 0;
+                    for piece in pieces {
+                        count += piece.len();
+                        writer.push(&piece)?;
+                        if count > most {
+                            break;
+                        }
+                    }
+                    Ok(())
+                })
+            })
+        });
+        *tape = Some(Tape {
+            since: Instant::now(),
+            writer,
+        });
+        Ok(())
+    }
+
+    /// Ends the recording. Returns how long it is, in seconds.
+    pub fn dj_stop_recording(&self) -> Result<f64> {
+        let tape = lock(&self.dj.tape).take().ok_or_else(AppError::not_found)?;
+        self.dj_desk().stop_recording();
+        let pcm = tape.writer.join();
+        let pcm = pcm.map_err(|_| AppError::other("the recording was interrupted"))??;
+        let duration = pcm.duration();
+        *lock(&self.dj.taped) = Some(pcm);
+        Ok(duration)
+    }
+
+    fn last_take(&self) -> Result<Arc<Pcm>> {
+        lock(&self.dj.taped).clone().ok_or_else(AppError::not_found)
+    }
+
+    /// Slow: writes the last recording to a file. What kind of file is up to its name.
+    pub fn dj_export(&self, path: &Path) -> Result<()> {
+        let pcm = self.last_take()?;
+        Ok(yapdeck_studio::save(&pcm, path)?)
+    }
+
+    /// Slow: the last recording as a sound that can be tried, added or edited.
+    pub fn dj_draft(&self, title: String) -> Result<DraftInfo> {
+        let pcm = self.last_take()?;
+        if pcm.duration() > f64::from(audio::LONGEST) {
+            return Err(AppError::unsupported("longer than 30 minutes"));
+        }
+        let path = self.paths.cache().join(format!("mix-{}.mp3", new_id()));
+        yapdeck_studio::save(&pcm, &path)?;
+        let analysis = audio::examine(&path)?;
+        Ok(self.keep_draft(Arrival {
+            path,
+            keep_file: false,
+            title,
+            source: None,
+            analysis,
+        }))
+    }
+}
+
+/// Downloads a search result for the decks.
+pub async fn download(handle: &AppHandle, hit: &yapdeck_sources::SoundHit) -> Result<DjSong> {
+    let arrival = drafts::download(handle, hit).await?;
+    app::with(handle, |app| app.dj_keep(arrival))
+}
+
+/// How far two songs are apart for a DJ. Under 1 is a good match.
+fn distance(from: &DjSong, to: &DjSong) -> f32 {
+    let tempo = if from.bpm > 0.0 && to.bpm > 0.0 {
+        let octaves = (to.bpm / from.bpm).log2();
+        (octaves - octaves.round()).abs() * 10.0
+    } else {
+        1.5
+    };
+    let key = match (from.key, to.key) {
+        (Some(a), Some(b)) => a.distance(b) * 0.6,
+        _ => 0.5,
+    };
+    let same_artist = from.artist.is_some() && from.artist == to.artist;
+    let drop = (from.energy - to.energy - 0.15).max(0.0);
+    tempo + key + drop * 2.0 + if same_artist { 0.8 } else { 0.0 }
+}
+
+/// The best way through all songs: the closest next one from every start, then swapped around for as
+/// long as that helps.
+fn arrange(songs: Vec<DjSong>) -> Vec<Id> {
+    let count = songs.len();
+    if count < 3 {
+        return songs.into_iter().map(|song| song.id).collect();
+    }
+    let cost: Vec<Vec<f32>> = songs
+        .iter()
+        .map(|a| songs.iter().map(|b| distance(a, b)).collect())
+        .collect();
+    // Calm at first, and the strongest songs after three quarters.
+    let highest = songs.iter().map(|song| song.bpm).fold(1.0, f32::max);
+    let arc = |song: usize, place: usize| {
+        let at = place as f32 / (count - 1) as f32;
+        let goal = if at < 0.75 { 0.6 + 0.4 * at / 0.75 } else { 1.0 - (at - 0.75) };
+        let own = songs[song].bpm / highest;
+        (own - goal).abs()
+    };
+    let total = |order: &[usize]| {
+        let ways: f32 = order.windows(2).map(|pair| cost[pair[0]][pair[1]]).sum();
+        let shape: f32 = order.iter().enumerate().map(|(place, song)| arc(*song, place)).sum();
+        ways + shape
+    };
+    let walk = |start: usize| {
+        let mut order = vec![start];
+        while order.len() < count {
+            let last = order[order.len() - 1];
+            let left = (0..count).filter(|song| !order.contains(song));
+            let next = left.min_by(|a, b| cost[last][*a].total_cmp(&cost[last][*b]));
+            order.extend(next);
+        }
+        order
+    };
+    let starts = (0..count).step_by(count.div_ceil(24));
+    let mut best = starts
+        .map(walk)
+        .min_by(|a, b| total(a).total_cmp(&total(b)))
+        .unwrap_or_default();
+    let mut least = total(&best);
+    for _ in 0..20 {
+        let before = least;
+        for from in 0..count {
+            for to in 0..count {
+                if from == to {
+                    continue;
+                }
+                let mut moved = best.clone();
+                let song = moved.remove(from);
+                moved.insert(to, song);
+                let mut turned = best.clone();
+                turned[from.min(to)..=from.max(to)].reverse();
+                for order in [moved, turned] {
+                    let now = total(&order);
+                    if now < least - 1e-4 {
+                        (least, best) = (now, order);
+                    }
+                }
+            }
+        }
+        if least >= before || count > 80 {
+            break;
+        }
+    }
+    best.into_iter().map(|at| songs[at].id.clone()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn song(id: &str, bpm: f32, tonic: u8) -> DjSong {
+        DjSong {
+            id: id.into(),
+            bpm,
+            key: Some(Key {
+                tonic,
+                minor: false,
+            }),
+            energy: 1.0,
+            ..DjSong::default()
+        }
+    }
+
+    #[test]
+    fn songs_that_fit_end_up_next_to_each_other() {
+        let songs = vec![
+            song("fast", 140.0, 0),
+            song("slow", 100.0, 0),
+            song("middle", 120.0, 0),
+            song("quick", 130.0, 0),
+            song("easy", 110.0, 0),
+        ];
+        assert_eq!(arrange(songs), ["slow", "easy", "middle", "quick", "fast"]);
+        assert!(arrange(Vec::new()).is_empty());
+    }
+
+    #[test]
+    fn half_the_tempo_is_the_same_tempo() {
+        let a = song("a", 140.0, 0);
+        assert!(distance(&a, &song("b", 70.0, 0)) < 0.01);
+        assert!(distance(&a, &song("c", 100.0, 0)) > 3.0);
+        assert!(distance(&a, &song("d", 140.0, 6)) > distance(&a, &song("e", 140.0, 7)));
+    }
+
+    #[test]
+    fn names_of_files_are_understood() {
+        assert_eq!(
+            split_title("Someone - A Song"),
+            (Some("Someone".into()), "A Song".into())
+        );
+        assert_eq!(split_title("just-a-song"), (None, "just-a-song".into()));
+        assert_eq!(split_title(" - x"), (None, " - x".into()));
+    }
+
+    #[test]
+    fn the_list_survives_being_saved() {
+        let songs = Crate {
+            songs: vec![DjSong {
+                place: Place::File {
+                    path: "C:/music/a.mp3".into(),
+                },
+                cues: vec![None, Some(3.5)],
+                ..song("a", 128.0, 3)
+            }],
+            queue: vec!["a".into()],
+            ..Crate::default()
+        };
+        let text = serde_json::to_string(&songs).unwrap();
+        let read: Crate = serde_json::from_str(&text).unwrap();
+        assert_eq!(read.songs, songs.songs);
+        assert_eq!(read.queue, songs.queue);
+        assert!(serde_json::from_str::<Crate>("{}").unwrap().songs.is_empty());
+    }
+}

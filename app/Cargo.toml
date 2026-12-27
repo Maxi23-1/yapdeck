@@ -10,6 +10,8 @@ repository.workspace = true
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+yapdeck-beat = { path = "../crates/beat" }
+yapdeck-dj = { path = "../crates/dj" }
 yapdeck-dsp = { path = "../crates/dsp" }
 yapdeck-engine = { path = "../crates/engine" }
 yapdeck-sources = { path = "../crates/sources" }
