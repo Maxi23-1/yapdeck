@@ -320,7 +320,7 @@ impl Tempo {
 }
 
 fn thin_out(from: &[f32], to: &mut [f32]) {
-    for (group, y) in from.chunks_exact(COARSE).zip(to) {
+    for (group, y) in from.as_chunks::<COARSE>().0.iter().zip(to) {
         *y = group.iter().sum();
     }
 }
