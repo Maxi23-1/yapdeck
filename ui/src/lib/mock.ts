@@ -59,6 +59,7 @@ const collections = [
   { id: "memes", name: "Memes", color: 9, emoji: "😂", hotkey: null }, { id: "react", name: "Reactions", color: 7, emoji: "👏", hotkey: null },
   { id: "fails", name: "Fails", color: 0, emoji: "💀", hotkey: null }, { id: "games", name: "Games", color: 4, emoji: "🎮", hotkey: null },
   { id: "music", name: "Music", color: 2, emoji: "🎵", hotkey: null },
+  ...Array.from({ length: Number(params.get("shelves") ?? 0) }, (_, at) => ({ id: `more${at}`, name: `Collection ${at + 1}`, color: at % 12, emoji: null, hotkey: null })),
 ];
 
 const spec = (kind: string, name: string, group: string, list: [string, string, number, number, number, string, number?][]): EffectSpec => ({

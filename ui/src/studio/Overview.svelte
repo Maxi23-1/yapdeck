@@ -84,6 +84,7 @@
     position: absolute;
     inset-block: 0;
     left: 0;
+    will-change: transform;
     border-radius: 9px;
     background: color-mix(in srgb, var(--text) 9%, transparent);
     box-shadow: inset 0 0 0 1.5px var(--faint);
@@ -100,6 +101,7 @@
     position: absolute;
     inset-block: 0;
     left: 0;
+    will-change: transform;
     width: 1.5px;
     background: var(--text);
   }

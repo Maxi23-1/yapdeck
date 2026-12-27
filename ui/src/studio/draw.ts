@@ -118,7 +118,7 @@ export function drawClip(
   context.roundRect(x0, y, w, STRIP, [corner, corner, 0, 0]);
   context.fill();
 
-  drawWave(context, clip, left, Math.max(0, Math.floor(x0)), Math.min(width, Math.ceil(x1)), scale, y + STRIP, height - STRIP);
+  drawWave(context, clip, left, Math.max(0, x0), Math.min(width, x0 + w), scale, y + STRIP, height - STRIP);
 
   // What the name says, at the part of the clip that is on screen.
   const at = Math.max(left, 0) + 9;
@@ -216,6 +216,11 @@ function drawWave(context: CanvasRenderingContext2D, clip: Clip, left: number, x
   context.save();
   context.resetTransform();
   for (const [from, to, level] of levels(clip, Math.max(0, (x0 - left) / scale), end, 3 / scale)) {
+    // Next to nothing would be thinner than a pixel.
+    if (level < 0.6) {
+      context.fillStyle = "rgb(23 19 15 / 0.4)";
+      context.fillRect(real(left + from * scale), real(y + 4) + Math.round(real(height - 8) / 2), real(left + to * scale) - real(left + from * scale), 1);
+    }
     if (level > 0) tiles.draw(context, clip.media, sourceAt(clip, from), clip.reverse, (scale * ratio) / clip.speed, real(left + from * scale), real(left + to * scale), real(y + 4), real(height - 8), level);
   }
   context.restore();

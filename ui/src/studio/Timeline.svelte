@@ -7,6 +7,7 @@
   import { t } from "../lib/i18n.svelte";
   import { openMenu, type MenuItem } from "../lib/menu.svelte";
   import { paint } from "../lib/palette";
+  import Cursor from "./Cursor.svelte";
   import { GAP, RULER, STRIP, TOP_LEVEL, drawClip, drawRuler, forgetWidths, prepare, readTheme } from "./draw";
   import * as edit from "./edit";
   import { animate, forgetPaint, isStill, paintNow, paintSoon } from "./frames";
@@ -744,9 +745,7 @@
         oncontextmenu={context}
         onwheel={wheel}
       ></canvas>
-      <svg class="cursor" width="12" height={view.height} style:transform="translateX({xOf(shownAt) - 6}px)" aria-hidden="true">
-        <path d="M0 {RULER - 16}h12v7l-6 6-6-6z" /><rect x="5.25" y={RULER - 8} width="1.5" height={view.height} />
-      </svg>
+      <Cursor at={shownAt} />
     </div>
   </div>
 </div>
@@ -814,13 +813,5 @@
     position: absolute;
     inset: 0;
     touch-action: none;
-  }
-  .cursor {
-    position: absolute;
-    top: 0;
-    left: 0;
-    fill: var(--text);
-    pointer-events: none;
-    will-change: transform;
   }
 </style>
