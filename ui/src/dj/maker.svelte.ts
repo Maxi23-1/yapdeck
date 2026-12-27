@@ -67,7 +67,7 @@ export function put(id: Id, side: Side = mash.songs[0] ? 1 : 0) {
 
 /** The beginning of one name and the end of the other. */
 export function silly(a: DjSong, b: DjSong): string {
-  const words = (title: string) => title.replace(/[([].*?[)\]]/g, "").split(/\s+/).filter(Boolean);
+  const words = (title: string) => title.replace(/[([].*?[)\]]| \| .*/g, "").split(/\s+/).filter(Boolean);
   const [first, last] = [words(a.title), words(b.title)];
   const half = first.slice(0, Math.max(1, Math.ceil(first.length / 2)));
   return [...half, ...last.slice(Math.min(last.length - 1, Math.floor(last.length / 2)))].join(" ");

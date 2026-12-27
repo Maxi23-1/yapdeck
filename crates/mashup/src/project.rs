@@ -42,7 +42,7 @@ pub fn project(plan: &Plan, rendered: &Rendered, words: &Words) -> Project {
             None => 5,
         };
         let name = match lane {
-            Some(lane) => format!("{}: {}", plan.songs[lane.song].title, words.parts[part]),
+            Some(lane) => format!("{}: {}", words.parts[part], plan.songs[lane.song].title),
             None => words.parts[part].to_owned(),
         };
         // When it plays, in seconds. A voice rings on for a while in its room.

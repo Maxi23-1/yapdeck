@@ -137,9 +137,10 @@ impl Sweep {
             self.stages.iter_mut().for_each(|stage| stage.z = Default::default());
             return;
         }
-        const PIECE: usize = 16;
-        let pieces = audio.len().div_ceil(PIECE);
-        for (n, piece) in audio.chunks_mut(PIECE).enumerate() {
+        // Finer while it moves, or the steps would be heard.
+        let length = if from == to { 16 } else { 4 };
+        let pieces = audio.len().div_ceil(length);
+        for (n, piece) in audio.chunks_mut(length).enumerate() {
             let at = from + (to - from) * n as f32 / pieces as f32;
             let wants_high = if at.abs() < REST / 2.0 { self.is_high } else { at > 0.0 };
             // The other end has to wait until this one is no longer heard.
