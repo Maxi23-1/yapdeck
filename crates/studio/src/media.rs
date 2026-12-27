@@ -312,6 +312,11 @@ impl Store {
         self.begun(name).filter(|pcm| pcm.is_complete())
     }
 
+    /// Whether all of it has been decoded.
+    pub fn has(&self, name: &str) -> bool {
+        self.path(name).exists()
+    }
+
     /// `None` until some of it has been decoded.
     pub fn begun(&self, name: &str) -> Option<Arc<Pcm>> {
         if let Some(pcm) = lock(&self.open).get(name) {

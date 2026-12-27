@@ -11,6 +11,7 @@ use crate::{
     files::{extension, title_of, Arrival},
     mashup,
     model::Origin,
+    playback::Preview,
     stems::Parts,
     store::{self, Document},
     util::{is_safe_id, lock, new_id, now_ms, Id},
@@ -29,9 +30,10 @@ use std::{
 };
 use tauri::AppHandle;
 use yapdeck_beat::{Key, Song};
-use yapdeck_dj::{Action, Desk, Outputs, Rig, Side, State, Track};
+use yapdeck_dj::{Action, Desk, Grid, Outputs, Rig, Side, State, Track};
+use yapdeck_dsp::ClipEdit;
 use yapdeck_engine::Decoder;
-use yapdeck_studio::{Pcm, Store};
+use yapdeck_studio::{link_or_copy, Pcm, Store};
 
 /// Longest song or set that is taken, in seconds.
 const LONGEST: f64 = 3.0 * 60.0 * 60.0;
@@ -39,6 +41,10 @@ const LONGEST: f64 = 3.0 * 60.0 * 60.0;
 const ROOM: u64 = 3 << 30;
 /// And once the app closes, this much.
 const ROOM_AFTER: u64 = 1 << 30;
+/// Songs that only the sound editor knows are called this at the start.
+const GUEST: &str = "guest-";
+/// What playback calls a song that is being edited.
+const TRIED: &str = "dj-edit";
 /// Longest sound for a pad, in seconds.
 const PAD: f64 = 60.0;
 /// A song is not chosen again by itself until this many others have played.
@@ -75,6 +81,8 @@ pub struct DjSong {
     /// How much is going on in its strongest part, against other songs, 0 to 1.
     pub energy: f32,
     pub cues: Vec<Option<f64>>,
+    /// What the user changed about it. Its file stays as it was.
+    pub edit: Option<ClipEdit>,
     /// The voice, the drums and the rest have been told apart.
     pub split: bool,
     /// It could not be read.
@@ -97,6 +105,7 @@ impl Default for DjSong {
             sure: 0.0,
             energy: 0.0,
             cues: Vec::new(),
+            edit: None,
             split: false,
             broken: false,
         }
@@ -157,6 +166,8 @@ type Pad = (Option<SystemTime>, Arc<Pcm>);
 #[derive(Default)]
 pub struct Dj {
     songs: Mutex<Option<Crate>>,
+    /// Recordings of the sound editor, treated like songs but not in the list.
+    guests: Mutex<Vec<DjSong>>,
     desk: OnceLock<Desk>,
     store: OnceLock<Store>,
     /// What is on the decks.
@@ -290,7 +301,7 @@ impl App {
         }
         let store = Store::new(self.paths.decks())?;
         // Only songs are of use a second time.
-        let passing = ["take-", "pad-", mashup::PREFIX];
+        let passing = ["take-", "pad-", GUEST, mashup::PREFIX];
         store.forget_all(|name| passing.iter().any(|kind| name.starts_with(kind)));
         Ok(self.dj.store.get_or_init(|| store))
     }
@@ -309,10 +320,21 @@ impl App {
 
     pub fn dj_song(&self, id: &str) -> Result<DjSong> {
         let find = |songs: &mut Crate| songs.songs.iter().find(|song| song.id == id).cloned();
+        if id.starts_with(GUEST) {
+            let guests = lock(&self.dj.guests);
+            let guest = guests.iter().find(|song| song.id == id).cloned();
+            return guest.ok_or_else(AppError::not_found);
+        }
         self.with_crate(find).ok_or_else(AppError::not_found)
     }
 
     fn change_song(&self, id: &str, change: impl FnOnce(&mut DjSong)) -> Option<DjSong> {
+        if id.starts_with(GUEST) {
+            let mut guests = lock(&self.dj.guests);
+            let song = guests.iter_mut().find(|song| song.id == id)?;
+            change(song);
+            return Some(song.clone());
+        }
         let song = self.with_crate(|songs| {
             let song = songs.songs.iter_mut().find(|song| song.id == id)?;
             change(song);
@@ -440,6 +462,8 @@ impl App {
         added.pop().ok_or_else(AppError::not_found)
     }
 
+    /// Deletes songs with everything there is of them. Files that the user keeps somewhere, and
+    /// sounds of the library, stay.
     pub fn dj_remove(&self, ids: &[Id]) {
         let gone = self.with_crate(|songs| {
             let (gone, kept) = std::mem::take(&mut songs.songs)
@@ -449,15 +473,216 @@ impl App {
             songs.queue.retain(|id| !ids.contains(id));
             gone
         });
-        for song in gone.iter().filter(|song| is_safe_id(&song.id)) {
-            for ext in ["json", "wave"] {
-                let _ = fs::remove_file(self.dj_file(&format!("{}.{ext}", song.id)));
-            }
+        self.saver.mark(Document::Dj);
+        self.let_go_of(ids);
+        for song in &gone {
+            self.erase(&song.id);
             if let Place::Own { ext } = &song.place {
-                let _ = fs::remove_file(self.dj_file(&format!("{}.{ext}", song.id)));
+                self.erase_file(&song.id, ext);
             }
         }
-        self.saver.mark(Document::Dj);
+    }
+
+    /// Ends whatever is done with songs that are gone.
+    fn let_go_of(&self, ids: &[Id]) {
+        lock(&self.dj.waiting).retain(|id| !ids.contains(id));
+        lock(&self.dj.played).retain(|id| !ids.contains(id));
+        self.stop_sound(TRIED);
+        self.forget_mashups_of(ids);
+        for id in ids {
+            self.cancel_split(id);
+        }
+        let mut loaded = lock(&self.dj.loaded);
+        for (deck, slot) in loaded.iter_mut().enumerate() {
+            if slot.as_ref().is_some_and(|track| ids.contains(&track.id)) {
+                *slot = None;
+                self.dj_desk().act(Action::Pause { deck });
+            }
+        }
+    }
+
+    fn erase_file(&self, id: &str, extension: &str) {
+        // It comes from a file that anybody can write to.
+        if is_safe_id(id) && !extension.contains(['/', '\\', '.']) {
+            let _ = fs::remove_file(self.dj_file(&format!("{id}.{extension}")));
+        }
+    }
+
+    /// Deletes what was made of a song or found out about it, but not the song.
+    fn erase(&self, id: &str) {
+        for extension in ["json", "json.bak", "wave"] {
+            if is_safe_id(id) {
+                let _ = fs::remove_file(self.dj_file(&format!("{id}.{extension}")));
+            }
+        }
+        if let Ok(store) = self.dj_store() {
+            store.forget(id);
+        }
+    }
+
+    // Changing them
+
+    /// Slow: changes a song, or makes it what it was. Its beats are found again. Decks that play it
+    /// go on with what they have.
+    pub fn dj_edit_song(&self, id: &str, edit: Option<ClipEdit>) -> Result<DjSong> {
+        let edit = edit.filter(|edit| !edit.is_noop());
+        let before = self.dj_song(id)?;
+        if before.edit == edit {
+            return Ok(before);
+        }
+        // Made before anything is lost, as there may be nothing left after the edit.
+        let audio = match &edit {
+            Some(edit) => Some(audio::edited(&self.song_file(&before)?, edit)?),
+            None => None,
+        };
+        self.stop_sound(TRIED);
+        self.cancel_split(id);
+        self.forget_mashups_of(&[id.to_owned()]);
+        let cues = before.cues.iter();
+        let cues =
+            cues.map(|cue| cue.and_then(|at| moved(at, before.edit.as_ref(), edit.as_ref())));
+        let cues = cues.collect();
+        self.reserve_song(id);
+        self.erase(id);
+        let stored = match audio {
+            Some(audio) => self.dj_store().and_then(|store| {
+                store.write(id, |writer| writer.push(audio.as_chunks::<2>().0))?;
+                Ok(())
+            }),
+            None => Ok(()),
+        };
+        self.change_song(id, |song| {
+            (song.edit, song.cues, song.heard, song.split) = (edit, cues, 0, false);
+        });
+        self.free_song(id);
+        stored?;
+        self.learn(id)?;
+
+        let resting = {
+            let state = self.dj_state().desk;
+            let loaded = lock(&self.dj.loaded);
+            let holds = |deck: &Side| {
+                let track = loaded[*deck].as_ref();
+                track.is_some_and(|track| track.id == id) && !state.decks[*deck].playing
+            };
+            (0..loaded.len()).filter(holds).collect::<Vec<_>>()
+        };
+        for deck in resting {
+            self.dj_load(deck, id)?;
+        }
+        self.dj_song(id)
+    }
+
+    /// Slow: lets the user hear an edit.
+    pub fn dj_try_edit(&self, id: &str, edit: &ClipEdit) -> Result<()> {
+        let from = self.song_file(&self.dj_song(id)?)?;
+        let file = self.paths.cache().join(format!("preview-{}.wav", new_id()));
+        let analysis = audio::render(&from, edit, &file)?;
+        let target = self.settings().loudness_target();
+        self.preview(Preview {
+            id: TRIED.to_owned(),
+            path: file.clone(),
+            duration: analysis.duration,
+            gain: crate::gain::for_sound(1.0, analysis.loudness, analysis.peak, target),
+            to_others: false,
+        });
+        // The one before may still be fading out; the system deletes it once it is closed.
+        if let Some(old) = lock(&self.last_preview).replace(file) {
+            let _ = fs::remove_file(old);
+        }
+        Ok(())
+    }
+
+    /// Duration and peaks of a song without its edit.
+    pub fn dj_song_wave(&self, id: &str, count: usize) -> Result<(f32, Vec<f32>)> {
+        audio::waveform(&self.song_file(&self.dj_song(id)?)?, count.clamp(1, 4000))
+    }
+
+    /// Slow the first time: counts twice as many beats in a song, or half of them.
+    pub fn dj_song_pace(&self, id: &str, twice: bool) -> Result<DjSong> {
+        let holds = |track: &Option<Arc<Track>>| track.as_ref().is_some_and(|it| it.id == id);
+        let deck = lock(&self.dj.loaded).iter().position(holds);
+        if let Some(deck) = deck {
+            // The desk does it, and it is remembered from there.
+            self.dj_act(Action::PaceGrid { deck, twice });
+            return self.dj_song(id);
+        }
+        let (_, mut song) = self.learn(id)?;
+        let grid = Grid::new(&song.beats, song.downbeat, song.bpm);
+        let next = grid.bpm() * if twice { 2.0 } else { 0.5 };
+        if !(40.0..=250.0).contains(&next) {
+            return self.dj_song(id);
+        }
+        let grid = grid.at_pace(twice);
+        song.beats = grid.beats().iter().map(|beat| *beat as f32).collect();
+        song.downbeat = grid.downbeat();
+        song.bpm = grid.bpm() as f32;
+        song.sure = 1.0;
+        self.write_song(id, &song)?;
+        let change = |known: &mut DjSong| (known.bpm, known.sure) = (song.bpm, 1.0);
+        self.change_song(id, change).ok_or_else(AppError::not_found)
+    }
+
+    /// Slow: a song as a sound that can be tried, added or edited.
+    pub fn dj_draft_song(&self, id: &str) -> Result<DraftInfo> {
+        let song = self.dj_song(id)?;
+        let title = match &song.artist {
+            Some(artist) => format!("{artist} - {}", song.title),
+            None => song.title.clone(),
+        };
+        let arrival = if song.edit.is_some() {
+            let (pcm, _) = self.learn(id)?;
+            self.arrival_of(&pcm, title)?
+        } else {
+            let from = self.song_file(&song)?;
+            let analysis = audio::examine(&from)?;
+            let keep_file = matches!(song.place, Place::File { .. });
+            let path = if keep_file {
+                from
+            } else {
+                let name = format!("song-{}.{}", new_id(), extension(&from));
+                let copy = self.paths.cache().join(name);
+                link_or_copy(&from, &copy)?;
+                copy
+            };
+            Arrival {
+                path,
+                keep_file,
+                title,
+                source: song.source,
+                analysis,
+            }
+        };
+        Ok(self.keep_draft(arrival))
+    }
+
+    /// Makes a recording of the sound editor known here, so that it can be listened to, taken
+    /// apart and mashed up like a song. The same `key` always stands for the same recording. Gone
+    /// when the app closes.
+    #[allow(dead_code)] // Until the editor uses it.
+    pub fn dj_guest(&self, key: &str, title: String, file: PathBuf, duration: f64) -> DjSong {
+        let id = format!("{GUEST}{key}");
+        let mut guests = lock(&self.dj.guests);
+        if let Some(known) = guests.iter().find(|song| song.id == id) {
+            return known.clone();
+        }
+        let song = DjSong {
+            id,
+            title,
+            place: Place::File { path: file },
+            duration,
+            added: now_ms(),
+            ..DjSong::default()
+        };
+        guests.push(song.clone());
+        song
+    }
+
+    fn forget_guests(&self) {
+        let guests = std::mem::take(&mut *lock(&self.dj.guests));
+        for guest in &guests {
+            self.erase(&guest.id);
+        }
     }
 
     pub fn dj_rename(&self, id: &str, title: String, artist: Option<String>) -> Result<DjSong> {
@@ -532,20 +757,13 @@ impl App {
     /// Slow the first time: decodes a song and finds its beats. If somebody is already at it, this
     /// waits for them.
     pub fn learn(&self, id: &str) -> Result<(Arc<Pcm>, Song)> {
-        {
-            let mut busy = lock(&self.dj.busy);
-            while busy.contains(id) {
-                busy = self
-                    .dj
-                    .done
-                    .wait(busy)
-                    .unwrap_or_else(PoisonError::into_inner);
-            }
-            busy.insert(id.to_owned());
-        }
+        self.reserve_song(id);
         let result = self.learn_now(id);
-        lock(&self.dj.busy).remove(id);
-        self.dj.done.notify_all();
+        self.free_song(id);
+        if self.dj_song(id).is_err() {
+            // It was deleted meanwhile.
+            self.erase(id);
+        }
         if let Err(error) = &result {
             // The file may only be on a disk that is not plugged in.
             if error.kind == "unsupported" {
@@ -553,6 +771,24 @@ impl App {
             }
         }
         result
+    }
+
+    /// Waits until nobody else works on a song, and keeps others from it until it is released.
+    fn reserve_song(&self, id: &str) {
+        let mut busy = lock(&self.dj.busy);
+        while busy.contains(id) {
+            busy = self
+                .dj
+                .done
+                .wait(busy)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        busy.insert(id.to_owned());
+    }
+
+    fn free_song(&self, id: &str) {
+        lock(&self.dj.busy).remove(id);
+        self.dj.done.notify_all();
     }
 
     fn learn_now(&self, id: &str) -> Result<(Arc<Pcm>, Song)> {
@@ -566,9 +802,15 @@ impl App {
                     return Err(AppError::not_found());
                 }
                 self.make_room();
-                store
-                    .decode(id, &file, LONGEST, |_| {})
-                    .map_err(AppError::unsupported)?
+                match &known.edit {
+                    Some(edit) => {
+                        let audio = audio::edited(&file, edit)?;
+                        store.write(id, |writer| writer.push(audio.as_chunks::<2>().0))?
+                    }
+                    None => store
+                        .decode(id, &file, LONGEST, |_| {})
+                        .map_err(AppError::unsupported)?,
+                }
             }
         };
         if known.heard == yapdeck_beat::VERSION {
@@ -642,7 +884,10 @@ impl App {
                 let _ = track.stems.set(parts.clone());
             }
         }
-        self.change_song(id, |song| song.split = true);
+        if self.change_song(id, |song| song.split = true).is_none() {
+            // It was deleted meanwhile.
+            self.erase(id);
+        }
     }
 
     /// For when the app closes.
@@ -653,6 +898,7 @@ impl App {
             lock(&self.dj.pads).clear();
             lock(&self.dj.taped).take();
             self.close_lab();
+            self.forget_guests();
             store.prune(ROOM_AFTER);
         }
     }
@@ -1025,6 +1271,28 @@ pub async fn download(handle: &AppHandle, hit: &yapdeck_sources::SoundHit) -> Re
     app::with(handle, |app| app.dj_keep(arrival))
 }
 
+/// Where a moment of a song is after another edit, in seconds. `None` if it was cut off.
+fn moved(at: f64, from: Option<&ClipEdit>, to: Option<&ClipEdit>) -> Option<f64> {
+    let speed = |edit: &ClipEdit| f64::from(edit.speed).max(0.01);
+    let original = match from {
+        // Backwards, a mark means something else.
+        Some(edit) if edit.reverse => return None,
+        Some(edit) => f64::from(edit.start) + at * speed(edit),
+        None => at,
+    };
+    match to {
+        Some(edit) if edit.reverse => None,
+        Some(edit) => {
+            let end = edit.end.map_or(f64::INFINITY, f64::from);
+            let start = f64::from(edit.start);
+            (start..end)
+                .contains(&original)
+                .then(|| (original - start) / speed(edit))
+        }
+        None => Some(original),
+    }
+}
+
 /// How far two songs are apart for a DJ. Under 1 is a good match.
 fn distance(from: &DjSong, to: &DjSong) -> f32 {
     let tempo = if from.bpm > 0.0 && to.bpm > 0.0 {
@@ -1120,6 +1388,21 @@ fn arrange(songs: Vec<DjSong>) -> Vec<Id> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn marks_stay_where_they_were_in_the_music() {
+        let cut = ClipEdit {
+            start: 10.0,
+            end: Some(50.0),
+            speed: 2.0,
+            ..ClipEdit::default()
+        };
+        assert_eq!(moved(30.0, None, Some(&cut)), Some(10.0));
+        assert_eq!(moved(10.0, Some(&cut), None), Some(30.0));
+        assert_eq!(moved(5.0, None, Some(&cut)), None);
+        assert_eq!(moved(60.0, None, Some(&cut)), None);
+        assert_eq!(moved(7.0, Some(&cut), Some(&cut)), Some(7.0));
+    }
 
     #[test]
     fn titles_lose_what_uploaders_add() {
