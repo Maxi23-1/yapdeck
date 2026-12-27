@@ -118,7 +118,10 @@ fn open(app: &App) -> Result<()> {
         .browser_extensions_enabled(false)
         .zoom_hotkeys_enabled(false)
         .on_page_load(|window, page| match page.event() {
-            PageLoadEvent::Started => timing::mark("page requested"),
+            PageLoadEvent::Started => {
+                timing::mark("page requested");
+                app::with(window.app_handle(), App::forget_page);
+            }
             PageLoadEvent::Finished => {
                 timing::mark("page loaded");
                 reveal(&window);
@@ -308,6 +311,14 @@ impl App {
         show(&self.handle);
     }
 
+    /// Undoes what a page asked for, for when it is gone or loaded again.
+    fn forget_page(&self) {
+        self.suspend_hotkeys(false);
+        self.engine.watch_mic(false);
+        let drafts: Vec<_> = lock(&self.drafts).keys().cloned().collect();
+        drafts.iter().for_each(|id| self.drop_draft(id));
+    }
+
     /// Ends what only makes sense with a window.
     fn window_closed(&self) {
         remember(self);
@@ -316,14 +327,11 @@ impl App {
                 task.abort();
             }
         }
-        self.suspend_hotkeys(false);
-        self.engine.watch_mic(false);
+        self.forget_page();
         if lock(&self.recording).take().is_some() {
             self.engine.stop_recording();
         }
         self.close_project();
-        let drafts: Vec<_> = lock(&self.drafts).keys().cloned().collect();
-        drafts.iter().for_each(|id| self.drop_draft(id));
         #[cfg(windows)]
         tauri::async_runtime::spawn(async {
             tokio::time::sleep(SETTLED_AFTER).await;

@@ -6,7 +6,7 @@
   import { openMenu } from "../lib/menu.svelte";
   import { PALETTE } from "../lib/palette";
   import { app, attempt, chooseNoise, saveSettings, toggleHearSelf, toast, trySettings, watchLevels } from "../lib/state.svelte";
-  import AppIcon, { programColor } from "../components/AppIcon.svelte";
+  import AppIcon, { forgetIcons, programColor } from "../components/AppIcon.svelte";
   import EffectSheet from "../components/EffectSheet.svelte";
   import Fader from "../components/Fader.svelte";
   import Icon, { type IconName } from "../components/Icon.svelte";
@@ -39,7 +39,8 @@
         view ??= { supported: true, master: null, programs: [] };
       }
       busy = false;
-      if (!gone) timer = setTimeout(poll, 50);
+      const quiet = !view.master?.level && view.programs.every((program) => program.level < 0.005);
+      if (!gone) timer = setTimeout(poll, quiet ? 150 : 50);
     }
 
     poll();
@@ -49,6 +50,7 @@
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", poll);
       unwatch();
+      forgetIcons();
     };
   });
 

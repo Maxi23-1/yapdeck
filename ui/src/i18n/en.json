@@ -11,8 +11,10 @@
   "update.ready": "Update ready",
   "update.title": "Yapdeck {version} is here",
   "update.about": "It takes a few seconds. Your sounds and settings stay as they are.",
+  "update.portable": "This is the portable version, so you update it yourself: download the new one, close Yapdeck and copy the files over the old ones. Your sounds stay in the “data” folder.",
   "update.working": "Updating. Yapdeck closes and opens again by itself.",
   "update.now": "Update now",
+  "update.download": "Open the download",
   "update.later": "Later",
 
   "action.back": "Back",

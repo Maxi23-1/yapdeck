@@ -87,6 +87,8 @@ function emit<K extends keyof Events>(event: K, payload: Events[K]) {
   handlers.get(event)?.forEach((handle) => handle(payload as never));
 }
 
+addEventListener("heavy", () => emit("heavy", null));
+
 let playing: (Playing & { at: number })[] = [];
 let voice: Boot["voice"] = { on: params.has("voice"), current: params.get("voice") || "clean", hearSelf: false };
 let nextId = 1;
@@ -123,7 +125,9 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
     devices: { inputs: [{ id: "a", name: "Microphone (USB headset)", isDefault: true, isVirtual: false }], outputs: [{ id: "b", name: "Headphones (USB headset)", isDefault: true, isVirtual: false }, { id: "c", name: "CABLE Input", isDefault: false, isVirtual: true }] },
     mic: { supported: true, attached: !params.has("unset"), outdated: false, everywhere: !params.has("skip"), live: !params.has("unset") && !params.has("skip") }, voice, mixer: mixerState,
     update: params.has("update") ? { version: "0.2.0", notes: "Downloads are much faster.\nCollections update at once." } : null,
+    portable: params.has("portable"), timing: params.has("timing"),
   }),
+  mark_time: ({ step, at }) => console.info(Math.round(at - performance.timeOrigin), step),
   tick: () => ({ levels: levels(), playing: advance(), live: !params.has("skip") }),
   play: ({ sound }) => {
     const found = sounds.find((item) => item.id === sound)!;

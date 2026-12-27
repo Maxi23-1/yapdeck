@@ -13,7 +13,7 @@ import type {
   Voice,
 } from "./api";
 import { call, listen, type FileDrop } from "./bridge";
-import { setLanguage, t, type Key } from "./i18n.svelte";
+import { hurryLanguage, setLanguage, t, type Key } from "./i18n.svelte";
 import { PALETTE, hashColor, paint } from "./palette";
 
 export type Page = "sounds" | "editor" | "voices" | "mixer" | "discover" | "settings";
@@ -34,6 +34,10 @@ const SILENT: Levels = {
 class App {
   version = $state("");
   platform = $state<Boot["platform"]>("windows");
+  portable = $state(false);
+  timing = false;
+  /** False for a moment after the start, while the system is still being asked for its devices. */
+  looked = $state(true);
   sounds = $state.raw<Sound[]>([]);
   collections = $state.raw<Collection[]>([]);
   voices = $state.raw<Voice[]>([]);
@@ -132,16 +136,25 @@ export function describe(error: unknown): string {
 }
 
 /** Runs a command and turns a failure into a message. Resolves to undefined if it failed. */
+let working = 0;
+
+/** Whether something was asked for and is not done yet. */
+export const isWorking = () => working > 0;
+
 export async function attempt<T>(work: Promise<T>): Promise<T | undefined> {
+  working++;
   try {
     return await work;
   } catch (error) {
     if ((error as AppError)?.kind !== "declined") toast(describe(error), { tone: "bad" });
     return undefined;
+  } finally {
+    working--;
   }
 }
 
 export async function start() {
+  hurryLanguage();
   const boot = await call("boot");
   Object.assign(app, {
     version: boot.version,
@@ -156,6 +169,8 @@ export async function start() {
     voice: boot.voice,
     mixer: boot.mixer,
     update: boot.update,
+    portable: boot.portable,
+    timing: boot.timing,
   });
   applySettings(boot.settings);
   await setLanguage(boot.settings.language);
@@ -192,6 +207,19 @@ export async function start() {
   document.addEventListener("visibilitychange", wake);
   matchMedia("(prefers-color-scheme: light)").addEventListener("change", applyLook);
   wake();
+  if (!boot.devices.inputs.length && !boot.devices.outputs.length) lookForDevices();
+}
+
+/** The app was faster than the system, which takes its time with devices right after the start. */
+async function lookForDevices() {
+  app.looked = false;
+  try {
+    app.devices = await call("devices");
+    app.mic = await call("mic_status");
+  } catch {
+    // The settings ask again.
+  }
+  app.looked = true;
 }
 
 /** Takes the new state of a sound, or adds it if it is new. */
@@ -228,15 +256,17 @@ function wake() {
 async function poll() {
   try {
     const { levels, playing, live } = await call("tick");
+    const { levels: before } = app;
     const fall = (now: number, before: number) => Math.max(now, before * 0.72);
     app.levels = {
       ...levels,
-      mic: fall(levels.mic, app.levels.mic),
-      voice: fall(levels.voice, app.levels.voice),
-      sounds: fall(levels.sounds, app.levels.sounds),
-      monitor: fall(levels.monitor, app.levels.monitor),
+      mic: fall(levels.mic, before.mic),
+      voice: fall(levels.voice, before.voice),
+      sounds: fall(levels.sounds, before.sounds),
+      monitor: fall(levels.monitor, before.monitor),
     };
-    app.playing = playing;
+    // An empty list that replaces an empty list would still redraw every pad.
+    if (playing.length || app.playing.length) app.playing = playing;
     if (live !== app.mic.live) app.mic = { ...app.mic, live };
   } catch {
     // The next tick tries again.

@@ -19,20 +19,21 @@
     progress = 0;
     await attempt(call("install_update"));
     progress = null;
+    if (app.portable) onclose();
   }
 </script>
 
 <Modal title={t("update.title", { version: app.update?.version ?? "" })} width={480} onclose={() => progress === null && onclose()}>
   {#if app.update?.notes}<p class="notes" dir="auto">{app.update.notes}</p>{/if}
-  <p class="dim">{progress === null ? t("update.about") : t("update.working")}</p>
-  {#if progress !== null}
+  <p class="dim">{app.portable ? t("update.portable") : progress === null ? t("update.about") : t("update.working")}</p>
+  {#if progress !== null && !app.portable}
     <div class="bar" role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-valuemin="0" aria-valuemax="100" aria-label={t("update.now")}>
       <i style:width="{progress * 100}%"></i>
     </div>
   {/if}
   {#snippet footer()}
     <button class="btn bare" disabled={progress !== null} onclick={onclose}>{t("update.later")}</button>
-    <button class="btn main" disabled={progress !== null} onclick={install}><Icon name="download" />{t("update.now")}</button>
+    <button class="btn main" disabled={progress !== null} onclick={install}><Icon name="download" />{t(app.portable ? "update.download" : "update.now")}</button>
   {/snippet}
 </Modal>
 

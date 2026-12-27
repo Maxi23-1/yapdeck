@@ -14,7 +14,10 @@
   let resolving = $state(false);
   const owned = $derived(new Set(app.sounds.map((sound) => sound.source?.url).filter(Boolean)));
 
-  onMount(() => void finder.start());
+  onMount(() => {
+    finder.start();
+    return () => finder.close();
+  });
 
   const submit = () => (finder.isLink ? openLink() : finder.submit());
 

@@ -49,8 +49,16 @@ export function systemLanguage(): string {
   return "en";
 }
 
+const HINT = "language";
+
+/** Fetches the language of the last time while the settings are still on their way. */
+export function hurryLanguage() {
+  files[`../i18n/${localStorage.getItem(HINT) ?? systemLanguage()}.json`]?.();
+}
+
 export async function setLanguage(code: string | null) {
   const wanted = code && code in LANGUAGES ? code : systemLanguage();
+  localStorage.setItem(HINT, wanted);
   const load = files[`../i18n/${wanted}.json`] as (typeof files)[string] | undefined;
   // English fills any gap, so a missing translation never shows a raw key.
   current.messages = load ? { ...english, ...(await load()).default } : english;
