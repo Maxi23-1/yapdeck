@@ -1,6 +1,6 @@
 <script lang="ts">
   import { call } from "../lib/bridge";
-  import { clock, language, maybe, number, t, tn } from "../lib/i18n.svelte";
+  import { clock, language, maybe, number, t } from "../lib/i18n.svelte";
   import { app, attempt, playingTitle, saveSettings, soundColor, toggleHearSelf, toggleVoice, trySettings } from "../lib/state.svelte";
   import Bars from "./Bars.svelte";
   import Icon from "./Icon.svelte";

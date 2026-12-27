@@ -9,6 +9,7 @@
 
   const TABS: [Page, Key][] = [
     ["sounds", "tab.sounds"],
+    ["editor", "tab.editor"],
     ["voices", "tab.voices"],
     ["mixer", "tab.mixer"],
     ["discover", "tab.discover"],

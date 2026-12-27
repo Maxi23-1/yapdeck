@@ -258,7 +258,7 @@
 {/if}
 
 {#if picked}
-  <EffectSheet name={nameOf(picked)} value={picked.effect} level={picked.level} onchange={(voice) => attempt(call("set_program_effect", { id: picked.id, voice }))} onclose={() => (picking = null)} />
+  <EffectSheet title={t("mixer.effectFor", { name: nameOf(picked) })} about={t("mixer.effectAbout")} value={picked.effect} level={picked.level} onchange={(voice) => attempt(call("set_program_effect", { id: picked.id, voice }))} onclose={() => (picking = null)} />
 {/if}
 
 <style>

@@ -15,6 +15,7 @@
   import PackSheet from "./components/PackSheet.svelte";
   import { call, listen, onFileDrop } from "./lib/bridge";
   import { t } from "./lib/i18n.svelte";
+  import { isDraggingOut } from "./lib/drag";
   import { openPaths } from "./lib/paths";
   import { app } from "./lib/state.svelte";
   import Discover from "./views/Discover.svelte";
@@ -29,6 +30,9 @@
 
   onMount(() => {
     onFileDrop((event) => {
+      // Our own sounds, on their way to another program.
+      if (isDraggingOut()) return;
+      if (app.dropper && !app.sheet) return app.dropper(event);
       dropping = event.type === "over";
       if (event.type === "drop") openPaths(event.paths);
     });
@@ -47,6 +51,7 @@
     <Titlebar />
     <main>
       {#if app.page === "sounds"}<Sounds />
+      {:else if app.page === "editor"}{#await import("./studio/StudioPage.svelte") then { default: StudioPage }}<StudioPage />{/await}
       {:else if app.page === "voices"}<Voices />
       {:else if app.page === "mixer"}<Mixer />
       {:else if app.page === "discover"}<Discover />

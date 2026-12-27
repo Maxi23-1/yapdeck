@@ -3,6 +3,7 @@
 import type { Boot, Commands, EffectSpec, Events, Levels, MixerProgram, Playing, Settings, Sound, Voice } from "./api";
 import presets from "../../../crates/dsp/presets/voices.json";
 import clips from "../../../crates/dsp/presets/clips.json";
+import { studioTable } from "./mockStudio";
 
 const params = new URLSearchParams(location.search);
 
@@ -51,7 +52,7 @@ let sounds: Sound[] = Array.from({ length: amount }, (_, at) => {
     collections, favorite: at % 7 === 0, volume: 1, mode: null, solo: false, target: null,
     hotkey: at < 9 ? `Numpad${at + 1}` : at === 11 ? "Ctrl+Shift+KeyH" : null, edit: null,
     source: at % 3 ? null : { id: "myinstants", url: "https://www.myinstants.com/", author: null, license: null },
-    added: 1e12 - at * 1000, plays: (at * 13) % 40, lastPlayed: null,
+    added: 1e12 - at * 1000, plays: (at * 13) % 40, lastPlayed: null, project: null, before: null,
   };
 });
 const collections = [
@@ -124,6 +125,10 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
     playing = [...playing.filter((item) => item.sound !== sound), { id: nextId++, sound, position: 0, duration: found.duration, paused: false, looping: false, at: now() }];
     emit("playing", advance());
   },
+  ...studioTable((duration, position) => {
+    playing = [...playing.filter((item) => item.sound !== "studio"), { id: nextId++, sound: "studio", position, duration, paused: false, looping: false, at: now() - position }];
+    emit("playing", advance());
+  }),
   stop: ({ id }) => { playing = playing.filter((item) => item.id !== id); emit("playing", advance()); },
   pause: ({ id, paused }) => { playing = playing.map((item) => (item.id === id ? { ...item, paused } : item)); emit("playing", advance()); },
   stop_all: () => { playing = []; emit("playing", []); },
@@ -133,7 +138,7 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
   set_voice: ({ id }) => { voice = { ...voice, current: id, on: id !== "clean" }; emit("voice", voice); },
   set_voice_on: ({ on }) => { voice = { ...voice, on }; emit("voice", voice); },
   set_hear_self: ({ on }) => { voice = { ...voice, hearSelf: on }; emit("voice", voice); },
-  sources: () => [["myinstants", "MyInstants"], ["youtube", "YouTube"], ["soundcloud", "SoundCloud"], ["voicemod", "Voicemod"], ["youtubemusic", "YouTube Music"], ["deezer", "Deezer"]].map(([id, name]) => ({ id, name, hasTrending: true })),
+  sources: () => [["myinstants", "MyInstants"], ["youtube", "YouTube"], ["soundcloud", "SoundCloud"], ["voicemod", "Voicemod"], ["youtubemusic", "YouTube Music"], ["spotify", "Spotify"], ["tidal", "TIDAL"], ["deezer", "Deezer"]].map(([id, name]) => ({ id, name, hasTrending: true })),
   search: ({ source, page }) => ({ hits: Array.from({ length: 20 }, (_, at) => hit(at + page * 20, source)), next: page < 5 ? page + 1 : null }),
   trending: ({ source, page }) => ({ hits: Array.from({ length: 20 }, (_, at) => hit(at + page * 20, source)), next: page < 5 ? page + 1 : null }),
   draft_from_hit: ({ hit }) => ({ id: "draft", title: hit.title, duration: 8, bars: bars(4), source: null }),

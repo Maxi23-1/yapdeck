@@ -134,10 +134,6 @@
   "collection.remove": "Прибрати з «{name}»",
   "collection.share": "Поділитися підбіркою",
 
-  "dock.more_one": "і ще {count}",
-  "dock.more_few": "і ще {count}",
-  "dock.more_many": "і ще {count}",
-  "dock.more_other": "і ще {count}",
   "volume.me": "Звуки, для тебе",
   "volume.meAbout": "Гучність звуків у навушниках.",
   "volume.others": "Звуки, для інших",

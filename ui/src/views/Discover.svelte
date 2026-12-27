@@ -1,207 +1,102 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import type { AppError, Draft, SoundHit, SourceId, SourceInfo } from "../lib/api";
+  import type { SoundHit } from "../lib/api";
   import { call } from "../lib/bridge";
+  import { Finder, keyOf, orTools } from "../lib/finder.svelte";
   import { clock, t } from "../lib/i18n.svelte";
   import { PALETTE, hashColor } from "../lib/palette";
   import { app, attempt, describe, toast } from "../lib/state.svelte";
   import Icon from "../components/Icon.svelte";
+  import SourceIcon from "../components/SourceIcon.svelte";
   import ToolsCard from "../components/ToolsCard.svelte";
 
-  const COLORS: Record<SourceId, number> = {
-    youtube: 0, soundcloud: 1, myinstants: 2, voicemod: 6, youtubemusic: 9, deezer: 7, link: 3,
-  };
-
-  let sources = $state.raw<SourceInfo[]>([]);
-  let source = $state<SourceId>("myinstants");
-  let query = $state("");
-  /** What the results on screen answer: a search, or "" for what is popular. */
-  let asked = $state("");
-  let hits = $state.raw<SoundHit[]>([]);
-  let next = $state<number | null>(null);
-  let loading = $state(false);
-  let failure = $state<AppError | null>(null);
+  const finder = new Finder();
   let resolving = $state(false);
-  let busy = $state<Record<string, "try" | "edit" | "add" | "done">>({});
-  let request = 0;
-  /** Sounds that were tried out, so that adding one does not download it again. */
-  const tried = new Map<string, Draft>();
-
-  const info = $derived(sources.find((item) => item.id === source));
-  const isLink = $derived(/^(https?:\/\/|www\.)\S+$/i.test(query.trim()) || /^[\w-]+\.(com|be|link)\/\S+$/i.test(query.trim()));
   const owned = $derived(new Set(app.sounds.map((sound) => sound.source?.url).filter(Boolean)));
-  const keyOf = (hit: SoundHit) => `${hit.source}:${hit.id}`;
 
-  onMount(async () => {
-    sources = (await attempt(call("sources"))) ?? [];
-    load();
-  });
+  onMount(() => void finder.start());
 
-  async function load(page = 1) {
-    const mine = ++request;
-    loading = true;
-    failure = null;
-    if (page === 1) hits = [];
-    try {
-      const found = asked
-        ? await call("search", { source, query: asked, page })
-        : info?.hasTrending
-          ? await call("trending", { source, page })
-          : { hits: [], next: null };
-      if (mine !== request) return;
-      const known = new Set(hits.map(keyOf));
-      hits = [...hits, ...found.hits.filter((hit) => !known.has(keyOf(hit)))];
-      next = found.next;
-    } catch (error) {
-      if (mine === request) failure = error as AppError;
-    } finally {
-      if (mine === request) loading = false;
-    }
-  }
-
-  let timer: ReturnType<typeof setTimeout>;
-  function typed() {
-    clearTimeout(timer);
-    if (isLink) return;
-    timer = setTimeout(submit, 450);
-  }
-
-  function submit() {
-    clearTimeout(timer);
-    if (isLink) return openLink();
-    if (query.trim() === asked) return;
-    asked = query.trim();
-    load();
-  }
+  const submit = () => (finder.isLink ? openLink() : finder.submit());
 
   async function openLink() {
     if (resolving) return;
     resolving = true;
-    const found = await attempt(orTools(call("resolve_link", { url: query.trim() }), openLink));
+    const found = await attempt(orTools(call("resolve_link", { url: finder.query.trim() }), openLink));
     resolving = false;
     if (!found) return;
-    query = "";
+    finder.query = "";
     const only = found.tracks.length === 1 ? found.tracks[0].hit : null;
     if (found.kind === "single" && only) edit(only);
     else app.sheet = { type: "import", source: found };
   }
 
-  /** Offers the missing download instead of only saying that there is one, and then goes on. */
-  async function orTools<T>(work: Promise<T>, retry: () => void): Promise<T> {
-    try {
-      return await work;
-    } catch (error) {
-      if ((error as AppError)?.kind !== "needsTools") throw error;
-      app.sheet = { type: "tools", retry };
-      throw { kind: "declined" } satisfies AppError;
-    }
-  }
-
-  async function fetchDraft(hit: SoundHit): Promise<Draft> {
-    const known = tried.get(keyOf(hit));
-    if (known) return known;
-    const draft = await call("draft_from_hit", { hit });
-    tried.set(keyOf(hit), draft);
-    return draft;
-  }
-
-  /** The editor and the library take a draft over, so it cannot be used again. */
-  async function takeDraft(hit: SoundHit): Promise<Draft> {
-    const draft = await fetchDraft(hit);
-    tried.delete(keyOf(hit));
-    return draft;
-  }
-
-  async function run(hit: SoundHit, step: "try" | "edit" | "add", work: () => Promise<unknown>) {
-    const key = keyOf(hit);
-    if (busy[key] && busy[key] !== "done") return;
-    busy[key] = step;
-    const again = () => void run(hit, step, work);
-    const result = await attempt(orTools(work().then(() => true), again));
-    if (result && step === "add") busy[key] = "done";
-    else delete busy[key];
-  }
-
   const tryOnce = (hit: SoundHit) =>
-    run(hit, "try", async () => {
-      const draft = await fetchDraft(hit);
+    finder.run(hit, "try", async () => {
+      const draft = await finder.draft(hit);
       await call("play_draft", { id: draft.id, toOthers: app.settings.route !== "off" });
     });
 
   const edit = (hit: SoundHit) =>
-    run(hit, "edit", async () => {
-      app.sheet = { type: "draft", draft: await takeDraft(hit) };
+    finder.run(hit, "edit", async () => {
+      app.sheet = { type: "draft", draft: await finder.take(hit) };
     });
 
   const add = (hit: SoundHit) =>
-    run(hit, "add", async () => {
-      const { id } = await takeDraft(hit);
+    finder.run(hit, "add", async () => {
+      const { id } = await finder.take(hit);
       const sound = await call("add_draft", { id, options: {} });
       toast(t("sounds.added", { title: sound.title }));
     });
-
-  /** Loads the next page when the end of the list scrolls into view. */
-  function more(node: HTMLElement) {
-    const watcher = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting && next && !loading) load(next);
-    });
-    watcher.observe(node);
-    return () => watcher.disconnect();
-  }
 
   const SERVICES = ["Spotify", "YouTube", "Apple Music", "SoundCloud", "Deezer", "Tidal"];
 </script>
 
 <div class="page">
   <div class="hero">
-    <label class={["find", { link: isLink }]}>
-      <Icon name={isLink ? "link" : "search"} size={22} />
+    <label class={["find", { link: finder.isLink }]}>
+      <Icon name={finder.isLink ? "link" : "search"} size={22} />
       <!-- svelte-ignore a11y_autofocus -->
-      <input bind:value={query} oninput={typed} onkeydown={(event) => event.key === "Enter" && submit()} placeholder={t("discover.placeholder")} aria-label={t("discover.placeholder")} spellcheck="false" autofocus />
-      {#if isLink}
+      <input bind:value={finder.query} oninput={() => finder.typed()} onkeydown={(event) => event.key === "Enter" && submit()} placeholder={t("discover.placeholder")} aria-label={t("discover.placeholder")} spellcheck="false" autofocus />
+      {#if finder.isLink}
         <button class="btn main small" disabled={resolving} onclick={openLink}>{resolving ? t("discover.opening") : t("discover.openLink")}</button>
-      {:else if query}
-        <button class="btn icon small bare" aria-label={t("action.clear")} onclick={() => ((query = ""), submit())}><Icon name="close" /></button>
+      {:else if finder.query}
+        <button class="btn icon small bare" aria-label={t("action.clear")} onclick={() => ((finder.query = ""), submit())}><Icon name="close" /></button>
       {/if}
     </label>
     <p class="dim small-text">{t("discover.services", { list: SERVICES.join(", ") })}</p>
   </div>
 
   <div class="sources" role="tablist" aria-label={t("discover.sources")}>
-    {#each sources as item (item.id)}
+    {#each finder.sources as item (item.id)}
       <button
         class="chip"
         role="tab"
-        aria-selected={source === item.id}
-        onclick={() => {
-          source = item.id;
-          load();
-        }}><i style:background={PALETTE[COLORS[item.id]]}></i>{item.name}</button
-      >
+        aria-selected={finder.source === item.id}
+        onclick={() => finder.choose(item.id)}><SourceIcon id={item.id} size={17} />{item.name}</button>
     {/each}
   </div>
 
   <div class="results">
-    {#if !asked && hits.length}<h2>{t("discover.popular", { source: info?.name ?? "" })}</h2>{/if}
+    {#if !finder.asked && finder.hits.length}<h2>{t("discover.popular", { source: finder.info?.name ?? "" })}</h2>{/if}
 
-    {#if failure?.kind === "needsTools"}
-      <ToolsCard onready={() => load()} />
-    {:else if failure}
+    {#if finder.failure?.kind === "needsTools"}
+      <ToolsCard onready={() => finder.load()} />
+    {:else if finder.failure}
       <div class="message">
-        <h2>{describe(failure)}</h2>
+        <h2>{describe(finder.failure)}</h2>
         <p class="dim">{t("discover.failedHint")}</p>
-        <button class="btn" onclick={() => load()}><Icon name="reset" />{t("action.retry")}</button>
+        <button class="btn" onclick={() => finder.load()}><Icon name="reset" />{t("action.retry")}</button>
       </div>
-    {:else if !loading && !hits.length}
+    {:else if !finder.loading && !finder.hits.length}
       <div class="message">
-        <h2>{asked ? t("discover.nothing", { query: asked }) : t("discover.start", { source: info?.name ?? "" })}</h2>
-        <p class="dim">{asked ? t("discover.nothingHint") : t("discover.startHint")}</p>
+        <h2>{finder.asked ? t("discover.nothing", { query: finder.asked }) : t("discover.start", { source: finder.info?.name ?? "" })}</h2>
+        <p class="dim">{finder.asked ? t("discover.nothingHint") : t("discover.startHint")}</p>
       </div>
     {/if}
 
     <div class="list">
-      {#each hits as hit (keyOf(hit))}
-        {const state = $derived(busy[keyOf(hit)])}
+      {#each finder.hits as hit (keyOf(hit))}
+        {const state = $derived(finder.busy[keyOf(hit)])}
         {const have = $derived(state === "done" || owned.has(hit.pageUrl))}
         <article>
           <button class={["cover", { loading: state === "try" }]} aria-label={t("discover.tryOnce", { title: hit.title })} onclick={() => tryOnce(hit)} style:background-color={PALETTE[hashColor(hit.title)]} style:background-image={hit.thumbnail ? `url("${encodeURI(hit.thumbnail)}")` : undefined}>
@@ -210,7 +105,7 @@
           <div class="grow">
             <strong class="clip" dir="auto">{hit.title}</strong>
             <span class="dim small-text clip num">
-              {[hit.duration ? clock(hit.duration) : null, hit.author, hit.license].filter(Boolean).join("  ·  ") || info?.name}
+              {[hit.duration ? clock(hit.duration) : null, hit.author, hit.license].filter(Boolean).join("  ·  ") || finder.info?.name}
             </span>
           </div>
           <button class="btn icon small bare" aria-label={t("discover.edit")} title={t("discover.edit")} disabled={!!state && state !== "done"} onclick={() => edit(hit)}>
@@ -221,11 +116,11 @@
           </button>
         </article>
       {/each}
-      {#if loading}
-        {#each { length: hits.length ? 3 : 14 } as _, at (at)}<div class="ghost" style:--at={at}></div>{/each}
+      {#if finder.loading}
+        {#each { length: finder.hits.length ? 3 : 14 } as _, at (at)}<div class="ghost" style:--at={at}></div>{/each}
       {/if}
     </div>
-    {#if next && !failure}{#key hits.length}<div {@attach more} style:height="1px"></div>{/key}{/if}
+    {#if finder.next && !finder.failure}{#key finder.hits.length}<div {@attach finder.more} style:height="1px"></div>{/key}{/if}
   </div>
 </div>
 
@@ -279,11 +174,6 @@
     flex-wrap: wrap;
     gap: 2px;
     padding: 0 20px 8px;
-  }
-  .sources i {
-    width: 10px;
-    height: 10px;
-    border-radius: 4px;
   }
   .results {
     flex: 1;

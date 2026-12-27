@@ -22,7 +22,6 @@ export interface Carried {
   duration: number | null;
   x: number;
   y: number;
-  drop: (at: number | null, track: Id | null) => void;
 }
 
 /** Everything a volume, speed, effect or fade is changed on. */

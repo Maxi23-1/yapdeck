@@ -115,8 +115,6 @@
   "collection.delete": "Sammlung löschen",
   "collection.remove": "Aus {name} entfernen",
   "collection.share": "Sammlung teilen",
-  "dock.more_one": "und {count} weitere",
-  "dock.more_other": "und {count} weitere",
   "volume.me": "Sounds, für dich",
   "volume.meAbout": "Wie laut die Sounds in deinen Kopfhörern sind.",
   "volume.others": "Sounds, für andere",

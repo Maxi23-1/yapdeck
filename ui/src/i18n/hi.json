@@ -124,8 +124,6 @@
   "collection.remove": "{name} से हटाएँ",
   "collection.share": "संग्रह साझा करें",
 
-  "dock.more_one": "और {count} और",
-  "dock.more_other": "और {count} और",
   "volume.me": "आवाज़ें, तुम्हारे लिए",
   "volume.meAbout": "तुम्हारे हेडफ़ोन में आवाज़ें कितनी तेज़ हैं।",
   "volume.others": "आवाज़ें, दूसरों के लिए",

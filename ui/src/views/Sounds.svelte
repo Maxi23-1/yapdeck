@@ -3,10 +3,12 @@
   import type { Collection, Id, PlayMode, Sound } from "../lib/api";
   import { call, pickSavePath } from "../lib/bridge";
   import { number, t, tn, type Key } from "../lib/i18n.svelte";
+  import { dragOut, isOutside } from "../lib/drag";
   import { openMenu, type MenuItem } from "../lib/menu.svelte";
   import { keyLabel } from "../lib/keys";
   import { PALETTE } from "../lib/palette";
-  import { app, attempt, deleteSounds, describe, dismiss, patchSound, press, saveSettings, toast, toasts } from "../lib/state.svelte";
+  import { openPaths } from "../lib/paths";
+  import { app, attempt, deleteSounds, describe, dismiss, openEditor, patchSound, press, saveSettings, toast, toasts } from "../lib/state.svelte";
   import BulkPanel from "../components/BulkPanel.svelte";
   import Grid from "../components/Grid.svelte";
   import Icon from "../components/Icon.svelte";
@@ -216,6 +218,15 @@
     if (path) await attempt(call("export_sounds", { ids, path }));
   }
 
+  /** As files, to be pasted into any other program. */
+  async function copyFiles(ids: Id[]) {
+    if (await attempt(call("copy_sounds", { ids }).then(() => true))) toast(tn("sound.copied", ids.length));
+  }
+
+  async function restore(sound: Sound) {
+    if (await attempt(call("restore_original", { id: sound.id }))) toast(t("sound.restored", { title: sound.title }));
+  }
+
   async function share(item: Collection) {
     const path = await pickSavePath(item.name.replace(/[<>:"/\\|?*]/g, "_"), "yappack");
     if (path && (await attempt(call("share_sounds", { ids: [], collection: item.id, path }).then(() => true)))) toast(t("share.done"));
@@ -296,6 +307,7 @@
         note: now.hotkey ? keyLabel(now.hotkey) : undefined,
         run: () => (app.sheet = { type: "hotkey", sound: sound.id }),
       },
+      { label: t("sound.openEditor"), icon: "wave", run: () => openEditor(sound.id) },
       { label: t("sound.trim"), icon: "scissors", run: () => (app.sheet = { type: "edit", sound: sound.id }) },
       {
         label: now.favorite ? t("sound.unfavorite") : t("sound.favorite"),
@@ -315,7 +327,9 @@
           run: () => patchSound(sound.id, { mode }),
         })),
       },
-      { label: t("action.export"), icon: "upload", divided: true, run: () => exportSounds([sound.id]) },
+      ...(now.before ? [{ label: t("sound.restore"), icon: "reset" as const, run: () => restore(now) }] : []),
+      { label: t("sound.copyFile"), icon: "copy", divided: true, note: "Ctrl C", run: () => copyFiles([sound.id]) },
+      { label: t("action.export"), icon: "upload", run: () => exportSounds([sound.id]) },
       { label: t("sound.reveal"), icon: "external", run: () => attempt(call("reveal_sound", { id: sound.id })) },
       { label: t("action.delete"), icon: "trash", danger: true, divided: true, run: () => removal([sound.id]) },
     ];
@@ -351,6 +365,7 @@
         run: () => change(ids, { favorite: !loved }),
       },
       { label: t("sound.duplicate"), icon: "copy", divided: true, run: () => duplicate(ids) },
+      { label: t("sound.copyFile"), icon: "copy", note: "Ctrl C", run: () => copyFiles(ids) },
       { label: t("action.export"), icon: "upload", run: () => exportSounds(ids) },
       ...(picked.some((sound) => sound.hotkey) ? [{ label: t("bulk.removeHotkeys"), icon: "keyboard" as const, run: () => change(ids, { hotkey: null }) }] : []),
       { label: t("action.delete"), icon: "trash", danger: true, divided: true, run: () => removal(ids) },
@@ -410,16 +425,23 @@
     const dragged = selected.has(sound.id) ? ids : [sound.id];
     const move = (event: PointerEvent) => {
       if (!drag && Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 9) return;
+      if (isOutside(event)) {
+        stop();
+        return void dragOut(call("share_files", { ids: dragged }));
+      }
       const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-shelf]");
       drag = { ids: dragged, x: event.clientX, y: event.clientY, over: target?.dataset.shelf ?? null };
     };
-    const end = () => {
+    const stop = () => {
       removeEventListener("pointermove", move);
       removeEventListener("pointerup", end);
+      setTimeout(() => (drag = null));
+    };
+    const end = () => {
+      stop();
       if (!drag) return;
       // The pad under the pointer must not play when the drag ends on it.
       addEventListener("click", (event) => event.stopPropagation(), { capture: true, once: true });
-      setTimeout(() => (drag = null));
       const to = app.collectionById.get(drag.over ?? "");
       if (to) assign(drag.ids, to, true);
     };
@@ -440,6 +462,12 @@
     if ((event.ctrlKey || event.metaKey) && event.code === "KeyA") {
       event.preventDefault();
       selectAll();
+    } else if ((event.ctrlKey || event.metaKey) && event.code === "KeyC" && (ids.length || opened)) {
+      event.preventDefault();
+      copyFiles(ids.length ? ids : [opened!]);
+    } else if ((event.ctrlKey || event.metaKey) && event.code === "KeyV") {
+      event.preventDefault();
+      call("studio_clipboard").then(({ files }) => void (files.length && openPaths(files))).catch(() => {});
     } else if ((event.ctrlKey || event.metaKey) && event.code === "KeyF") {
       event.preventDefault();
       search?.focus();

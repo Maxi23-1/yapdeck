@@ -7,7 +7,6 @@
   import { t } from "../lib/i18n.svelte";
   import { openMenu, type MenuItem } from "../lib/menu.svelte";
   import { paint } from "../lib/palette";
-  import { app } from "../lib/state.svelte";
   import { GAP, RULER, STRIP, TOP_LEVEL, drawClip, drawOverview, drawRuler, prepare, readTheme } from "./draw";
   import * as edit from "./edit";
   import { studio } from "./studio.svelte";
@@ -16,7 +15,6 @@
 
   let { menu }: { menu: (at: number, clip: Clip | null) => MenuItem[] } = $props();
 
-  let area = $state<HTMLElement | null>(null);
   let canvas = $state<HTMLCanvasElement | null>(null);
   let over = $state<HTMLCanvasElement | null>(null);
   let mini = $state<HTMLCanvasElement | null>(null);
@@ -55,15 +53,6 @@
     return () => watcher.disconnect();
   });
   const theme = $derived.by(() => (void themeVersion, readTheme()));
-
-  /** Paints at most once a frame, however much changes. */
-  function painter(paint: () => void) {
-    let frame = 0;
-    return () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(paint);
-    };
-  }
 
   $effect(() => {
     const { tracks, clips, from, scale, width, height, lines } = studio;
@@ -700,7 +689,7 @@
         </div>
       </div>
     </div>
-    <div class="lanes" id="lanes" bind:this={area} {@attach size}>
+    <div class="lanes" id="lanes" {@attach size}>
       <canvas bind:this={canvas} aria-hidden="true"></canvas>
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <canvas

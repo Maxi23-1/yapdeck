@@ -115,8 +115,6 @@
   "collection.delete": "Verzameling verwijderen",
   "collection.remove": "Uit {name} halen",
   "collection.share": "Verzameling delen",
-  "dock.more_one": "en {count} meer",
-  "dock.more_other": "en {count} meer",
   "volume.me": "Geluiden, voor jou",
   "volume.meAbout": "Hoe hard de geluiden in je koptelefoon staan.",
   "volume.others": "Geluiden, voor anderen",

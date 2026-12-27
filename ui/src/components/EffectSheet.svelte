@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Picking a voice whose effects a program goes through. It stays open, to try one after another.
+  // Picking a voice for its effects. It stays open, to try one after another.
   import type { Id, Voice } from "../lib/api";
   import { maybe, t } from "../lib/i18n.svelte";
   import { app } from "../lib/state.svelte";
@@ -8,14 +8,15 @@
   import Yapper from "./Yapper.svelte";
 
   let {
-    name,
+    title,
+    about,
     value,
     level,
     onchange,
     onclose,
   }: {
-    /** Of the program. */
-    name: string;
+    title: string;
+    about: string;
     value: Id | null;
     /** Peak right now, 0 to 1. The chosen creature sings along. */
     level: number;
@@ -32,11 +33,11 @@
   );
 </script>
 
-<Modal title={t("mixer.effectFor", { name })} width={720} tall {onclose}>
+<Modal {title} width={720} tall {onclose}>
   {#snippet top()}
     <div class="top">
       <input class="field" placeholder={t("voices.search")} aria-label={t("voices.search")} spellcheck="false" bind:value={query} />
-      <p class="dim small-text">{t("mixer.effectAbout")}</p>
+      <p class="dim small-text">{about}</p>
     </div>
   {/snippet}
   <div class="grid" role="radiogroup" aria-label={t("mixer.effect")}>

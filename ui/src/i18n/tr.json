@@ -115,8 +115,6 @@
   "collection.delete": "Koleksiyonu sil",
   "collection.remove": "{name} içinden çıkar",
   "collection.share": "Koleksiyonu paylaş",
-  "dock.more_one": "ve {count} tane daha",
-  "dock.more_other": "ve {count} tane daha",
   "volume.me": "Sesler, senin için",
   "volume.meAbout": "Sesler kulaklığında ne kadar yüksek.",
   "volume.others": "Sesler, başkaları için",

@@ -124,8 +124,6 @@
   "collection.remove": "{name} থেকে সরান",
   "collection.share": "সংগ্রহ শেয়ার করো",
 
-  "dock.more_one": "আরও {count}টি",
-  "dock.more_other": "আরও {count}টি",
   "volume.me": "শব্দ, তোমার জন্য",
   "volume.meAbout": "হেডফোনে শব্দ কতটা জোরে শোনাবে।",
   "volume.others": "শব্দ, অন্যদের জন্য",

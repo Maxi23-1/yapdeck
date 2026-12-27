@@ -11,7 +11,7 @@ import type {
   Sound,
   Voice,
 } from "./api";
-import { call, listen } from "./bridge";
+import { call, listen, type FileDrop } from "./bridge";
 import { setLanguage, t, type Key } from "./i18n.svelte";
 import { PALETTE, hashColor, paint } from "./palette";
 
@@ -54,6 +54,10 @@ class App {
   settingsSection = $state<string>("audio");
   /** The dialog on top, if any. */
   sheet = $state<Sheet | null>(null);
+  /** The sound that the sound editor is to open next. */
+  editing = $state<Id | null>(null);
+  /** A page that takes dropped files itself. */
+  dropper: ((event: FileDrop) => void) | null = null;
   imports = $state.raw<ImportProgress | null>(null);
   update = $state.raw<import("./api").Update | null>(null);
 
@@ -281,6 +285,12 @@ export async function saveSettings(patch: Partial<Settings>) {
 }
 
 // Library helpers
+
+/** Opens a sound in the sound editor. */
+export function openEditor(id: Id) {
+  app.editing = id;
+  app.page = "editor";
+}
 
 export function soundColor(sound: Pick<Sound, "id" | "color" | "collections">): string {
   if (sound.color !== null) return PALETTE[sound.color % PALETTE.length];

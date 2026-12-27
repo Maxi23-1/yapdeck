@@ -73,14 +73,15 @@ export async function pickSavePath(name: string, extension: string): Promise<str
 }
 
 /** Files dragged onto the window. The webview hides their paths, so the shell reports them. */
-export async function onFileDrop(
-  handle: (event: { type: "over" | "leave" } | { type: "drop"; paths: string[] }) => void,
-) {
+export type FileDrop = { type: "leave" } | { type: "over"; x: number; y: number } | { type: "drop"; x: number; y: number; paths: string[] };
+
+export async function onFileDrop(handle: (event: FileDrop) => void) {
   if (!inApp) return;
   const { getCurrentWebview } = await import("@tauri-apps/api/webview");
   await getCurrentWebview().onDragDropEvent(({ payload }) => {
-    if (payload.type === "drop") handle({ type: "drop", paths: payload.paths });
-    else if (payload.type === "leave") handle({ type: "leave" });
-    else handle({ type: "over" });
+    if (payload.type === "leave") return handle({ type: "leave" });
+    const [x, y] = [payload.position.x / devicePixelRatio, payload.position.y / devicePixelRatio];
+    if (payload.type === "drop") handle({ type: "drop", x, y, paths: payload.paths });
+    else handle({ type: "over", x, y });
   });
 }

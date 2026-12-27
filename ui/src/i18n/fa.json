@@ -124,8 +124,6 @@
   "collection.remove": "حذف از {name}",
   "collection.share": "اشتراک‌گذاری مجموعه",
 
-  "dock.more_one": "و {count} مورد دیگر",
-  "dock.more_other": "و {count} مورد دیگر",
   "volume.me": "صداها، برای تو",
   "volume.meAbout": "بلندی صداها در هدفون‌ات.",
   "volume.others": "صداها، برای دیگران",

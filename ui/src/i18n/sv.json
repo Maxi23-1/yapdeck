@@ -115,8 +115,6 @@
   "collection.delete": "Ta bort samling",
   "collection.remove": "Ta bort från {name}",
   "collection.share": "Dela samling",
-  "dock.more_one": "och {count} till",
-  "dock.more_other": "och {count} till",
   "volume.me": "Ljud, för dig",
   "volume.meAbout": "Hur högt ljuden är i dina hörlurar.",
   "volume.others": "Ljud, för andra",

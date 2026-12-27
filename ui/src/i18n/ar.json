@@ -144,12 +144,6 @@
   "collection.remove": "إزالة من {name}",
   "collection.share": "مشاركة المجموعة",
 
-  "dock.more_zero": "و{count} أخرى",
-  "dock.more_one": "و{count} أخرى",
-  "dock.more_two": "و{count} أخرى",
-  "dock.more_few": "و{count} أخرى",
-  "dock.more_many": "و{count} أخرى",
-  "dock.more_other": "و{count} أخرى",
   "volume.me": "الأصوات، لك",
   "volume.meAbout": "مستوى الأصوات في سماعات الرأس.",
   "volume.others": "الأصوات، للآخرين",
