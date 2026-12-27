@@ -96,9 +96,10 @@ impl App {
         let folder = yapdeck_sources::stems_ready(&self.paths.root);
         let folder = folder.ok_or_else(|| AppError::new("stems", "not downloaded"))?;
         // On a thread of its own, because its helpers take over how urgent it is.
+        let slot = &mut *splitter;
         let work = || -> Result<Option<Parts>> {
             yapdeck_engine::work_quietly();
-            let (splitter, _) = match &mut *splitter {
+            let (splitter, _) = match slot {
                 Some(ready) => ready,
                 empty => {
                     let fresh = Splitter::open(&folder, Device::Auto).map_err(cannot)?;
