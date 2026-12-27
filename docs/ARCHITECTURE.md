@@ -115,6 +115,18 @@ drawn once into tiles for a few fixed zoom levels and stretched in between (`til
 the same with ten pieces and with hundreds. The line that shows what is playing is an element of its own, and
 moving it paints nothing.
 
+A clip has three lines over time: volume, filter (`sweep`) and bass. Mixes and drops are made of nothing else than
+these lines, cuts and a few recordings, so whatever they do can be changed by hand afterwards
+(`crates/studio/src/dj`). `mix` and `drop` are plain functions: a project and what `crates/beat` knows about its
+songs go in, another project comes out, with recipes for the recordings it still needs (`sounds.rs`: risers, rolls,
+impacts, a stretch that glides from one tempo to another, a few beats played by the mixer itself). Beats are laid
+over each other by fitting a line through all of them, not only at the first. A song that comes in parts, or was cut
+into pieces, is found again by where its recording would begin (`tune.rs`).
+
+`app/src/studio_dj.rs` listens to the songs, makes these recordings and gives the project back without opening it.
+The window decides whether to keep it (`ui/src/studio/dj`). It remembers what the project was before, so another
+style is worked out from there and takes the place of the last step, and undo always leads back to the start.
+
 ## The decks
 
 `crates/dj` has two layers. The `Rig` knows nothing about sound cards: it takes actions and makes blocks of 128

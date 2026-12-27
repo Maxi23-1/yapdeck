@@ -76,8 +76,11 @@ class StudioDj {
     else studio.commit(next);
   }
 
-  /** Runs something slow. The result does not count if somebody went on working meanwhile. */
-  async #work<T>(label: Key, work: () => Promise<T>): Promise<T | undefined> {
+  /**
+   * Runs something slow. The result does not count if somebody went on working meanwhile. `split` is
+   * offered when a song has to be in parts for it.
+   */
+  async #work<T>(label: Key, work: () => Promise<T>, split?: () => void): Promise<T | undefined> {
     const turn = ++this.#turn;
     studio.settle();
     studio.busy = label;
@@ -90,7 +93,7 @@ class StudioDj {
       toast(t("studio.dj.changed"));
     } catch (error) {
       if (turn !== this.#turn) return;
-      if ((error as AppError).kind === "needsParts") toast(describe(error), { action: { label: t("studio.dj.takeApart"), run: () => this.show("split") } });
+      if (split && (error as AppError).kind === "needsParts") toast(describe(error), { action: { label: t("studio.dj.takeApart"), run: split } });
       else toast(describe(error), { tone: "bad" });
     } finally {
       if (turn === this.#turn) studio.busy = null;
@@ -122,11 +125,27 @@ class StudioDj {
 
   async #mix(before: Track[], row: Id[], joins: Join[], active: number, again: boolean) {
     const project = this.#before(before);
-    const made = await this.#work("studio.dj.mixing", () => call("studio_mix", { project, row, joins, names: this.#names() }));
+    const made = await this.#work("studio.dj.mixing", () => call("studio_mix", { project, row, joins, names: this.#names() }), () => this.#splitFirst(before, row, joins));
     if (!made) return;
     this.active = active;
     this.#keep(made.project, { kind: "mix", before, row, joins, made: made.joins }, again);
     this.again();
+  }
+
+  /** Splits the songs whose singers are to stay, and mixes the row after that. */
+  #splitFirst(before: Track[], row: Id[], joins: Join[]) {
+    // As it was before the mix, whose lines and cuts would only be in the way.
+    if (this.done?.before === before) studio.undo();
+    if (studio.tracks !== before) return void toast(t("studio.dj.changed"));
+    const songs = row.map((id) => this.whole.find((song) => song.ids.includes(id))!);
+    const singing = joins.flatMap(({ style }, at) => (style === "singer" ? [songs[at]] : []));
+    this.show("split");
+    this.split(singing, () => {
+      const now = songs.map((song) => this.whole.find((other) => other.media === song.media && Math.abs(other.start - song.start) < 0.01));
+      if (!now.every((song) => song !== undefined)) return;
+      this.show("mix");
+      this.#mix(studio.tracks, now.map((song, at) => (at ? song.first.id : song.last.id)), joins, Math.max(0, joins.findIndex(({ style }) => style === "singer")), false);
+    });
   }
 
   /** Mixes two songs, with whatever style fits best unless there is a wish. */
@@ -221,12 +240,12 @@ class StudioDj {
 
   // Taking songs apart
 
-  /** Asks for the download first if it is missing. */
-  async split(songs: Song[]) {
+  /** Asks for the download first if it is missing. `then` follows if all of them could be split. */
+  async split(songs: Song[], then?: () => void) {
     const ready = await attempt(call("dj_stems_ready"));
     if (ready === undefined) return;
     if (!ready) {
-      this.asking = () => this.split(songs);
+      this.asking = () => this.split(songs, then);
       this.show("split");
       return;
     }
@@ -251,7 +270,8 @@ class StudioDj {
       studio.commit(apart.project);
       done++;
     }
-    if (done) toast(tn("studio.dj.splitDone", done));
+    if (then && done === wanted.length) then();
+    else if (done) toast(tn("studio.dj.splitDone", done));
   }
 
   #unsplit(media: Id) {

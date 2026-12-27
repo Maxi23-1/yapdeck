@@ -180,6 +180,20 @@ where only the noise is heard and press **This part is the noise**.
 **Karaoke** and **Only the singer** use the difference between both sides of a recording. They work on most songs
 from a studio and not on recordings that sound the same on both sides, such as voice messages.
 
+### DJ
+
+Put songs one after the other and press **DJ** (or **D**). Everything here is made of normal pieces and lines, so you
+can move and change it afterwards, and one **Ctrl+Z** takes it back.
+
+| | |
+|---|---|
+| **Mix** | One song flows into the next, right on the beat. **Mix all** does a whole row. Try the ten styles, they replace each other. The round button where two songs meet does the same |
+| **Drop** | Tension, a breath of silence, and it hits: at the cursor, or at one of the good places marked with a flag. The arrows move it by one bar |
+| **Mashup** | Two to four songs become a new one, with the same choices as on the DJ page. It comes back as tracks |
+| **Parts** | Takes a song apart into voice, drums, bass and music, each on its own track |
+
+**V** shows the lines that a mix has drawn: volume, filter and bass.
+
 **Save** puts the result back into the sound, and **Go back to the original** in its menu undoes that even weeks
 later. The arrow next to it saves a new sound or a file on your computer. Projects are kept by themselves, and
 the editor opens the last one.
