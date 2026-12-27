@@ -1,12 +1,14 @@
 // The open project: what is selected, every change with its undo, and playback. The window owns the
 // project and sends it whole after each change; the Rust side plays and saves it.
 
-import type { AddMedia, Clip, Id, Media, Project, Sound, Tool, Track } from "../lib/api";
+import type { AddMedia, AppError, Clip, Events, Id, Media, Project, Sound, Tool, Track } from "../lib/api";
 import { call, listen } from "../lib/bridge";
 import { t, tn, type Key } from "../lib/i18n.svelte";
 import { PALETTE } from "../lib/palette";
 import { STUDIO, app, attempt, describe, needStrongFilter, toast } from "../lib/state.svelte";
 import * as edit from "./edit";
+import { tiles } from "./tiles";
+import { View } from "./view.svelte";
 import { waves } from "./waves.svelte";
 
 export interface Range {
@@ -31,6 +33,8 @@ export type Scope = "clips" | "track" | "all";
 export type Shape = Pick<Clip, "speed" | "pitch" | "reverse" | "effects">;
 
 const MOST_STEPS = 300;
+/** Remembers whether the side panel is open. */
+const PANEL = "studio.panel";
 
 class Studio {
   project = $state.raw<Project | null>(null);
@@ -47,19 +51,18 @@ class Studio {
   /** Shows the volume line of every clip. */
   lines = $state(false);
   panel = $state<"sounds" | "adjust">("sounds");
+  panelOpen = $state(localStorage.getItem(PANEL) !== "closed");
   scope = $state<Scope>("clips");
   /** What is being worked on, to say so. */
   busy = $state<Key | null>(null);
   /** Recordings that are still being added. */
   adding = $state(0);
   carried = $state.raw<Carried | null>(null);
+  /** What the pointer is over, for the hint. */
+  pointed = $state<"wave" | "name" | null>(null);
   recording = $state.raw<{ at: number; since: number } | null>(null);
 
-  /** First second on screen, seconds to pixels, and size of the lanes. */
-  from = $state(0);
-  scale = $state(60);
-  width = $state(800);
-  height = $state(300);
+  readonly view = new View(() => this.length);
 
   #past = $state.raw<Project[]>([]);
   #future = $state.raw<Project[]>([]);
@@ -72,6 +75,10 @@ class Studio {
   #copying: Promise<unknown> = Promise.resolve();
   /** Where to go back to when playing ends by itself. */
   #started: number | null = null;
+  /** Where the last playing began. */
+  #from = 0;
+  /** How long recordings turned out to be, in seconds. */
+  #lengths = new Map<Id, number>();
   #unlisten: (() => void) | null = null;
 
   tracks = $derived(this.project?.tracks ?? []);
@@ -79,7 +86,11 @@ class Studio {
   empty = $derived(this.tracks.every((track) => !track.clips.length));
   canUndo = $derived(this.#past.length > 0);
   canRedo = $derived(this.#future.length > 0);
-  playing = $derived(app.playing.find((item) => item.sound === STUDIO) ?? null);
+  playing = $derived.by(() => {
+    const item = app.playing.find((item) => item.sound === STUDIO);
+    // Until the first report comes in, the position is zero wherever it began.
+    return item ? { ...item, position: item.position || this.#from } : null;
+  });
   /** The library sound that saving changes. */
   sound = $derived(this.project?.sound ? (app.byId.get(this.project.sound) ?? null) : null);
   media = $derived(new Map(this.project?.media.map((media) => [media.id, media])));
@@ -96,16 +107,43 @@ class Studio {
 
   /** For when the page opens: with a sound of the library, or with what was there before. */
   async load(sound: Id | null) {
-    this.#unlisten ??= await listen("media", ({ name, ready }) => {
-      if (ready) waves.arrived(name);
-      else if (this.media.has(name)) toast(t("error.unsupported"), { tone: "bad" });
-    });
+    this.#unlisten ??= await listen("media", (news) => this.#hear(news));
     if (sound) await this.start(sound);
     else if (!this.loaded) {
       const project = await attempt(call("studio_current"));
       if (!this.project) this.#enter(project ?? null);
       this.loaded = true;
     }
+  }
+
+  /** Recordings can be worked with while they are still being decoded. */
+  #hear({ name, state, duration }: Events["media"]) {
+    if (state !== "failed") waves.arrived(name, state === "ready");
+    if (state === "ready") {
+      this.#lengths.set(name, duration);
+      this.#correct(name, duration);
+    } else if (state === "failed" && this.media.has(name)) {
+      toast(t("error.unsupported"), { tone: "bad" });
+      this.setTracks(this.tracks.map((track) => (track.clips.some((clip) => clip.media === name) ? { ...track, clips: track.clips.filter((clip) => clip.media !== name) } : track)));
+    }
+  }
+
+  /** The file did not tell the exact length. This is no change of the user, so no step of undo has the old one. */
+  #correct(id: Id, duration: number) {
+    const known = this.media.get(id)?.duration;
+    if (known === undefined || Math.abs(known - duration) < 1e-4) return;
+    const right = (project: Project): Project => ({
+      ...project,
+      media: project.media.map((media) => (media.id === id ? { ...media, duration } : media)),
+      tracks: project.tracks.map((track) =>
+        track.clips.some((clip) => clip.media === id) ? { ...track, clips: track.clips.map((clip) => (clip.media === id ? edit.remeasure(clip, known, duration) : clip)) } : track,
+      ),
+    });
+    this.#past = this.#past.map(right);
+    this.#future = this.#future.map(right);
+    this.#before &&= right(this.#before);
+    this.project = right(this.project!);
+    this.send();
   }
 
   /** Opens another project, or none, once `work` has it. */
@@ -118,7 +156,7 @@ class Studio {
   }
 
   #enter(project: Project | null) {
-    waves.forget();
+    this.forgetPictures();
     this.project = project;
     this.#past = this.#future = [];
     this.#before = null;
@@ -128,7 +166,20 @@ class Studio {
     this.cursor = 0;
     this.#started = null;
     this.panel = project?.tracks.length ? this.panel : "sounds";
-    this.fit();
+    this.view.fit();
+  }
+
+  /** Pictures of the sounds are only of use while they are on screen. */
+  forgetPictures() {
+    waves.forget();
+    tiles.forget();
+  }
+
+  /** Opens the side panel, or closes it. */
+  showPanel(panel: "sounds" | "adjust" | null) {
+    if (panel) this.panel = panel;
+    this.panelOpen = !!panel;
+    localStorage.setItem(PANEL, panel ? "open" : "closed");
   }
 
   start = (sound: Id | null = null) => this.#switch(() => call("studio_new", { sound }));
@@ -390,7 +441,7 @@ class Studio {
     this.setTracks(kept.map((track) => (range && !range.tracks.has(track.id) ? track : { ...track, clips: edit.shift(track.clips, -first) })));
     this.select(ids);
     this.go(0);
-    this.fit();
+    this.view.fit(true);
   }
 
   silence() {
@@ -501,8 +552,11 @@ class Studio {
   place(media: Media, { at, track, paste, color }: { at?: number | null; track?: Id | null; paste?: boolean; color?: number } = {}): Clip {
     const project = this.project!;
     const first = this.empty;
+    media = { ...media, duration: this.#lengths.get(media.id) ?? media.duration };
     const clip = edit.newClip(media, first && at == null ? 0 : Math.max(0, at ?? this.cursor));
-    this.project = { ...project, media: [...project.media, media], name: project.name || media.name };
+    // The same recording can be added more than once.
+    const known = project.media.some((other) => other.id === media.id);
+    this.project = { ...project, media: known ? project.media : [...project.media, media], name: project.name || media.name };
     if (paste && !first) {
       this.insert([{ ...this.makeTrack(), clips: [{ ...clip, start: 0 }] }], clip.length);
       return clip;
@@ -515,8 +569,8 @@ class Studio {
     const tracks = to >= 0 ? this.tracks.with(to, { ...this.tracks[to], clips: [...this.tracks[to].clips, clip] }) : [...this.tracks, { ...make(), clips: [clip] }];
     this.setTracks(edit.settle(tracks, new Set([clip.id]), make));
     this.select([clip.id]);
-    if (first) this.fit();
-    else this.show(clip.start, edit.endOf(clip));
+    if (first) this.view.fit();
+    else this.view.show(clip.start, edit.endOf(clip));
     return clip;
   }
 
@@ -533,12 +587,23 @@ class Studio {
     }
   }
 
+  /** Without a microphone the way out is in the settings. */
+  async #listened<T>(work: Promise<T>): Promise<T | undefined> {
+    try {
+      return await work;
+    } catch (error) {
+      const { kind } = error as AppError;
+      const run = () => ((app.settingsSection = "audio"), (app.page = "settings"));
+      toast(describe(error), { tone: "bad", ...(kind === "noMic" || kind === "micSilent" ? { action: { label: t("tab.settings"), run } } : {}) });
+    }
+  }
+
   async record() {
     if (this.recording) {
       const { at } = this.recording;
       this.recording = null;
       this.stop();
-      const draft = await attempt(call("stop_recording"));
+      const draft = await this.#listened(call("stop_recording"));
       if (!draft) return;
       const media = await this.add({ type: "draft", id: draft.id }, { at });
       call("drop_draft", { id: draft.id }).catch(() => {});
@@ -546,7 +611,7 @@ class Studio {
       return;
     }
     if (!this.project && !(await this.start())) return;
-    if (!(await attempt(call("start_recording").then(() => true)))) return;
+    if (!(await this.#listened(call("start_recording").then(() => true)))) return;
     this.recording = { at: this.empty ? 0 : this.cursor, since: performance.now() };
     // The rest plays along, but only for whoever records.
     if (!this.empty && this.cursor < this.length) this.play({ quiet: true });
@@ -721,7 +786,8 @@ class Studio {
     if (!range && from >= this.length - 0.02) from = 0;
     const region = range ?? (this.looping ? { from: 0, to: this.length } : null);
     this.#started = range ? range.from : from;
-    this.cursor = from;
+    this.#from = this.cursor = from;
+    this.view.attend();
     await this.flush();
     await attempt(call("studio_play", { at: from, from: region?.from ?? null, to: region?.to ?? null, looped: this.looping, toOthers: this.toOthers && !quiet }));
   }
@@ -751,39 +817,6 @@ class Studio {
   go(at: number) {
     this.cursor = Math.max(0, edit.whole(at));
     if (this.playing && !this.recording) this.play({ at: this.cursor });
-  }
-
-  // View
-
-  get least() {
-    return this.width / Math.max(4, this.length * 1.5 + 4);
-  }
-
-  /** Everything on screen, with some room to add more. */
-  fit() {
-    this.from = 0;
-    this.scale = this.width / Math.max(2, this.length * 1.06);
-  }
-
-  /** Zooms by a factor and keeps the moment at `x` where it is. */
-  zoom(by: number, x = (this.cursor - this.from) * this.scale) {
-    const anchor = x >= 0 && x <= this.width ? x : this.width / 2;
-    const moment = this.from + anchor / this.scale;
-    this.scale = Math.min(24000, Math.max(this.least, this.scale * by));
-    this.scroll(moment - anchor / this.scale);
-  }
-
-  scroll(to: number) {
-    const last = Math.max(0, this.length + (this.width / this.scale) * 0.6 - this.width / this.scale);
-    this.from = Math.min(Math.max(0, to), Math.max(last, 0));
-  }
-
-  /** Brings a stretch into view if it is not. */
-  show(from: number, to = from) {
-    const seen = this.width / this.scale;
-    if (from >= this.from && to <= this.from + seen) return;
-    if (to - from > seen) this.scale = Math.max(this.least, this.width / ((to - from) * 1.15));
-    this.scroll(from - (this.width / this.scale) * 0.1);
   }
 }
 

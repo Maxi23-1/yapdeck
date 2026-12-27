@@ -445,6 +445,8 @@
   "error.io": "No se pudo leer o guardar el archivo.",
   "error.other": "Algo salió mal.",
   "error.incompatible": "Este micrófono no permite la conexión directa.",
+  "error.noMic": "No se encontró ningún micrófono. Conecta uno o elige otro en Ajustes.",
+  "error.micSilent": "Tu micrófono no envió ningún sonido. Revisa que no esté silenciado, que sea el elegido en Ajustes y que tu sistema deje usarlo a las apps.",
   "problem.hotkey": "El atajo {detail} lo usa otro programa.",
   "problem.playback": "No se pudo reproducir un sonido.",
   "problem.output": "No se pudieron abrir tus audífonos o altavoces.",

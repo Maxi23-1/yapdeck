@@ -462,6 +462,8 @@
   "error.io": "The file could not be read or saved.",
   "error.other": "Something went wrong.",
   "error.incompatible": "This mic does not allow a direct connection.",
+  "error.noMic": "No mic was found. Plug one in, or choose another one in Settings.",
+  "error.micSilent": "Your mic sent no sound. Check that it is not muted, that the right one is chosen in Settings, and that your system lets apps use it.",
   "problem.hotkey": "The hotkey {detail} is taken by another program.",
   "problem.playback": "A sound could not be played.",
   "problem.output": "Your headphones or speakers could not be opened.",

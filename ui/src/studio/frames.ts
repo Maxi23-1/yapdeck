@@ -49,3 +49,5 @@ export function paintNow(on: object) {
 }
 
 export const isStill = () => document.documentElement.dataset.motion === "off" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+export const forgetPaint = (on: object) => void paints.delete(on);

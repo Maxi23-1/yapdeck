@@ -410,7 +410,7 @@ export interface RemoteInfo {
 }
 
 export interface AppError {
-  /** offline, timeout, blocked, notFound, needsTools, unsupported, changed, io, declined, incompatible, other */
+  /** offline, timeout, blocked, notFound, needsTools, unsupported, changed, io, declined, incompatible, noMic, micSilent, other */
   kind: string;
   detail?: string;
 }
@@ -578,8 +578,9 @@ export interface Commands {
   studio_set: [{ project: Project }, void];
   studio_projects: [{}, ProjectInfo[]];
   studio_delete: [{ id: Id }, void];
+  /** Decoding goes on in the background, see the "media" event. Until then the duration may be a little off. */
   studio_add: [{ from: AddMedia }, Media];
-  /** Three bytes for every 256 samples: lowest, highest (both signed) and average level. */
+  /** Three bytes for every 256 samples: lowest, highest (both signed) and average level. Of what is decoded already. */
   studio_overview: [{ media: Id }, ArrayBuffer];
   /** `count` pairs of 16-bit numbers: lowest and highest. */
   studio_detail: [{ media: Id; from: number; to: number; count: number }, ArrayBuffer];
@@ -709,8 +710,8 @@ export interface Events {
   mic: MicStatus;
   mixer: MixerState;
   import: ImportProgress;
-  /** A recording of the open project was decoded, or could not be. */
-  media: { name: string; ready: boolean };
+  /** A recording of the open project is being decoded, or one at another speed is ready. `duration` is what there is so far. */
+  media: { name: string; state: "growing" | "ready" | "failed"; duration: number };
   opened: null;
   tools: number;
   filter: number;

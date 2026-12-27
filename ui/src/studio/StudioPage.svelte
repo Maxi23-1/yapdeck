@@ -15,7 +15,6 @@
   import SaveSheet from "./SaveSheet.svelte";
   import { studio } from "./studio.svelte";
   import Timeline from "./Timeline.svelte";
-  import { waves } from "./waves.svelte";
 
   let timeline = $state<ReturnType<typeof Timeline> | null>(null);
   let projects = $state.raw<ProjectInfo[]>([]);
@@ -39,8 +38,7 @@
       studio.carried = null;
       studio.settle();
       flush();
-      // The pictures of the sounds are only of use here.
-      waves.forget();
+      studio.forgetPictures();
     };
   });
   // Another sound was chosen while the page was open already.
@@ -149,6 +147,9 @@
     ];
   }
 
+  /** Around the cursor, if that is on screen. */
+  const zoom = (by: number) => studio.view.zoom(by, (studio.cursor - studio.view.from) * studio.view.scale);
+
   function areaMenu(_at: number, _clip: Clip | null): MenuItem[] {
     if (selected) return more();
     return [
@@ -180,9 +181,9 @@
         KeyS: save,
         KeyO: addFiles,
         KeyE: () => studio.split(),
-        Equal: () => studio.zoom(1.5),
-        Minus: () => studio.zoom(1 / 1.5),
-        Digit0: () => studio.fit(),
+        Equal: () => zoom(1.5),
+        Minus: () => zoom(1 / 1.5),
+        Digit0: () => studio.view.fit(true),
       };
       if (keys[event.code]) act(keys[event.code]);
       return;
@@ -195,25 +196,25 @@
     }
     // A focused slider keeps its arrows.
     if (target instanceof HTMLInputElement && event.code.startsWith("Arrow")) return;
-    const nudge = (by: number) => studio.go(studio.cursor + (by * (event.shiftKey ? 60 : 6)) / studio.scale);
+    const nudge = (by: number) => studio.go(studio.cursor + (by * (event.shiftKey ? 60 : 6)) / studio.view.scale);
     const keys: Record<string, () => unknown> = {
       Space: () => studio.toggle(),
       KeyS: () => studio.split(),
       KeyL: () => (studio.looping = !studio.looping),
       KeyR: () => studio.record(),
       KeyV: () => (studio.lines = !studio.lines),
-      KeyF: () => studio.fit(),
+      KeyF: () => studio.view.fit(true),
       Delete: () => studio.delete(event.shiftKey ? !studio.range : !!studio.range),
       Backspace: () => studio.delete(event.shiftKey ? !studio.range : !!studio.range),
       Escape: () => studio.setRange(null),
-      Home: () => (studio.go(0), studio.scroll(0)),
-      End: () => (studio.go(studio.length), studio.show(studio.length)),
+      Home: () => (studio.go(0), studio.view.glide(0)),
+      End: () => (studio.go(studio.length), studio.view.show(studio.length)),
       ArrowLeft: () => nudge(-1),
       ArrowRight: () => nudge(1),
-      Equal: () => studio.zoom(1.5),
-      NumpadAdd: () => studio.zoom(1.5),
-      Minus: () => studio.zoom(1 / 1.5),
-      NumpadSubtract: () => studio.zoom(1 / 1.5),
+      Equal: () => zoom(1.5),
+      NumpadAdd: () => zoom(1.5),
+      Minus: () => zoom(1 / 1.5),
+      NumpadSubtract: () => zoom(1 / 1.5),
     };
     if (keys[event.code]) act(keys[event.code]);
   }
@@ -268,9 +269,9 @@
       </div>
 
       <div class="group">
-        {@render tool("minus", t("studio.zoomOut"), "-", () => studio.zoom(1 / 1.5))}
-        {@render tool("fit", t("studio.zoomFit"), "F", () => studio.fit())}
-        {@render tool("plus", t("studio.zoomIn"), "+", () => studio.zoom(1.5))}
+        {@render tool("minus", t("studio.zoomOut"), "-", () => zoom(1 / 1.5))}
+        {@render tool("fit", t("studio.zoomFit"), "F", () => studio.view.fit(true))}
+        {@render tool("plus", t("studio.zoomIn"), "+", () => zoom(1.5))}
       </div>
 
       <div class="save">
