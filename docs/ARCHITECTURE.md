@@ -52,6 +52,17 @@ Yapdeck never edits the settings of another program.
 
 If the app stops answering, the component fades back to the plain microphone.
 
+If the component stays silent instead, the app listens to the microphone itself for what it needs: recording,
+hearing yourself and the level meter. The component takes over again as soon as it delivers
+(`Turns` in `crates/engine/src/mic.rs`).
+
+## Threads that audio waits for
+
+The device callbacks and the thread that fills their buffers ask Windows for its *Pro Audio* priority
+(`crates/engine/src/priority.rs`), so that a busy window or game does not make them late. The buffers of the
+editor are short, because changes should be heard at once. If one runs dry all the same, more is made ahead of
+time from then on. Long work, such as decoding, runs at the lowest priority.
+
 ## Noise suppression
 
 `crates/engine/src/noise.rs` puts three open-source filters behind one interface that takes 10 ms at 48 kHz:
@@ -69,14 +80,22 @@ A project (`crates/studio/src/project.rs`) only says what goes where: clips poin
 and nothing that is done to them changes a file. The window owns the project, keeps its history and sends it
 whole after every change, so undo is a list of earlier projects.
 
-Recordings are decoded once to files in the cache, next to an overview that the waveforms are drawn from. The
-mixer (`mixer.rs`) reads the stretches it needs while it plays, so an hour of audio costs no more memory than a
-second. Clips, tracks and the mix can all have effects. Each stage reads ahead by the lag of its own effects,
+Recordings are decoded once to files in the cache, next to an overview that the waveforms are drawn from. They
+are named after a hash of the original file, so the same recording is never decoded twice and a changed one is
+never mistaken for it (very large files skip the hash and get a name of their own). They stay for the next time, up to 1 GB, and those not used for longest go first
+(`Store::tidy`). What is decoded already can be heard and seen while the rest is on its way. The mixer
+(`mixer.rs`) reads the stretches it needs while it plays, so an hour of audio costs no more memory than a second.
+A thread of its own fetches the next seconds from the disk, so a slow one is not heard. Clips, tracks and the mix can all have effects. Each stage reads ahead by the lag of its own effects,
 which keeps everything in time. A change while it plays builds the new arrangement and blends into it. Exporting
 runs the same mixer without waiting for the clock.
 
 Another speed or pitch is rendered in the background and kept in the cache; until it is ready, a rough version
 plays. The project is dropped from memory when the window closes, and the page is only loaded when it is opened.
+
+The timeline is a canvas that is only painted when something changed (`ui/src/studio/frames.ts`). Waveforms are
+drawn once into tiles for a few fixed zoom levels and stretched in between (`tiles.ts`), so moving around costs
+the same with ten pieces and with hundreds. The line that shows what is playing is an element of its own, and
+moving it paints nothing.
 
 ## Files for other programs
 
