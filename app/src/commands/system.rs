@@ -5,9 +5,10 @@ use crate::{
     mixer::MixerState,
     model::{Collection, Settings, Sound, Voice},
     patch::Patch,
-    paths::folder_size,
+    paths::{folder_size, is_portable},
     profiles::{running_programs as list_programs, Program},
     remote::RemoteInfo,
+    timing,
     updates::{self, Available},
     util::lock,
     voices::VoiceState,
@@ -34,13 +35,18 @@ pub struct Boot {
     voice: VoiceState,
     mixer: MixerState,
     update: Option<Available>,
+    /// Everything is next to the program, which the user updates by hand.
+    portable: bool,
+    /// Somebody measures how long the start takes.
+    timing: bool,
 }
 
 #[command]
 pub async fn boot(handle: AppHandle) -> Result<Boot> {
     slowly(handle, |app| {
-        // On Windows the list is kept up to date, once the first look at the system is done.
-        if cfg!(not(windows)) || app.mic.devices().outputs.is_empty() {
+        // On Windows the list is kept up to date. While the first look at the system is still going
+        // on, the window shows everything else and asks for it afterwards.
+        if cfg!(not(windows)) {
             app.refresh_devices();
         }
         let library = lock(&app.library).clone();
@@ -58,9 +64,17 @@ pub async fn boot(handle: AppHandle) -> Result<Boot> {
             voice: app.voice_state(),
             mixer: app.mixer_state(),
             update: app.updates.found(),
+            portable: is_portable(),
+            timing: timing::is_on(),
         })
     })
     .await
+}
+
+/// A step of the page and when it was reached, in milliseconds since 1970.
+#[command]
+pub fn mark_time(step: String, at: u64) {
+    timing::mark_at(&step, at);
 }
 
 #[command]

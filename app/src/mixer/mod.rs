@@ -18,7 +18,7 @@ use std::sync::{
     Mutex,
 };
 #[cfg(windows)]
-pub use system::{listeners, stand_guard};
+pub use system::{listeners, processes, stand_guard};
 use system::{Desk, Effect};
 
 /// The loudest a program can be, for you and for others.

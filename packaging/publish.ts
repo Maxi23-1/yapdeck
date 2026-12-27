@@ -33,6 +33,10 @@ for (const [platform, build] of Object.entries<{ url: string }>(latest.platforms
 for (const platform of ["windows-x86_64", "darwin-aarch64", "darwin-x86_64", "linux-x86_64"]) {
   if (!latest.platforms[platform]) throw new Error(`nothing for ${platform}`);
 }
+// The app cannot do without these, but people download them by hand and nothing else would notice.
+for (const file of [`Yapdeck_${latest.version}_x64-setup.exe`, `Yapdeck_${latest.version}_x64-portable.zip`]) {
+  if (!names.has(file)) throw new Error(`${file} is missing`);
+}
 latest.notes = summary;
 await writeFile(file, JSON.stringify(latest, null, 2));
 

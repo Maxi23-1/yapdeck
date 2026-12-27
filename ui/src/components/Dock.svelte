@@ -18,6 +18,7 @@
   const status = $derived.by(() => {
     const { route } = app.settings;
     if (app.mixer.micMuted) return { text: t("mic.muted"), muted: true };
+    if (!app.looked) return { text: "" };
     if (route === "off") return { text: t("mic.off"), fix: true };
     if (route === "direct" && !app.mic.attached) return { text: t("mic.notConnected"), fix: true };
     if (route === "direct" && app.mic.outdated) return { text: t("mic.outdated"), fix: true };

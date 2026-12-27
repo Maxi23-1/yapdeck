@@ -1,5 +1,6 @@
 <script lang="ts">
   // The user's sounds and the services, next to the timeline. Everything can be dragged onto it.
+  import { onDestroy } from "svelte";
   import type { Id, Sound, SoundHit, SourceId } from "../lib/api";
   import { call } from "../lib/bridge";
   import { dragOut, isOutside } from "../lib/drag";
@@ -28,6 +29,8 @@
       .filter((sound) => (shelf === "all" || (shelf === "favorites" ? sound.favorite : sound.collections.includes(shelf))) && words.every((word) => plain(sound.title).includes(word)))
       .sort((a, b) => b.added - a.added);
   });
+
+  onDestroy(() => finder.close());
 
   // The names of the services are known from the start, but nothing is asked of them before that.
   $effect(() => {

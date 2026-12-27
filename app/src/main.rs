@@ -34,13 +34,16 @@ mod share;
 mod store;
 mod studio;
 mod talk;
+mod timing;
 mod tray;
+mod trouble;
 mod updates;
 mod util;
 mod voices;
 mod window;
 
 fn main() {
+    timing::begin();
     let arguments: Vec<String> = std::env::args().collect();
     #[cfg(windows)]
     if let Some(code) = yapdeck_mic_setup::run_from_args(&arguments) {

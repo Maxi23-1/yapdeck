@@ -41,6 +41,10 @@
     gap: 8px;
     pointer-events: none;
   }
+  /* Clear of the bar that floats over the sounds. */
+  :global(body:has([data-selection-bar])) .toasts {
+    bottom: 156px;
+  }
   .toasts:popover-open {
     display: grid;
   }

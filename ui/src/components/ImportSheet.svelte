@@ -170,7 +170,7 @@
       <button class="btn" onclick={onclose}>{t("import.background")}</button>
     {:else if progress}
       {#if progress.failed.length}<button class="btn" onclick={retry}>{t("action.retry")}</button>{/if}
-      <button class="btn main" onclick={() => ((app.page = "sounds"), close())}>{t("import.show")}</button>
+      <button class="btn main" onclick={() => ((app.page = "sounds"), close())}>{t(app.settings.onboarded ? "import.show" : "action.done")}</button>
     {:else}
       <span class="dim grow">{t("import.chosen", { count: chosen, total: rows.length })}</span>
       <button class="btn bare" onclick={onclose}>{t("action.cancel")}</button>

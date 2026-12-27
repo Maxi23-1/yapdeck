@@ -57,6 +57,20 @@ jobs:
           generateReleaseNotes: true
           updaterJsonPreferNsis: true
           uploadWorkflowArtifacts: ${{ github.ref_type != 'tag' }}
+      - name: Pack the portable version
+        if: matrix.system == 'windows'
+        run: bun packaging/portable.ts
+      - uses: actions/upload-artifact@v4
+        if: matrix.system == 'windows' && github.ref_type != 'tag'
+        with:
+          name: portable
+          path: target/bundle/*-portable.zip
+      - name: Attach it to the draft release
+        if: matrix.system == 'windows' && github.ref_type == 'tag'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" target/bundle/*-portable.zip --clobber
 
   stream-deck:
     needs: build

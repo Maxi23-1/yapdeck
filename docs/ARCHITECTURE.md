@@ -17,6 +17,11 @@ ui               Svelte front end.
 integrations     Stream Deck plugin.
 ```
 
+The page is made of pieces that are loaded when they are opened, and only the sounds are there from the
+start. While the window is open but nobody uses it, the browser engine is asked to save memory. If it has
+grown far beyond what it took at first, the page is loaded again and goes back to where it was, unless that
+could lose something (`app/src/window/idle.rs`, `ui/src/lib/rest.ts`).
+
 ## Audio rules
 
 - Everything inside the engine is `f32` at 48 kHz.

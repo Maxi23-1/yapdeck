@@ -13,6 +13,7 @@
   import Grid from "../components/Grid.svelte";
   import Icon from "../components/Icon.svelte";
   import Pad from "../components/Pad.svelte";
+  import SelectionBar, { type BarAction } from "../components/SelectionBar.svelte";
   import SoundPanel from "../components/SoundPanel.svelte";
 
   type Shelf = "all" | "favorites" | "unsorted" | Id;
@@ -25,6 +26,8 @@
   let selected = $state.raw<Set<Id>>(new Set());
   /** Switched on from the toolbar. Choosing any sound has the same effect. */
   let choosing = $state(false);
+  /** The panel for the selected sounds was asked for. It stays until it is closed. */
+  let editing = $state(false);
   let anchor: Id | null = null;
   let opened = $state<Id | null>(null);
   let search = $state<HTMLInputElement | null>(null);
@@ -33,7 +36,7 @@
   const picked = $derived(selected.size ? app.sounds.filter((sound) => selected.has(sound.id)) : []);
   const ids = $derived(picked.map((sound) => sound.id));
   const selecting = $derived(choosing || picked.length > 0);
-  const panel = $derived(picked.length > 1 ? "bulk" : opened && app.byId.has(opened) ? "sound" : null);
+  const panel = $derived(editing && picked.length ? "bulk" : opened && app.byId.has(opened) ? "sound" : null);
 
   const SIZES = { small: [138, 80], medium: [166, 118], large: [224, 162] } as const;
   const list = $derived(app.settings.padStyle === "list");
@@ -87,8 +90,15 @@
 
   const everything = $derived(selecting && shown.every((sound) => selected.has(sound.id)));
 
-  function select(sound: Sound, event: MouseEvent) {
+  /** The panel of one sound becomes that of all the selected ones, so that nothing moves. */
+  function gather() {
+    if (panel === "sound") editing = true;
     opened = null;
+  }
+
+  function select(sound: Sound, event: MouseEvent) {
+    const first = !selecting;
+    gather();
     const next = new Set(selected);
     if (event.shiftKey && anchor) {
       const ids = shown.map((item) => item.id);
@@ -99,10 +109,25 @@
       anchor = sound.id;
     }
     selected = next;
+    if (!next.size) editing = false;
+    if (first) uncover(sound.id);
   }
 
-  const clear = () => (selected = new Set());
-  const selectAll = () => ((opened = null), (selected = new Set([...selected, ...shown.map((sound) => sound.id)])));
+  const still = () => app.settings.reduceMotion || matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /** The bar floats over the lowest pads. If the one that was just chosen is below it, it makes way. */
+  function uncover(id: Id) {
+    tick().then(() => {
+      const bar = section?.querySelector("[data-selection-bar]")?.getBoundingClientRect();
+      const pad = section?.querySelector(`[data-sound="${CSS.escape(id)}"]`)?.getBoundingClientRect();
+      if (!bar || !pad || pad.right < bar.left || pad.left > bar.right) return;
+      const over = pad.bottom + 12 - bar.top;
+      if (over > 0) section?.querySelector(".scroller")?.scrollBy({ top: over, behavior: still() ? "auto" : "smooth" });
+    });
+  }
+
+  const clear = () => ((selected = new Set()), (editing = false));
+  const selectAll = () => (gather(), (selected = new Set([...selected, ...shown.map((sound) => sound.id)])));
 
   function leave() {
     choosing = false;
@@ -115,7 +140,8 @@
   }
 
   // A side panel leaves room for fewer columns, which moves every sound to another row. The one in
-  // use stays where it was, so that the next click does not land on a different sound.
+  // use stays where it was, so that the next click does not land on a different sound, and the others
+  // glide to their new places.
   $effect.pre(() => {
     void (panel !== null);
     untrack(() => {
@@ -131,6 +157,7 @@
       const pad = visible.find((item) => item.dataset.sound === used) ?? visible[0];
       if (!pad) return;
       const before = pad.getBoundingClientRect().top;
+      const places = new Map(visible.map((item) => [item.dataset.sound, item.getBoundingClientRect()]));
       const at = shown.findIndex((sound) => sound.id === pad.dataset.sound);
       tick().then(() => {
         // Its first call comes right after the one that gives the grid its new width, before painting.
@@ -139,11 +166,20 @@
           const columns = Math.max(1, Math.floor((sizer.clientWidth + cell.gap) / (cell.width + cell.gap)));
           const now = sizer.getBoundingClientRect().top + Math.floor(at / columns) * (cell.height + cell.gap);
           scroller.scrollTop += now - before;
+          if (!still()) glide(scroller, places);
         });
         watcher.observe(sizer);
       });
     });
   });
+
+  function glide(scroller: HTMLElement, from: Map<string | undefined, DOMRect>) {
+    for (const pad of scroller.querySelectorAll<HTMLElement>("[data-sound]")) {
+      const [old, now] = [from.get(pad.dataset.sound), pad.getBoundingClientRect()];
+      const start = old ? { transform: `translate(${old.left - now.left}px, ${old.top - now.top}px)` } : { opacity: 0 };
+      pad.animate([start, {}], { duration: 280, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+    }
+  }
 
   /** One change for many sounds, with a way back to what each of them had. */
   async function change(ids: Id[], patch: Partial<Sound>, undoable = true) {
@@ -372,6 +408,22 @@
     ];
   }
 
+  const actions = $derived.by((): BarAction[] => {
+    const loved = picked.every((sound) => sound.favorite);
+    return [
+      { label: t("sound.collections"), icon: "folder", menu: true, run: (event) => openMenu(event, () => collectionItems(ids)) },
+      { label: t("bulk.favorite"), icon: loved ? "heartFull" : "heart", run: () => change(ids, { favorite: !loved }) },
+      { label: t("sound.color"), icon: "palette", menu: true, run: (event) => openMenu(event, () => colorItems(picked, (color) => change(ids, { color }))) },
+      { label: t("action.delete"), icon: "trash", danger: true, run: () => removal(ids) },
+      {
+        label: t("studio.moreActions"),
+        icon: "more",
+        menu: true,
+        run: (event) => openMenu(event, () => [...(everything ? [] : [{ label: t("sounds.selectAll"), icon: "check" as const, run: selectAll }]), ...selectionMenu()]),
+      },
+    ];
+  });
+
   function shelfMenu(item: Collection): MenuItem[] {
     return [
       { label: t("action.edit"), icon: "pencil", run: () => (app.sheet = { type: "collection", collection: item }) },
@@ -453,7 +505,8 @@
     if (app.sheet) return;
     const typing = (event.target as HTMLElement).closest?.("input:not([type=range]), textarea, dialog, [role=menu]");
     if (event.key === "Escape") {
-      if (selecting) leave();
+      if (panel === "bulk") editing = false;
+      else if (selecting) leave();
       else if (query) query = "";
       else if (!typing) opened = null;
       return;
@@ -556,7 +609,7 @@
     </div>
 
     {#if shown.length}
-      <Grid items={shown} minWidth={cell.width} height={cell.height} gap={cell.gap}>
+      <Grid items={shown} minWidth={cell.width} height={cell.height} gap={cell.gap} room={64}>
         {#snippet header()}
           <div class="heading">
             <h1 class="clip" dir="auto">{title}</h1>
@@ -602,12 +655,8 @@
       </div>
     {/if}
 
-    {#if selecting && panel !== "bulk"}
-      <div class="selection" role="status">
-        <span class="grow">{picked.length ? tn("sounds.selected", picked.length) : t("sounds.selectHint")}</span>
-        {#if !everything}<button class="btn small" onclick={selectAll}>{t("sounds.selectAll")}</button>{/if}
-        <button class="btn icon small bare" aria-label={t("action.close")} onclick={leave}><Icon name="close" size={16} /></button>
-      </div>
+    {#if selecting}
+      <SelectionBar count={picked.length} {actions} all={everything} editing={panel === "bulk"} onall={selectAll} onedit={() => (editing = !editing)} onclose={leave} />
     {/if}
   </section>
 
@@ -624,7 +673,7 @@
       onexport={() => exportSounds(ids)}
       onremove={() => collection && takeOut(ids, collection)}
       ondelete={() => removal(ids)}
-      onclose={leave}
+      onclose={() => (editing = false)}
     />
   {:else if panel === "sound"}
     {#key opened}
@@ -811,24 +860,6 @@
     border-radius: 15px;
     box-shadow: inset 0 1.5px 0 rgb(255 255 255 / 0.36), inset 0 -3px 0 rgb(0 0 0 / 0.11);
     animation: rise 0.5s var(--ease) calc(var(--at) * 60ms) backwards;
-  }
-  .selection .btn:not(.bare) {
-    background: var(--hover);
-  }
-  .selection {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 0 24px 12px;
-    padding: 8px;
-    padding-inline-start: 18px;
-    border-radius: 16px;
-    position: relative;
-    background: var(--raised);
-    box-shadow: 0 0 0 8px var(--bg);
-    font-weight: 640;
-    animation: rise 0.2s var(--ease);
   }
   .drag {
     position: fixed;

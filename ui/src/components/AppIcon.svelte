@@ -3,7 +3,7 @@
   import { call } from "../lib/bridge";
   import { PALETTE, hashColor, paint } from "../lib/palette";
 
-  // Asked for once per program for as long as the window lives.
+  // Asked for once per program for as long as the mixer is open.
   const icons = new SvelteMap<string, { url: string | null; color: string | null }>();
 
   async function load(id: string) {
@@ -17,6 +17,11 @@
     } catch {
       // The letter stays.
     }
+  }
+
+  export function forgetIcons() {
+    for (const { url } of icons.values()) if (url) URL.revokeObjectURL(url);
+    icons.clear();
   }
 
   const rgb = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));

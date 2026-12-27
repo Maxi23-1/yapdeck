@@ -189,7 +189,7 @@
               <Icon name={isOn ? "stop" : "mic"} />{isOn ? t("voice.turnOff") : t("voice.use")}
             </button>
           {/if}
-          <button class={["ink square", { soft: !app.voice.hearSelf }]} aria-pressed={app.voice.hearSelf} aria-label={t("voice.hearSelf")} title={t("voice.hearSelf")} onclick={() => toggleHearSelf()}><Icon name="ear" size={20} /></button>
+          <button data-tour="voices.hear" class={["ink square", { soft: !app.voice.hearSelf }]} aria-pressed={app.voice.hearSelf} aria-label={t("voice.hearSelf")} title={t("voice.hearSelf")} onclick={() => toggleHearSelf()}><Icon name="ear" size={20} /></button>
         </div>
         {#if draft}
           <!-- One that was never saved has nothing to be a copy of. -->
@@ -205,7 +205,7 @@
                 attempt(call("update_voice", { id: current.id, patch: { hotkey } }));
               }}
             /></div>
-            <button class="ink soft square" aria-label={t("voice.customise")} title={t("voice.customise")} onclick={() => customise(current)}><Icon name="sliders" /></button>
+            <button data-tour="voices.tune" class="ink soft square" aria-label={t("voice.customise")} title={t("voice.customise")} onclick={() => customise(current)}><Icon name="sliders" /></button>
           </div>
         {/if}
       </div>
@@ -238,8 +238,8 @@
       {#key category}
         <Grid items={shown} minWidth={148} height={148}>
           {#snippet header()}<p class="dim small-text count">{tn("voices.count", shown.length)}</p>{/snippet}
-          {#snippet item(voice: Voice)}
-            <div class={["tile", { active: app.voice.current === voice.id && app.voice.on }]} style:--color={voice.color} role="presentation" oncontextmenu={(event) => openMenu(event, () => voiceMenu(voice), true)}>
+          {#snippet item(voice: Voice, at: number)}
+            <div data-tour={at === 1 ? "voices.pick" : undefined} class={["tile", { active: app.voice.current === voice.id && app.voice.on }]} style:--color={voice.color} role="presentation" oncontextmenu={(event) => openMenu(event, () => voiceMenu(voice), true)}>
               <button class="pick" aria-pressed={app.voice.current === voice.id && app.voice.on} title={aboutOf(voice)} onclick={() => chooseVoice(voice.id)}>
                 <strong dir="auto">{nameOf(voice)}</strong>
                 <span class="small-face"><Yapper look={voice.look} color={voice.color} open={app.voice.current === voice.id ? open : 0} /></span>

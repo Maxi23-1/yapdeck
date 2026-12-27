@@ -14,7 +14,10 @@
   let resolving = $state(false);
   const owned = $derived(new Set(app.sounds.map((sound) => sound.source?.url).filter(Boolean)));
 
-  onMount(() => void finder.start());
+  onMount(() => {
+    finder.start();
+    return () => finder.close();
+  });
 
   const submit = () => (finder.isLink ? openLink() : finder.submit());
 
@@ -53,7 +56,7 @@
 
 <div class="page">
   <div class="hero">
-    <label class={["find", { link: finder.isLink }]}>
+    <label data-tour="discover.find" class={["find", { link: finder.isLink }]}>
       <Icon name={finder.isLink ? "link" : "search"} size={22} />
       <!-- svelte-ignore a11y_autofocus -->
       <input bind:value={finder.query} oninput={() => finder.typed()} onkeydown={(event) => event.key === "Enter" && submit()} placeholder={t("discover.placeholder")} aria-label={t("discover.placeholder")} spellcheck="false" autofocus />
@@ -66,7 +69,7 @@
     <p class="dim small-text">{t("discover.services", { list: SERVICES.join(", ") })}</p>
   </div>
 
-  <div class="sources" role="tablist" aria-label={t("discover.sources")}>
+  <div class="sources" data-tour="discover.places" role="tablist" aria-label={t("discover.sources")}>
     {#each finder.sources as item (item.id)}
       <button
         class="chip"
@@ -95,10 +98,10 @@
     {/if}
 
     <div class="list">
-      {#each finder.hits as hit (keyOf(hit))}
+      {#each finder.hits as hit, at (keyOf(hit))}
         {const state = $derived(finder.busy[keyOf(hit)])}
         {const have = $derived(state === "done" || owned.has(hit.pageUrl))}
-        <article>
+        <article data-tour={at === 0 ? "discover.add" : undefined}>
           <button class={["cover", { loading: state === "try" }]} aria-label={t("discover.tryOnce", { title: hit.title })} onclick={() => tryOnce(hit)} style:background-color={PALETTE[hashColor(hit.title)]} style:background-image={hit.thumbnail ? `url("${encodeURI(hit.thumbnail)}")` : undefined}>
             <span class={{ photo: hit.thumbnail }}><Icon name={state === "try" ? "reset" : "play"} size={20} /></span>
           </button>

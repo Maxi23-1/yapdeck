@@ -193,6 +193,10 @@
     display: flex;
     align-items: center;
     gap: 14px;
+    flex-wrap: wrap;
+  }
+  .status .grow {
+    flex: 1 1 200px;
   }
   .card,
   .makers {

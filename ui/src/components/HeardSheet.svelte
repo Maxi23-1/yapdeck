@@ -1,9 +1,10 @@
 <script lang="ts">
   // For when a program records and nothing of Yapdeck gets to it, which in Discord is a setting.
+  import { untrack } from "svelte";
   import type { AppError } from "../lib/api";
   import { call } from "../lib/bridge";
   import { language, t, type Key } from "../lib/i18n.svelte";
-  import { app, attempt, saveSettings } from "../lib/state.svelte";
+  import { app, attempt, saveSettings, watchListeners } from "../lib/state.svelte";
   import Icon from "./Icon.svelte";
   import Modal from "./Modal.svelte";
 
@@ -16,6 +17,9 @@
     "discord.bypass": "Bypass System Audio Input Processing",
     "discord.noise": "Noise Suppression",
   };
+
+  // The dock does this on every page, but it is not there during the welcome tour.
+  $effect(() => (untrack(() => app.settings.onboarded) ? undefined : untrack(watchListeners)));
 
   let working = $state(false);
   let failed = $state(false);

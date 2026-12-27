@@ -73,6 +73,18 @@ export class Finder {
     this.load();
   }
 
+  /** Lets go of what was only tried out. For whoever made the finder, when it goes. */
+  close() {
+    clearTimeout(this.#timer);
+    this.#request++;
+    this.hits = [];
+    for (const { id } of this.#tried.values()) {
+      // One that is still heard goes with the window.
+      if (!app.playingBySound.has(id)) call("drop_draft", { id }).catch(() => {});
+    }
+    this.#tried.clear();
+  }
+
   async draft(hit: SoundHit): Promise<Draft> {
     const known = this.#tried.get(keyOf(hit));
     if (known) return known;

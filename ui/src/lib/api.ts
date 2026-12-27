@@ -176,6 +176,8 @@ export interface Settings {
   muteSoundsKey: string | null;
   muteMicKey: string | null;
   showKey: string | null;
+  /** Pages whose explanation was shown already. */
+  seen: string[];
   // Look
   theme: Theme;
   accent: number;
@@ -312,6 +314,10 @@ export interface Boot {
   voice: VoiceState;
   mixer: MixerState;
   update: Update | null;
+  /** Kept in one folder and updated by hand. */
+  portable: boolean;
+  /** Somebody measures how long the start takes. */
+  timing: boolean;
 }
 
 /** A newer version that can be installed. */
@@ -520,6 +526,8 @@ export type Tool =
 /** Command name: [arguments, result]. Argument names are exactly the ones Tauri receives. */
 export interface Commands {
   boot: [{}, Boot];
+  /** For measuring the start. `at` is in milliseconds since 1970. */
+  mark_time: [{ step: string; at: number }, void];
   /** Polled a few times a second while something is audible. */
   tick: [{}, { levels: Levels; playing: Playing[]; live: boolean }];
 
@@ -691,6 +699,7 @@ export interface Commands {
   export_backup: [{ path: string }, void];
   import_backup: [{ path: string }, void];
   check_update: [{}, Update | null];
+  /** Opens the download page instead in a portable version. */
   install_update: [{}, void];
   open_url: [{ url: string }, void];
 }
@@ -712,6 +721,8 @@ export interface Events {
   /** A recording of the open project was decoded, or could not be. */
   media: { name: string; ready: boolean };
   opened: null;
+  /** The browser engine has grown a lot and nobody is there. */
+  heavy: null;
   tools: number;
   filter: number;
   /** A sound could not be played, a hotkey could not be registered, and so on. */

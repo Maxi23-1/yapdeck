@@ -28,6 +28,7 @@ async fn slowly<T: Send + 'static>(
 pub fn register(builder: Builder<Wry>) -> Builder<Wry> {
     builder.invoke_handler(tauri::generate_handler![
         system::boot,
+        system::mark_time,
         playing::tick,
         playing::play,
         playing::release,

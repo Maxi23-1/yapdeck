@@ -71,11 +71,12 @@ impl App {
     /// Looks at the system's devices again. Slow: never call it on the main thread.
     pub fn refresh_devices(&self) {
         let devices = list_devices();
+        // First, so that whoever finds devices can also trust what is known about the microphone.
+        self.refresh_mic();
         let changed = std::mem::replace(&mut *lock(&self.mic.devices), devices.clone()) != devices;
         if changed {
             self.announce_devices();
         }
-        self.refresh_mic();
         // The virtual cable may have appeared or gone.
         self.apply_audio_settings();
     }
