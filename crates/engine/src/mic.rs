@@ -405,6 +405,7 @@ impl Mixer {
         if let Some(config) = self.effects.as_mut().and_then(|e| e.get_mut(effect)) {
             config.enabled = on;
         }
+        self.measure_delay();
     }
 
     /// `voice` holds the microphone and is overwritten. `out` receives what to send.

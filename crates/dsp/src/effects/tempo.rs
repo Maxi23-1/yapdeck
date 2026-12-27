@@ -15,7 +15,7 @@ pub(super) const SPEC: EffectSpec = EffectSpec {
     group: "Movement",
     params: &[
         ParamSpec::new("speed", "Speed", (0.5, 2.0), 0.7, 0.05, "x").log(),
-        ParamSpec::new("wait", "Latest", (0.5, LONGEST_S), 3.0, 0.1, "s"),
+        ParamSpec::new("wait", "Longest delay", (0.5, LONGEST_S), 3.0, 0.1, "s"),
     ],
 };
 
@@ -143,8 +143,7 @@ impl Effect for Tempo {
             self.now += 1;
             self.loudness.push(*x);
             if self.until_look == 0 {
-                self.look();
-                self.until_look = self.size.look;
+                self.until_look = self.look();
             }
             self.until_look -= 1;
             *x = self.play() * self.gain;
@@ -227,8 +226,8 @@ impl Tempo {
         self.held = Some(self.head);
     }
 
-    /// Decides what comes next. Called every [`LOOK_S`].
-    fn look(&mut self) {
+    /// Decides what comes next, and returns after how many samples to look again.
+    fn look(&mut self) -> usize {
         if let Some(position) = self.held {
             let waited = (self.now - position) as f32;
             if !self.is_fast() || waited >= self.wanted_wait() || self.phrase_ended() {
@@ -237,18 +236,22 @@ impl Tempo {
                 self.fade_left = 0;
                 self.gain = 0.0;
             }
-            return;
+            return self.size.look;
         }
         if self.loudness.is_quiet(self.head) {
-            self.pause();
+            // Fast speech has to be stopped before its first sound is out.
+            let next = if self.is_fast() { self.size.look / 4 } else { self.size.look };
+            self.pause(next);
+            next
         } else {
             self.rested = 0;
             self.talk();
+            self.size.look
         }
     }
 
-    fn pause(&mut self) {
-        self.rested += self.size.look;
+    fn pause(&mut self, length: usize) {
+        self.rested += length;
         self.ideal = self.head as f64;
         let next_word = self.loudness.next_sound(self.head);
         if self.is_fast() && next_word.is_some() && !self.phrase_ended() {

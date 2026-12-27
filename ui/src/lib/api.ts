@@ -280,6 +280,22 @@ export interface VoiceState {
   hearSelf: boolean;
 }
 
+/** The controls above the voices. They change your voice whatever voice is on. */
+export interface Quick {
+  /** Semitones, -12 to 12. */
+  pitch: number;
+  /** 0.5 to 2. */
+  speed: number;
+  /** -100, tiny, to 100, giant. */
+  size: number;
+  /** 0 to 100. */
+  echo: number;
+  reverse: boolean;
+  invert: boolean;
+  stutter: boolean;
+  dizzy: boolean;
+}
+
 export interface Playing {
   id: number;
   sound: string;
@@ -310,6 +326,7 @@ export interface Boot {
   devices: { inputs: Device[]; outputs: Device[] };
   mic: MicStatus;
   voice: VoiceState;
+  quick: Quick;
   mixer: MixerState;
   update: Update | null;
 }
@@ -636,6 +653,10 @@ export interface Commands {
   set_param: [{ effect: number; param: string; value: number }, void];
   set_effect_enabled: [{ effect: number; on: boolean }, void];
   set_chain: [{ chain: EffectConfig[] }, void];
+  /** Heard right away, and remembered. */
+  set_quick: [{ quick: Quick }, void];
+  /** Saves this voice together with the quick controls as a new one, which is then in use. The controls go back to nothing. */
+  keep_quick: [{ voice: Voice }, Voice];
   /** Creates (empty id) or overwrites a voice. */
   save_voice: [{ voice: Voice }, Voice];
   reset_voice: [{ id: Id }, Voice];
@@ -703,6 +724,7 @@ export interface Events {
   sound: Sound;
   voices: Voice[];
   voice: VoiceState;
+  quick: Quick;
   settings: Settings;
   playing: Playing[];
   devices: Boot["devices"];

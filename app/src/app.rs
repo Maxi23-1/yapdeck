@@ -80,6 +80,7 @@ impl App {
         let live_voice = LiveVoice {
             on: voices.file.on,
             current: voices.file.current.clone(),
+            quick: voices.file.quick,
             chain: voices
                 .file
                 .current

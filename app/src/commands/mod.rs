@@ -82,6 +82,8 @@ pub fn register(builder: Builder<Wry>) -> Builder<Wry> {
         voice::set_param,
         voice::set_effect_enabled,
         voice::set_chain,
+        voice::set_quick,
+        voice::keep_quick,
         voice::save_voice,
         voice::reset_voice,
         voice::delete_voice,

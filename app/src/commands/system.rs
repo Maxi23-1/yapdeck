@@ -3,7 +3,7 @@ use crate::{
     error::{AppError, Result},
     mic::{Bypass, MicCheck, MicStatus},
     mixer::MixerState,
-    model::{Collection, Settings, Sound, Voice},
+    model::{Collection, Quick, Settings, Sound, Voice},
     patch::Patch,
     paths::folder_size,
     profiles::{running_programs as list_programs, Program},
@@ -32,6 +32,7 @@ pub struct Boot {
     devices: DeviceList,
     mic: MicStatus,
     voice: VoiceState,
+    quick: Quick,
     mixer: MixerState,
     update: Option<Available>,
 }
@@ -56,6 +57,7 @@ pub async fn boot(handle: AppHandle) -> Result<Boot> {
             devices: app.mic.devices(),
             mic: app.mic_status(),
             voice: app.voice_state(),
+            quick: lock(&app.live_voice).quick,
             mixer: app.mixer_state(),
             update: app.updates.found(),
         })

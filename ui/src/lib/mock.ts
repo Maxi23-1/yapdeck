@@ -3,6 +3,7 @@
 import type { Boot, Commands, EffectSpec, Events, Levels, MixerProgram, Playing, Settings, Sound, Voice } from "./api";
 import presets from "../../../crates/dsp/presets/voices.json";
 import clips from "../../../crates/dsp/presets/clips.json";
+import { NEUTRAL } from "./quick";
 import { studioTable } from "./mockStudio";
 
 const params = new URLSearchParams(location.search);
@@ -88,6 +89,7 @@ function emit<K extends keyof Events>(event: K, payload: Events[K]) {
 
 let playing: (Playing & { at: number })[] = [];
 let voice: Boot["voice"] = { on: params.has("voice"), current: params.get("voice") || "clean", hearSelf: false };
+let quick: Boot["quick"] = params.has("quick") ? { ...NEUTRAL, pitch: 5, size: 45, echo: 35, invert: true } : NEUTRAL;
 let nextId = 1;
 let filterReady = !params.has("nofilter");
 let mixerState: Boot["mixer"] = { micMuted: false, soundsMuted: false, sharing: [] };
@@ -117,7 +119,7 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
   boot: () => ({
     version: "0.1.0", platform: "windows", sounds, collections, voices, effects, clipPresets: clips, settings,
     devices: { inputs: [{ id: "a", name: "Microphone (USB headset)", isDefault: true, isVirtual: false }], outputs: [{ id: "b", name: "Headphones (USB headset)", isDefault: true, isVirtual: false }, { id: "c", name: "CABLE Input", isDefault: false, isVirtual: true }] },
-    mic: { supported: true, attached: !params.has("unset"), outdated: false, everywhere: !params.has("skip"), live: !params.has("unset") && !params.has("skip") }, voice, mixer: mixerState,
+    mic: { supported: true, attached: !params.has("unset"), outdated: false, everywhere: !params.has("skip"), live: !params.has("unset") && !params.has("skip") }, voice, quick, mixer: mixerState,
     update: params.has("update") ? { version: "0.2.0", notes: "Downloads are much faster.\nCollections update at once." } : null,
   }),
   tick: () => ({ levels: levels(), playing: advance(), live: !params.has("skip") }),
@@ -138,6 +140,15 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
   waveform: ({ count }) => ({ duration: 8, bars: Array.from({ length: count }, (_, at) => Math.abs(Math.sin(at / 9) * Math.sin(at / 71) * Math.sin(at / 3.1)) * 0.9 + 0.03) }),
   set_voice: ({ id }) => { voice = { ...voice, current: id, on: id !== "clean" }; emit("voice", voice); },
   set_voice_on: ({ on }) => { voice = { ...voice, on }; emit("voice", voice); },
+  set_quick: (args) => void (quick = args.quick),
+  keep_quick: ({ voice: base }) => {
+    const saved: Voice = { ...base, id: `own${nextId++}`, custom: true, changed: false };
+    voices.push(saved);
+    quick = NEUTRAL;
+    voice = { ...voice, current: saved.id, on: true };
+    emit("voices", [...voices]); emit("quick", quick); emit("voice", voice);
+    return saved;
+  },
   set_hear_self: ({ on }) => { voice = { ...voice, hearSelf: on }; emit("voice", voice); },
   sources: () => [["myinstants", "MyInstants"], ["youtube", "YouTube"], ["soundcloud", "SoundCloud"], ["voicemod", "Voicemod"], ["youtubemusic", "YouTube Music"], ["spotify", "Spotify"], ["tidal", "TIDAL"], ["deezer", "Deezer"]].map(([id, name]) => ({ id, name, hasTrending: true })),
   search: ({ source, page }) => ({ hits: Array.from({ length: 20 }, (_, at) => hit(at + page * 20, source)), next: page < 5 ? page + 1 : null }),

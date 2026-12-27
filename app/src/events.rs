@@ -66,6 +66,10 @@ impl App {
         self.refresh_tray();
     }
 
+    pub fn announce_quick(&self) {
+        self.tell_window("quick", || lock(&self.live_voice).quick);
+    }
+
     pub fn announce_settings(&self) {
         self.tell_window("settings", || self.settings());
     }
