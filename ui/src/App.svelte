@@ -14,10 +14,13 @@
   import UpdateSheet from "./components/UpdateSheet.svelte";
   import Toasts from "./components/Toasts.svelte";
   import PackSheet from "./components/PackSheet.svelte";
+  import PlaylistSheet from "./components/PlaylistSheet.svelte";
+  import QueuePanel from "./components/QueuePanel.svelte";
   import { call, listen, onFileDrop } from "./lib/bridge";
   import { t } from "./lib/i18n.svelte";
   import { isDraggingOut } from "./lib/drag";
   import { openPaths } from "./lib/paths";
+  import { queue } from "./lib/queue.svelte";
   import { app } from "./lib/state.svelte";
   import Discover from "./views/Discover.svelte";
   import Mixer from "./views/Mixer.svelte";
@@ -58,6 +61,7 @@
       {:else if app.page === "discover"}<Discover />
       {:else}<Settings />{/if}
     </main>
+    {#if queue.open}<QueuePanel />{/if}
     <Dock />
   </div>
 {/if}
@@ -69,6 +73,7 @@
     {:else if app.sheet.type === "import"}<ImportSheet link={app.sheet.source} title={app.sheet.source.title} onclose={close} />
     {:else if app.sheet.type === "files"}<ImportSheet files={app.sheet.files} title={app.sheet.title} onclose={close} />
     {:else if app.sheet.type === "collection"}<CollectionSheet collection={app.sheet.collection} adding={app.sheet.adding} onclose={close} />
+    {:else if app.sheet.type === "playlist"}<PlaylistSheet playlist={app.sheet.playlist} adding={app.sheet.adding} onclose={close} />
     {:else if app.sheet.type === "pack"}<PackSheet path={app.sheet.path} pack={app.sheet.pack} onclose={close} />
     {:else if app.sheet.type === "add"}<AddSheet onclose={close} />
     {:else if app.sheet.type === "hotkey" && app.byId.has(app.sheet.sound)}<HotkeySheet sound={app.byId.get(app.sheet.sound)!} onclose={close} />

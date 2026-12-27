@@ -5,6 +5,7 @@
   import { clock, t } from "../lib/i18n.svelte";
   import { app, attempt, playingTitle, soundColor } from "../lib/state.svelte";
   import Icon from "./Icon.svelte";
+  import Seek from "./Seek.svelte";
 
   let { onclose }: { onclose: () => void } = $props();
 
@@ -13,12 +14,6 @@
     return sound ? soundColor(sound) : "var(--accent)";
   };
 
-  function seek(event: MouseEvent, item: Playing) {
-    const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    let part = (event.clientX - box.left) / box.width;
-    if (document.documentElement.dir === "rtl") part = 1 - part;
-    call("seek", { id: item.id, seconds: part * item.duration }).catch(() => {});
-  }
   const pauseAll = (paused: boolean) => app.playing.forEach((item) => attempt(call("pause", { id: item.id, paused })));
   const allPaused = $derived(app.playing.every((item) => item.paused));
 
@@ -49,7 +44,9 @@
             <strong class="clip" dir="auto">{playingTitle(item)}</strong>
             <span class="num dim">{clock(item.position)} / {clock(item.duration)}</span>
           </div>
-          <button class="track" aria-label="{t('action.seek')}: {playingTitle(item)}" onclick={(event) => seek(event, item)}><span style:width="{Math.min(1, item.position / Math.max(0.05, item.duration)) * 100}%"></span></button>
+          <div class="track">
+            <Seek {item} title={playingTitle(item)}>{#snippet children(part)}<span style:width="{part * 100}%"></span>{/snippet}</Seek>
+          </div>
         </div>
         <button class="btn icon small" aria-label="{item.paused ? t('action.resume') : t('action.pause')}: {playingTitle(item)}" onclick={() => attempt(call("pause", { id: item.id, paused: !item.paused }))}><Icon name={item.paused ? "play" : "pause"} size={17} /></button>
         <button class="btn icon small" aria-label="{t('action.stop')}: {playingTitle(item)}" onclick={() => attempt(call("stop", { id: item.id }))}><Icon name="stop" size={17} /></button>
@@ -129,16 +126,12 @@
     font-size: 12.5px;
   }
   .track {
-    display: block;
-    width: 100%;
-    height: 12px;
-    padding: 4px 0;
-  }
-  .track {
+    height: 14px;
     background: linear-gradient(var(--hover), var(--hover)) center / 100% 4px no-repeat;
   }
   .track span {
-    display: block;
+    position: absolute;
+    top: 5px;
     height: 4px;
     border-radius: 4px;
     background: var(--color);

@@ -26,6 +26,14 @@ integrations     Stream Deck plugin.
 - Every sound is fed to two independent outputs: *monitor* (what you hear) and *mic* (what others
   hear). Each output has its own volume and its own clock, so there is no drift to correct.
 
+## The queue
+
+`app/src/queue/list.rs` decides what plays next and knows nothing about sound. `app/src/queue/mod.rs` carries it
+out, behind the same lock as everything else that plays, and moves on when the engine reports the end of a sound.
+To mix two sounds it asks the engine for a cue some seconds before the end. The thread that feeds the sounds is
+awake then anyway, so there is no timer, and the cue stays right after a pause or a jump. The long fades happen in
+the outlets, sample by sample.
+
 ## The real microphone (Windows)
 
 `yapdeck_apo.dll` is loaded by the Windows audio engine on the capture device you choose. It holds

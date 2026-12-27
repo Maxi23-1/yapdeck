@@ -4,6 +4,7 @@
 - [Noise suppression](#noise-suppression)
 - [Adding sounds](#adding-sounds)
 - [Playing sounds](#playing-sounds)
+- [The queue and playlists](#the-queue-and-playlists)
 - [Sharing a collection](#sharing-a-collection)
 - [Changing many sounds at once](#changing-many-sounds-at-once)
 - [Trimming and effects](#trimming-and-effects)
@@ -103,6 +104,27 @@ number at the bottom lists all of them, each with its own pause, stop and positi
 
 To use a sound somewhere else, drag its pad out of the window and drop it into a chat or a folder. Ctrl+C on
 a selected sound copies it as a file, and Ctrl+V in the library adds files you copied elsewhere.
+
+Move the mouse along the bar at the bottom to see the time under it. Click to jump there, or drag.
+
+## The queue and playlists
+
+The queue plays sounds one after another while your pads keep working on top. Right-click a sound, several
+selected ones or a whole collection and choose **Play next** or **Add to queue**, or drag sounds onto the button at the
+bottom right. That button opens the queue: press a sound to jump to it, drag it to another place, or remove it.
+
+- **Between sounds** mixes the end of each sound into the next one, or leaves a pause. Short sounds mix for less
+  time, so that each is still heard.
+- **Stop all sounds** also stops the queue. It keeps its place, and a long sound goes on where it was.
+- A sound that is set to stop the others holds the queue only while it plays.
+- A sound that cannot be played is skipped and marked.
+- The queue is still there after a restart, but does not start by itself.
+
+**Playlists** are below the collections. Make one there, from **Add to playlist** in any menu, or by saving the
+queue. Playing one takes the place of the queue, and **Undo** brings the old queue back.
+
+In a list, the arrow keys move between sounds, Alt with an arrow moves the sound itself, and Del removes it.
+**Settings, Hotkeys** has keys for next, previous and pause that work inside games.
 
 ## Sharing a collection
 
@@ -217,6 +239,11 @@ A second launch passes its request to the running app:
 ```sh
 yapdeck --play "Air horn"
 yapdeck --stop
+yapdeck --queue "Bonk"
+yapdeck --playlist "Party"
+yapdeck --pause
+yapdeck --next
+yapdeck --previous
 yapdeck --voice helium
 yapdeck --voice off
 yapdeck Memes.yappack

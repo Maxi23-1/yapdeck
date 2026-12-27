@@ -3,6 +3,7 @@
 import type { Boot, Commands, EffectSpec, Events, Levels, MixerProgram, Playing, Settings, Sound, Voice } from "./api";
 import presets from "../../../crates/dsp/presets/voices.json";
 import clips from "../../../crates/dsp/presets/clips.json";
+import { queueTable } from "./mockQueue";
 import { studioTable } from "./mockStudio";
 
 const params = new URLSearchParams(location.search);
@@ -16,7 +17,7 @@ const settings: Settings = {
   noiseFilter: (params.get("noise") as Settings["noiseFilter"]) ?? "off", noiseStrength: 1, noiseSilence: false,
   defaultMode: "restart", soloByDefault: false, autoTalk: false, talkKey: null,
   hotkeysEnabled: true, stopKey: "Numpad0", voiceKey: "F8", hearSelfKey: null, randomKey: null,
-  nextVoiceKey: null, previousVoiceKey: null, muteSoundsKey: null, muteMicKey: null, showKey: null,
+  nextVoiceKey: null, previousVoiceKey: null, muteSoundsKey: null, muteMicKey: null, showKey: null, queueNextKey: null, queuePreviousKey: null, queuePauseKey: null,
   theme: (params.get("theme") as Settings["theme"]) ?? "dark", accent: 9,
   padSize: (params.get("size") as Settings["padSize"]) ?? "medium",
   padStyle: (params.get("style") as Settings["padStyle"]) ?? "tile",
@@ -87,6 +88,19 @@ function emit<K extends keyof Events>(event: K, payload: Events[K]) {
 }
 
 let playing: (Playing & { at: number })[] = [];
+const queue = queueTable({
+  sounds: () => sounds,
+  start: (sound) => {
+    const id = nextId++;
+    playing = [...playing, { id, sound: sound.id, position: 0, duration: sound.duration, paused: false, looping: false, at: now() }];
+    emit("playing", advance());
+    return id;
+  },
+  stop: (id) => { playing = playing.filter((item) => item.id !== id); emit("playing", advance()); },
+  pause: (id, paused) => { playing = playing.map((item) => (item.id === id ? { ...item, paused } : item)); emit("playing", advance()); },
+  position: (id) => advance().find((item) => item.id === id)?.position ?? 0,
+  emit,
+});
 let voice: Boot["voice"] = { on: params.has("voice"), current: params.get("voice") || "clean", hearSelf: false };
 let nextId = 1;
 let filterReady = !params.has("nofilter");
@@ -99,7 +113,9 @@ const setMixer = (change: Partial<Boot["mixer"]>) => { mixerState = { ...mixerSt
 const now = () => performance.now() / 1000;
 
 function advance(): Playing[] {
-  playing = playing.map((item) => (item.paused ? { ...item, at: now() - item.position } : { ...item, position: now() - item.at })).filter((item) => item.position < item.duration);
+  const moved = playing.map((item) => (item.paused ? { ...item, at: now() - item.position } : { ...item, position: now() - item.at }));
+  playing = moved.filter((item) => item.position < item.duration);
+  for (const item of moved) if (!playing.includes(item)) queue.ended(item.id);
   return playing;
 }
 
@@ -115,12 +131,13 @@ const hit = (at: number, source: string) => ({
 
 const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
   boot: () => ({
-    version: "0.1.0", platform: "windows", sounds, collections, voices, effects, clipPresets: clips, settings,
+    version: "0.1.0", platform: "windows", sounds, collections, ...queue.boot(), voices, effects, clipPresets: clips, settings,
     devices: { inputs: [{ id: "a", name: "Microphone (USB headset)", isDefault: true, isVirtual: false }], outputs: [{ id: "b", name: "Headphones (USB headset)", isDefault: true, isVirtual: false }, { id: "c", name: "CABLE Input", isDefault: false, isVirtual: true }] },
     mic: { supported: true, attached: !params.has("unset"), outdated: false, everywhere: !params.has("skip"), live: !params.has("unset") && !params.has("skip") }, voice, mixer: mixerState,
     update: params.has("update") ? { version: "0.2.0", notes: "Downloads are much faster.\nCollections update at once." } : null,
   }),
   tick: () => ({ levels: levels(), playing: advance(), live: !params.has("skip") }),
+  ...queue.table,
   play: ({ sound }) => {
     const found = sounds.find((item) => item.id === sound)!;
     playing = [...playing.filter((item) => item.sound !== sound), { id: nextId++, sound, position: 0, duration: found.duration, paused: false, looping: false, at: now() }];
@@ -130,9 +147,10 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
     playing = [...playing.filter((item) => item.sound !== "studio"), { id: nextId++, sound: "studio", position, duration, paused: false, looping: false, at: now() - position }];
     emit("playing", advance());
   }),
-  stop: ({ id }) => { playing = playing.filter((item) => item.id !== id); emit("playing", advance()); },
-  pause: ({ id, paused }) => { playing = playing.map((item) => (item.id === id ? { ...item, paused } : item)); emit("playing", advance()); },
-  stop_all: () => { playing = []; emit("playing", []); },
+  seek: ({ id, seconds }) => { playing = playing.map((item) => (item.id === id ? { ...item, position: seconds, at: now() - seconds } : item)); emit("playing", advance()); },
+  stop: ({ id }) => { queue.stopped(id); playing = playing.filter((item) => item.id !== id); emit("playing", advance()); },
+  pause: ({ id, paused }) => { if (queue.paused(id, paused)) return; playing = playing.map((item) => (item.id === id ? { ...item, paused } : item)); emit("playing", advance()); },
+  stop_all: () => { queue.stopped(null); playing = []; emit("playing", []); },
   update_settings: ({ patch }) => Object.assign(settings, patch) && { ...settings },
   update_sound: ({ id, patch }) => { sounds = sounds.map((item) => (item.id === id ? { ...item, ...patch } : item)); return sounds.find((item) => item.id === id); },
   waveform: ({ count }) => ({ duration: 8, bars: Array.from({ length: count }, (_, at) => Math.abs(Math.sin(at / 9) * Math.sin(at / 71) * Math.sin(at / 3.1)) * 0.9 + 0.03) }),
