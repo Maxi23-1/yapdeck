@@ -223,9 +223,8 @@ mod tests {
             }
         }
         // A song that begins or ends abruptly has frequencies there that the network cannot hear.
-        let edge = 100.min(song.len() / 2);
         for (part, share) in parts.iter().zip([SHARES[3], SHARES[0], SHARES[1]]) {
-            for n in edge..song.len() - edge {
+            for n in 100..song.len().saturating_sub(100) {
                 for side in 0..2 {
                     let error = part[n][side] - song[n][side] * share;
                     assert!(error.abs() < 1e-3, "frame {n}: {error}");

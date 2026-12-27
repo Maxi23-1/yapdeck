@@ -260,6 +260,12 @@
     padding: 12px 6px;
     transform: rotate(180deg);
   }
+  @media (max-height: 800px) {
+    nav .chip {
+      padding: 7px 5px;
+      font-size: 12.5px;
+    }
+  }
   .note {
     margin-top: 10px;
   }

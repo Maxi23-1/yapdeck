@@ -374,7 +374,13 @@
     flex-direction: column;
     gap: 0;
     height: auto;
+    padding-inline: 8px;
     line-height: 20px;
+  }
+  .full .drop small {
+    font-size: 12px;
+    line-height: 13px;
+    text-align: center;
   }
   .full {
     gap: 8px;
