@@ -31,6 +31,7 @@ pub fn project(plan: &Plan, rendered: &Rendered, words: &Words) -> Project {
             name: track.name.clone(),
             ext: "pcm".into(),
             duration,
+            ..Media::default()
         });
         let lane = track.lane.and_then(|n| plan.lanes.get(n));
         let part = match lane.map(|lane| lane.stem) {

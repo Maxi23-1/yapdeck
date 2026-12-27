@@ -357,12 +357,12 @@ fn impact(frames: usize, deep: bool) -> Vec<Frame> {
             turn += (34.0 + 80.0 * (-t / 0.05).exp()) / HERTZ;
             let tone = if deep {
                 // Bent a little, so that small speakers let it be heard too.
-                ((turn * TAU).sin() * 1.6).tanh() * 0.55 * (-t / 0.42).exp()
+                ((turn * TAU).sin() * 1.6).tanh() * 0.44 * (-t / 0.42).exp()
             } else {
                 0.0
             };
-            let splash = 0.26 * (-t / ring).exp() + 0.2 * (-t / 0.03).exp();
-            let thud = 0.8 * (-t / 0.07).exp();
+            let splash = 0.21 * (-t / ring).exp() + 0.16 * (-t / 0.03).exp();
+            let thud = 0.64 * (-t / 0.07).exp();
             [0, 1].map(|side: usize| {
                 let noise = white.next();
                 high[side].next(noise) * splash + body[side].next(noise) * thud + tone

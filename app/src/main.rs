@@ -37,6 +37,7 @@ mod share;
 mod stems;
 mod store;
 mod studio;
+mod studio_dj;
 mod talk;
 mod timing;
 mod tray;

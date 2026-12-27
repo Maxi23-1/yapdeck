@@ -329,11 +329,14 @@ fn there_is_no_hole_and_only_one_bass() {
             join.to + 6.0,
         );
         for (n, piece) in audio.chunks_exact(24_000).enumerate() {
-            let level = rms(piece) / alone;
+            let (level, at) = (rms(piece) / alone, n as f64 / 2.0);
+            // An echo gets thin just before the new song comes, and that is what makes it land.
+            let thin =
+                style == Style::Echo && (0.0..2.0).contains(&(join.to - join.from + 4.0 - at));
+            let least = if thin { 0.3 } else { 0.5 };
             assert!(
-                (0.5..1.7).contains(&level),
-                "{style:?} {level:.2} at {}",
-                n / 2
+                (least..1.7).contains(&level),
+                "{style:?} {level:.2} at {at}"
             );
         }
         let (old, new) = (tone(&audio, OLD[1]), tone(&audio, NEW[1]));
@@ -388,7 +391,11 @@ fn a_project_with_a_tempo_stays_in_it() {
 fn what_lies_on_a_song_and_after_it_goes_along() {
     let room = Room::new("along", 124.0, 128.0);
     let project = room.project();
-    let mixed = room.mix(&project, with(Style::Smooth)).unwrap();
+    let join = Join {
+        back: Some(false),
+        ..with(Style::Smooth)
+    };
+    let mixed = room.mix(&project, join).unwrap();
     let find = |project: &Project, id: &str| clips(project).find(|clip| clip.id == id).cloned();
     let (song, on) = (
         find(&mixed.project, "b").unwrap(),
@@ -397,6 +404,11 @@ fn what_lies_on_a_song_and_after_it_goes_along() {
     // It was 30 seconds into the song.
     let moment = song.from + (on.start - song.start) * song.speed;
     assert!((moment - 30.0).abs() < 0.01, "{moment}");
+    // On the way back to its own tempo the song gets there a little earlier.
+    let gliding = room.mix(&project, with(Style::Smooth)).unwrap();
+    assert!(gliding.joins[0].back);
+    let sooner = on.start - find(&gliding.project, "on").unwrap().start;
+    assert!((0.02..0.1).contains(&sooner), "{sooner}");
     let end = clips(&mixed.project)
         .filter(|clip| clip.media == "new")
         .map(Clip::end)

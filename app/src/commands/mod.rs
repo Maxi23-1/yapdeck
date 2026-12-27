@@ -7,6 +7,7 @@ mod mixer;
 mod playing;
 mod queue;
 mod studio;
+mod studio_dj;
 mod system;
 mod voice;
 
@@ -153,6 +154,12 @@ pub fn register(builder: Builder<Wry>) -> Builder<Wry> {
         studio::studio_share,
         studio::studio_copy,
         studio::studio_clipboard,
+        studio_dj::studio_mix,
+        studio_dj::studio_drop,
+        studio_dj::studio_moments,
+        studio_dj::studio_guests,
+        studio_dj::studio_split,
+        studio_dj::studio_take_mashup,
         dj::dj_crate,
         dj::dj_state,
         dj::dj,

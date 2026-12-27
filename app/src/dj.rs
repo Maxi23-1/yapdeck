@@ -662,7 +662,9 @@ impl App {
     pub fn dj_guest(&self, key: &str, title: String, file: PathBuf, duration: f64) -> DjSong {
         let id = format!("{GUEST}{key}");
         let mut guests = lock(&self.dj.guests);
-        if let Some(known) = guests.iter().find(|song| song.id == id) {
+        if let Some(known) = guests.iter_mut().find(|song| song.id == id) {
+            // The same recording can be in another project now.
+            known.place = Place::File { path: file };
             return known.clone();
         }
         let song = DjSong {

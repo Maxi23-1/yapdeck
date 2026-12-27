@@ -29,19 +29,6 @@ pub enum Style {
     Cut,
 }
 
-pub const STYLES: [Style; 10] = [
-    Style::Smooth,
-    Style::Bass,
-    Style::Filter,
-    Style::Singer,
-    Style::Echo,
-    Style::Wash,
-    Style::Riser,
-    Style::Epic,
-    Style::Tape,
-    Style::Cut,
-];
-
 /// Beats of silence before something big.
 const BREATH: f64 = 1.0;
 
@@ -137,8 +124,9 @@ impl Style {
                 new.parts[0] = line(&[(l * 0.7, 0.0), (l * 0.76, 1.0)]);
             }
             Self::Echo => {
-                old.sweep = line(&[(0.0, 0.0), (l - 0.2, 0.36)]);
-                old.bass = line(&[(half, 1.0), (l - 0.5, 0.0)]);
+                // Thin only at the very end, so that the song does not leave before its echo.
+                old.sweep = line(&[(half, 0.0), (l - 0.2, 0.36)]);
+                old.bass = line(&[(l - 2.0, 1.0), (l - 0.5, 0.0)]);
             }
             Self::Wash => {
                 old.sweep = line(&[(0.0, 0.0), (l - 0.2, 0.5)]);
@@ -214,6 +202,19 @@ pub fn choose(songs: Match, turn: usize) -> Style {
 mod tests {
     use super::*;
     use crate::project::line_at;
+
+    const STYLES: [Style; 10] = [
+        Style::Smooth,
+        Style::Bass,
+        Style::Filter,
+        Style::Singer,
+        Style::Echo,
+        Style::Wash,
+        Style::Riser,
+        Style::Epic,
+        Style::Tape,
+        Style::Cut,
+    ];
 
     #[test]
     fn every_way_starts_with_the_old_song_and_ends_with_the_new() {

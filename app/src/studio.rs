@@ -9,6 +9,7 @@ use crate::{
     files::{extension, file_name, title_of, Arrival},
     model::{AddOptions, NoiseFilter, Sound},
     store::{self, Document},
+    studio_dj::Heard,
     util::{is_safe_id, lock, new_id, Id},
 };
 use serde::{Deserialize, Serialize};
@@ -47,9 +48,13 @@ pub struct Studio {
     copied: Mutex<Option<PathBuf>>,
 }
 
-struct Open {
-    live: Arc<Live>,
-    folder: PathBuf,
+pub struct Open {
+    pub live: Arc<Live>,
+    pub folder: PathBuf,
+    /// What the recordings sound like.
+    pub heard: Heard,
+    /// Held while recordings are made for mixes and drops.
+    pub making: Mutex<()>,
     work: Mutex<Work>,
     /// Some work was finished.
     done: Condvar,
@@ -178,6 +183,14 @@ fn drop_unused(project: &mut Project, folder: &Path) {
         let mut clips = tracks.iter().flat_map(|track| &track.clips);
         clips.any(|clip| clip.media == id)
     };
+    // A part of a song is only understood together with it.
+    let songs: HashSet<String> = project
+        .media
+        .iter()
+        .filter(|media| is_used(&media.id))
+        .filter_map(|media| Some(media.part.as_ref()?.song.clone()))
+        .collect();
+    let is_used = |id: &str| is_used(id) || songs.contains(id);
     project
         .media
         .retain(|media| is_safe_id(&media.id) && is_safe_id(&media.ext) && is_used(&media.id));
@@ -191,7 +204,7 @@ fn drop_unused(project: &mut Project, folder: &Path) {
     }
 }
 
-fn media_file(media: &Media) -> String {
+pub fn media_file(media: &Media) -> String {
     format!("{}.{}", media.id, media.ext)
 }
 
@@ -212,6 +225,8 @@ impl Open {
         Self {
             live: Arc::new(Live::new(project, store)),
             folder,
+            heard: Heard::default(),
+            making: Mutex::default(),
             work: Mutex::default(),
             done: Condvar::new(),
         }
@@ -245,7 +260,7 @@ impl Open {
 
     /// Sees to it that what is missing gets made, on as many threads as there is work for. Safe to
     /// call as often as things change.
-    fn prepare(self: &Arc<Self>, handle: &AppHandle) {
+    pub fn prepare(self: &Arc<Self>, handle: &AppHandle) {
         let cores = std::thread::available_parallelism().map_or(2, usize::from);
         let most = (cores / 2).clamp(1, 4);
         let mut work = lock(&self.work);
@@ -318,8 +333,30 @@ impl Open {
         Ok(pcm.duration())
     }
 
+    /// Makes a recording oneself, once nobody else is at it, and keeps them from it meanwhile.
+    pub fn claim<T>(
+        &self,
+        name: &str,
+        work: impl FnOnce() -> std::io::Result<T>,
+    ) -> std::io::Result<T> {
+        let is_busy = |work: &mut Work| work.busy.contains(name);
+        let free = self.done.wait_while(lock(&self.work), is_busy);
+        let mut free = free.unwrap_or_else(PoisonError::into_inner);
+        free.busy.insert(name.to_owned());
+        drop(free);
+        let made = work();
+        lock(&self.work).busy.remove(name);
+        self.done.notify_all();
+        made
+    }
+
+    /// Recordings whose files are there, and which the project will list soon.
+    pub fn expect(&self, media: &[Media]) {
+        lock(&self.work).added.extend_from_slice(media);
+    }
+
     /// Waits until a recording, or everything there is work for, has been made or cannot be.
-    fn settle(&self, only: Option<&str>) {
+    pub fn settle(&self, only: Option<&str>) {
         let is_missing = |work: &mut Work| {
             let concerns = |name: &str| only.is_none_or(|only| only == name);
             work.workers > 0
@@ -351,7 +388,7 @@ impl App {
         lock(&self.studio.open).is_some()
     }
 
-    fn open_studio(&self) -> Result<Arc<Open>> {
+    pub fn open_studio(&self) -> Result<Arc<Open>> {
         lock(&self.studio.open)
             .clone()
             .ok_or_else(AppError::not_found)
@@ -427,6 +464,7 @@ impl App {
                 name: sound.title.clone(),
                 ext: extension(&file),
                 duration: f64::from(sound.duration),
+                part: None,
             };
             link_or_copy(&file, &folder.join(media_file(&media)))?;
             project.tracks.push(Track {
@@ -597,6 +635,7 @@ impl App {
             name,
             ext: extension(&file),
             duration: f64::from(known.unwrap_or(0.0).min(audio::LONGEST)),
+            part: None,
         };
         let project = open.live.project();
         if let Some(twin) = project.media.iter().find(|other| other.id == media.id) {
@@ -625,7 +664,7 @@ impl App {
     }
 
     /// Slow if it is still being decoded.
-    fn recording(&self, media: &str) -> Result<(Arc<Open>, Arc<Pcm>)> {
+    pub fn recording(&self, media: &str) -> Result<(Arc<Open>, Arc<Pcm>)> {
         let open = self.open_studio()?;
         open.settle(Some(media));
         let pcm = open.live.store.get(media);
@@ -681,6 +720,7 @@ impl App {
             name,
             ext: "wav".into(),
             duration: 0.0,
+            part: None,
         };
         let pcm = open.live.store.write(&media.id, work)?;
         media.duration = pcm.duration();
@@ -756,11 +796,10 @@ impl App {
 
     /// Slow: listens to a whole recording.
     pub fn find_beats(&self, media: &str) -> Result<Beats> {
-        let (_, pcm) = self.recording(media)?;
-        let song = yapdeck_beat::analyse(pcm.frames(), |at, out| pcm.read(at, out));
+        let song = self.studio_song(media)?;
         Ok(Beats {
             bpm: song.bpm,
-            beats: song.beats,
+            beats: song.beats.clone(),
             downbeat: song.downbeat,
             key: song.key,
             confidence: song.sure,
