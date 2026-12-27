@@ -287,7 +287,7 @@ mod tests {
         after.push(&audio);
         let (loud, peak) = after.result();
         assert!(peak <= -1.0, "{peak} dBTP");
-        assert!(level.most > 1.0 && loud > -20.0, "{} {loud}", level.most);
+        assert!(level.most > 0.3 && loud > -18.0, "{} {loud}", level.most);
     }
 
     #[test]

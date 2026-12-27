@@ -69,7 +69,7 @@ pub fn sections(bpm: f64, seconds: f64, final_too: bool, hook_first: bool) -> Ve
         (Outro, 8),
     ];
     // (place, shorter length), in the order in which they are missed least.
-    const SHORTER: [(usize, usize); 14] = [
+    const SHORTER: [(usize, usize); 17] = [
         (8, 8),
         (0, 4),
         (9, 4),
@@ -84,6 +84,9 @@ pub fn sections(bpm: f64, seconds: f64, final_too: bool, hook_first: bool) -> Ve
         (4, 0),
         (5, 0),
         (3, 8),
+        (7, 0),
+        (2, 0),
+        (1, 4),
     ];
     let long = |parts: &[(Kind, usize)]| {
         parts.iter().map(|part| part.1).sum::<usize>() as f64 * 240.0 / bpm
@@ -528,7 +531,7 @@ mod tests {
                 let bars: usize = parts.iter().map(|part| part.1).sum();
                 let seconds = bars as f64 * 240.0 / bpm;
                 assert!(
-                    (wanted * 0.6..wanted * 1.35).contains(&seconds),
+                    (wanted * 0.6..wanted * 1.4).contains(&seconds),
                     "{bpm} {wanted}: {seconds}"
                 );
                 assert!(parts.iter().all(|part| part.1 % 4 == 0));

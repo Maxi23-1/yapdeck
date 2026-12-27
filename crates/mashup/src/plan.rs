@@ -659,8 +659,8 @@ fn write_down(pair: [&Source; 2], pairing: &Pairing, draft: Draft, wish: &Wish) 
         effects,
         pump,
         loud: wish.loud,
-        verdict: ((0.6 * fit + 0.4 * harmony - 0.3 * (apart - 0.1).max(0.0) - 0.35) / 0.4)
-            .clamp(0.0, 1.0),
+        verdict: ((0.6 * fit + 0.4 * harmony - 0.5) / 0.5 - 1.6 * (apart - 0.08).max(0.0))
+            .clamp(0.05, 1.0),
         reasons,
         warnings,
         drops,
@@ -906,7 +906,7 @@ impl Lanes<'_> {
         // What the voice will have there once it is as loud as wanted, against ducked chords.
         let presence = db(voice / loud) + wanted + 0.691;
         let short = db(chords) - 4.5 + 4.0 - presence;
-        wanted += short.clamp(-1.5, 3.5);
+        wanted += short.clamp(-3.5, 3.5);
         wanted
     }
 

@@ -190,8 +190,9 @@ mod tests {
         fs::write(&file, "not the right one").unwrap();
         let tools = Tools::new(dir.path().join("tools"));
         let check = |_: &Path| -> Result<(), Infallible> { panic!("nothing to check") };
-        let result = tools.install_stems(&Http::new(), Some(file), &|_| (), check);
-        assert!(result.await.is_err());
+        let http = Http::new();
+        let result = tools.install_stems(&http, Some(file), &|_| (), check).await;
+        assert!(result.is_err());
         assert_eq!(find(&tools.root), None);
     }
 

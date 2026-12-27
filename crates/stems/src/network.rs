@@ -9,7 +9,12 @@ use std::{path::Path, thread};
 
 /// What the network answers to [`trial`], on the processor. For drums, bass, other and voice: how
 /// much energy there is, and how much it has in common with the input. Both relative to the input.
-const EXPECTED: [[f32; 2]; 4] = [[0.0; 2]; 4];
+const EXPECTED: [[f32; 2]; 4] = [
+    [0.0081, 0.0075],
+    [0.0015, 0.0],
+    [1.6744, 0.9412],
+    [0.0025, 0.002],
+];
 const TOLERANCE: f32 = 0.02;
 
 /// What [`crate::song::split`] needs to know about a network.

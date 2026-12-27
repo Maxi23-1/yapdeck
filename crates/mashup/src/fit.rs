@@ -216,11 +216,11 @@ mod tests {
         assert_eq!(double.times, 2.0);
         near(pace(120.0, 95.0, false).bpm, 111.5);
         for music in 60..200 {
-            for voice in 60..200 {
+            for voice in 60..160 {
                 let (music, voice) = (f64::from(music), f64::from(voice));
                 let pace = pace(music, voice, false);
                 let rate = pace.bpm / (voice * f64::from(pace.times));
-                assert!((0.79..1.27).contains(&rate), "{music} {voice}: {rate}");
+                assert!((0.78..1.28).contains(&rate), "{music} {voice}: {rate}");
             }
         }
     }

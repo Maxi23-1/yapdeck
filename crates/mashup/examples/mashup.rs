@@ -2,10 +2,10 @@
 //!
 //! `cargo run -p yapdeck-mashup --example mashup -- a.wav b.wav --stems DIR_A DIR_B --out FOLDER`
 //! `[--name NAME] [--seed 1] [--chaos 0.5] [--first 0|1] [--seconds N] [--avoid 1,2] [--loud]`
-//! `[--lanes]`
+//! `[--lanes] [--cache FOLDER]`
 //!
 //! A folder with stems holds `voice`, `drums`, `bass` (or files that end like that, `vocals` too)
-//! as WAV or FLAC. A `SONG.json` next to a song is used instead of listening to it.
+//! as WAV or FLAC. A cache keeps what was decoded and found out, for the next time.
 
 use std::{
     collections::HashMap,
@@ -34,52 +34,57 @@ fn find(folder: &Path, names: &[&str]) -> Result<PathBuf> {
     Err(format!("no {} in {}", names[0], folder.display()).into())
 }
 
-fn load(store: &Store, file: &Path, stems: Option<&Path>) -> Result<Source> {
+fn load(store: &Store, file: &Path, stems: Option<&Path>, cache: Option<&Path>) -> Result<Source> {
     let name = file
         .file_stem()
         .and_then(|x| x.to_str())
         .unwrap_or("song")
         .to_owned();
-    let pcm = store.decode(&name, file, 1200.0, |_| ())?;
+    let decode = |name: &str, file: &Path| match store.get(name) {
+        Some(known) => Ok(known),
+        None => store.decode(name, file, 1200.0, |_| ()),
+    };
+    let pcm = decode(&name, file)?;
     let parts = match stems {
         Some(folder) => {
-            let decode = |part: &str, names: &[&str]| -> Result<Arc<Pcm>> {
-                Ok(store.decode(
-                    &format!("{name}-{part}"),
-                    &find(folder, names)?,
-                    1200.0,
-                    |_| (),
-                )?)
+            let part = |part: &str, names: &[&str]| -> Result<Arc<Pcm>> {
+                Ok(decode(&format!("{name}-{part}"), &find(folder, names)?)?)
             };
-            let voice = decode("voice", &["voice", "vocals"])?;
-            let drums = decode("drums", &["drums"])?;
-            let bass = decode("bass", &["bass"])?;
+            let voice = part("voice", &["voice", "vocals"])?;
+            let drums = part("drums", &["drums"])?;
+            let bass = part("bass", &["bass"])?;
             // The rest is what is left, so that all of it is the song again.
-            let rest = store.write(&format!("{name}-rest"), |writer| {
-                let mut song = vec![[0.0; 2]; 48_000];
-                let mut part = song.clone();
-                for from in (0..pcm.frames()).step_by(48_000) {
-                    pcm.read(from, &mut song);
-                    for other in [&voice, &drums, &bass] {
-                        other.read(from, &mut part);
-                        for (left, x) in song.iter_mut().flatten().zip(part.iter().flatten()) {
-                            *left -= x;
+            let known = store.get(&format!("{name}-rest"));
+            let rest = match known {
+                Some(known) => known,
+                None => store.write(&format!("{name}-rest"), |writer| {
+                    let mut song = vec![[0.0; 2]; 48_000];
+                    let mut other = song.clone();
+                    for from in (0..pcm.frames()).step_by(48_000) {
+                        pcm.read(from, &mut song);
+                        for stem in [&voice, &drums, &bass] {
+                            stem.read(from, &mut other);
+                            for (left, x) in song.iter_mut().flatten().zip(other.iter().flatten()) {
+                                *left -= x;
+                            }
                         }
+                        writer.push(&song[..song.len().min((pcm.frames() - from) as usize)])?;
                     }
-                    writer.push(&song[..song.len().min((pcm.frames() - from) as usize)])?;
-                }
-                Ok(())
-            })?;
+                    Ok(())
+                })?,
+            };
             Some([voice, drums, bass, rest])
         }
         None => None,
     };
-    let known = file.with_extension("json");
-    let song = if known.exists() {
-        serde_json::from_slice(&fs::read(known)?)?
-    } else {
-        yapdeck_beat::analyse(pcm.frames(), |from, out| pcm.read(from, out))
+    let known = cache.map(|folder| folder.join(format!("{name}.song.json")));
+    let song = match known.as_ref().filter(|file| file.exists()) {
+        Some(file) => serde_json::from_slice(&fs::read(file)?)?,
+        None => yapdeck_beat::analyse(pcm.frames(), |from, out| pcm.read(from, out)),
     };
+    if let Some(file) = known {
+        fs::write(file, serde_json::to_vec(&song)?)?;
+    }
     println!(
         "{name}: {:.2} bpm, {} beats, sure {:.2}, key {:?}",
         song.bpm,
@@ -88,6 +93,23 @@ fn load(store: &Store, file: &Path, stems: Option<&Path>) -> Result<Source> {
         song.key
     );
     Ok(Source::new(name.clone(), name, song, pcm, parts))
+}
+
+/// Listens to the parts, unless the cache knows them.
+fn study(source: Source, cache: Option<&Path>) -> Result<Source> {
+    let kind = if source.stems.is_some() {
+        "parts"
+    } else {
+        "whole"
+    };
+    let known = cache.map(|folder| folder.join(format!("{}.{kind}.json", source.id)));
+    if let Some(file) = known.as_ref().filter(|file| file.exists()) {
+        return Ok(source.with_details(serde_json::from_slice(&fs::read(file)?)?));
+    }
+    if let (Some(details), Some(file)) = (source.study(&|_| true), known) {
+        fs::write(file, serde_json::to_vec(details)?)?;
+    }
+    Ok(source)
 }
 
 fn save(pcm: &Pcm, path: &Path) -> Result<()> {
@@ -121,21 +143,25 @@ fn main() -> Result<()> {
     let work = out.join(format!("work-{}", std::process::id()));
     let store = Store::new(work.clone())?;
 
+    let cache = option("cache").map(PathBuf::from);
+    let songs_in = Store::new(cache.clone().unwrap_or_else(|| work.clone()))?;
+
     let begin = Instant::now();
     let stems = options.get("stems");
     let mut sources = Vec::new();
     for (n, song) in songs.iter().enumerate() {
         let folder = stems.and_then(|x| x.get(n)).map(PathBuf::from);
-        sources.push(load(&store, song, folder.as_deref())?);
+        sources.push(load(&songs_in, song, folder.as_deref(), cache.as_deref())?);
     }
     println!(
         "decoded and listened: {:.1} s",
         begin.elapsed().as_secs_f32()
     );
     let begin = Instant::now();
-    for source in &sources {
-        source.study(&|_| true);
-    }
+    let sources = sources
+        .into_iter()
+        .map(|source| study(source, cache.as_deref()))
+        .collect::<Result<Vec<_>>>()?;
     println!("studied: {:.2} s", begin.elapsed().as_secs_f32());
 
     let wish = Wish {
@@ -225,7 +251,7 @@ fn main() -> Result<()> {
         }
     }
     drop((rendered, sources));
-    drop(store);
+    drop((store, songs_in));
     let _ = fs::remove_dir_all(work);
     Ok(())
 }

@@ -29,7 +29,7 @@ use std::{
 };
 use tauri::AppHandle;
 use yapdeck_beat::{Key, Song};
-use yapdeck_dj::{Action, Desk, Outputs, Side, State, Track};
+use yapdeck_dj::{Action, Desk, Outputs, Rig, Side, State, Track};
 use yapdeck_engine::Decoder;
 use yapdeck_studio::{Pcm, Store};
 
@@ -188,6 +188,47 @@ fn split_title(name: &str) -> (Option<String>, String) {
             (Some(artist.trim().to_owned()), title.trim().to_owned())
         }
         _ => (None, name.to_owned()),
+    }
+}
+
+/// The mixer before anybody has touched it.
+fn resting() -> State {
+    static RESTING: OnceLock<State> = OnceLock::new();
+    RESTING.get_or_init(|| Rig::new().state()).clone()
+}
+
+/// Takes out what uploaders add: `Song [Official Video] | Label` is only called `Song`.
+fn plain_title(title: &str) -> String {
+    const EXTRAS: [&str; 16] = [
+        "official", "video", "audio", "lyric", "letra", "visuali", "copyright", "release", "ncs",
+        "remaster", "explicit", "hd", "hq", "4k", "music", "clip",
+    ];
+    let is_extra = |part: &str| {
+        let part = part.to_lowercase();
+        let mut words = part.split(|c: char| !c.is_alphanumeric());
+        words.any(|word| {
+            EXTRAS.iter().any(|extra| word == *extra || (extra.len() > 3 && word.starts_with(extra)))
+        })
+    };
+    let first = title.split(" | ").next().unwrap_or(title);
+    let mut plain = String::new();
+    let mut rest = first;
+    while let Some(open) = rest.find(['(', '[']) {
+        let close = if rest[open..].starts_with('(') { ')' } else { ']' };
+        let Some(length) = rest[open..].find(close) else { break };
+        let (inside, after) = (&rest[open..=open + length], &rest[open + length + 1..]);
+        plain.push_str(&rest[..open]);
+        if !is_extra(inside) {
+            plain.push_str(inside);
+        }
+        rest = after;
+    }
+    plain.push_str(rest);
+    let plain = plain.split_whitespace().collect::<Vec<_>>().join(" ");
+    if plain.is_empty() {
+        title.to_owned()
+    } else {
+        plain
     }
 }
 
@@ -355,7 +396,7 @@ impl App {
             fs::rename(&arrival.path, self.dj_file(&format!("{id}.{ext}")))?;
             Place::Own { ext }
         };
-        let (artist, title) = split_title(&arrival.title);
+        let (artist, title) = split_title(&plain_title(&arrival.title));
         let author = arrival.source.as_ref().and_then(|source| source.author.clone());
         let song = DjSong {
             id,
@@ -682,7 +723,7 @@ impl App {
     pub fn dj_state(&self) -> DjState {
         let recording = lock(&self.dj.tape);
         DjState {
-            desk: self.dj.desk().map(Desk::state).unwrap_or_default(),
+            desk: self.dj.desk().map_or_else(resting, Desk::state),
             to_others: self.with_crate(|songs| songs.to_others),
             muted: self.is_muted(),
             recording: recording.as_ref().map(|tape| tape.since.elapsed().as_secs_f64()),
@@ -1016,6 +1057,19 @@ fn arrange(songs: Vec<DjSong>) -> Vec<Id> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn titles_lose_what_uploaders_add() {
+        for (title, plain) in [
+            ("Alan Walker - Fade [COPYRIGHTED NCS Release]", "Alan Walker - Fade"),
+            ("Lost Sky - Fearless pt.II (feat. Chris Linton) | Trap | NCS", "Lost Sky - Fearless pt.II (feat. Chris Linton)"),
+            ("Song (Official Music Video) [4K] (Remix)", "Song (Remix)"),
+            ("Broken (bracket", "Broken (bracket"),
+            ("(Official Video)", "(Official Video)"),
+        ] {
+            assert_eq!(plain_title(title), plain);
+        }
+    }
 
     fn song(id: &str, bpm: f32, tonic: u8) -> DjSong {
         DjSong {
