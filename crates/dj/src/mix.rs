@@ -182,7 +182,7 @@ impl Rig {
         };
         let best = grid.snap(best, 1.0);
         // Nobody wants to wait for an intro that has neither drums nor bass.
-        let groove = track.groove(&grid, first).unwrap_or(first);
+        let groove = track.groove(grid, first).unwrap_or(first);
         if style.lands().is_some() || style == Style::DoubleDrop {
             return at(best, best);
         }
@@ -203,7 +203,7 @@ impl Rig {
         let from = before(best, beats);
         if from > first + 24.0 && !highlights {
             // Its bass is there when that of the old one leaves.
-            at(before(groove, beats / 2.0), best)
+            at(before(groove, beats * style.swaps()), best)
         } else {
             at(from, best)
         }
@@ -321,7 +321,7 @@ impl Rig {
             old_sings: sings(old, deck.at() + wait / pace, beats / pace),
             new_sings: sings(new, places.best, 12.0),
             new_deep: self.decks[new].track().is_none_or(|track| {
-                let from = places.entry + beats / 2.0 / pace;
+                let from = places.entry + beats * style.swaps() / pace;
                 let study = track.study();
                 study.is_none_or(|study| study.presence(BASS, from, from + 6.0) > 0.3)
             }),

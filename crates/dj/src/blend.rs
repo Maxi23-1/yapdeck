@@ -129,7 +129,7 @@ pub struct Stage {
     pub old_sings: bool,
     /// The new one sings in its best part, so that the old one had better not.
     pub new_sings: bool,
-    /// The new one has a bass by the middle of the way. If not, the old one keeps its own for
+    /// The new one has a bass when it should take over. If not, the old one keeps its own for
     /// longer.
     pub new_deep: bool,
 }
@@ -190,6 +190,15 @@ impl Style {
             Self::Fade => 0.0,
             style if style.overlaps() => 0.0,
             _ => 1.0,
+        }
+    }
+
+    /// When the bass changes hands if both have one, from 0 to 1.
+    pub fn swaps(self) -> f64 {
+        if self == Self::Singer {
+            0.25
+        } else {
+            0.5
         }
     }
 
@@ -497,14 +506,14 @@ impl Style {
             }
             Self::Loop => {
                 now.fader = 0.5 * way(u, 0.0, 6.0) + 0.5 * way(u, 9.0, 16.0);
-                let swap = turn(u, 8.0);
+                let swap = turn(u, handover(8.0, 12.0));
                 old.bands[0] = 1.0 - swap;
                 new.bands[0] = swap;
                 new.sweep = -0.35 * (1.0 - way(u, 0.0, 7.5));
                 if split {
                     old.parts[0] = 1.0 - turn(u, 12.0);
                     new.parts[0] = turn(u, 12.0);
-                    old.parts[1] = 1.0 - swap;
+                    old.parts[1] = 1.0 - turn(u, 8.0);
                 }
                 old.sweep = 0.62 * way(u, 6.0, 16.0);
                 old.wash = 0.5 * way(u, 9.0, 14.0);

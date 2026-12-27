@@ -152,8 +152,8 @@ impl Track {
         self.studies[1].get().or(self.studies[0].get())
     }
 
-    /// Where the song gets going: the first phrase with drums and bass, or at least one that is not
-    /// quiet any more if they take too long. Not later than its best part, and None if nothing is
+    /// Where the song gets going: the first loud phrase with drums or bass, or at least one that
+    /// is not quiet any more if that takes too long. Not later than its best part, and None if nothing is
     /// known.
     pub fn groove(&self, grid: &Grid, first: f64) -> Option<f64> {
         const PHRASE: f64 = 8.0;
@@ -165,8 +165,10 @@ impl Track {
         let has =
             |n: u32, part: usize, least: f32| study.presence(part, line(n), line(n + 1)) > least;
         let phrases = || (0..32).take_while(|n| line(*n) <= limit + 0.1);
-        let goes = phrases().find(|n| has(*n, BASS, 0.45) && has(*n, DRUMS, 0.45));
-        goes.or_else(|| phrases().find(|n| has(*n, WHOLE, 0.4)))
+        let goes = |n: &u32| has(*n, WHOLE, 0.6) && (has(*n, BASS, 0.45) || has(*n, DRUMS, 0.45));
+        let found = phrases().find(goes);
+        found
+            .or_else(|| phrases().find(|n| has(*n, WHOLE, 0.4)))
             .map(line)
     }
 

@@ -11,6 +11,9 @@ const LANES: usize = PARTS + 1;
 /// Not a part, but all of them.
 pub const WHOLE: usize = PARTS;
 
+/// Share of the way that a filter at 170 Hz goes in a frame.
+const DEEP: f32 = 0.022;
+
 pub const VOICE: usize = 0;
 pub const DRUMS: usize = 1;
 pub const BASS: usize = 2;
@@ -97,17 +100,29 @@ fn of_parts(track: &Track) -> Vec<[f32; LANES]> {
     };
     let mut rest = vec![[0.0; 2]; STEP];
     let mut part = vec![[0.0; 2]; STEP];
+    let mut low = [[0.0f32; 2]; 2];
     let power = |audio: &[Frame]| audio.iter().flatten().map(|x| x * x).sum::<f32>();
     let step = |at| {
         track.pcm.read(at, &mut rest);
         let mut powers = [0.0; LANES];
         powers[WHOLE] = power(&rest);
-        for (stem, sum) in stems.iter().zip(&mut powers).take(REST) {
+        for (lane, stem) in stems.iter().enumerate().take(REST) {
             stem.read(at, &mut part);
-            *sum = power(&part);
             for (rest, part) in rest.iter_mut().zip(&part) {
                 *rest = [rest[0] - part[0], rest[1] - part[1]];
             }
+            if lane == BASS {
+                // High notes of a synthesizer end up there too, but nobody dances to them.
+                for (side, x) in part
+                    .iter_mut()
+                    .flat_map(|frame| frame.iter_mut().enumerate())
+                {
+                    low[0][side] += (*x - low[0][side]) * DEEP;
+                    low[1][side] += (low[0][side] - low[1][side]) * DEEP;
+                    *x = low[1][side];
+                }
+            }
+            powers[lane] = power(&part);
         }
         powers[REST] = power(&rest);
         powers.map(|power| level(power, track))

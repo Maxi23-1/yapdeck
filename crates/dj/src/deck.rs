@@ -19,6 +19,8 @@ use std::sync::Arc;
 const FRAMES: f64 = RATE as f64;
 /// Blends what played before a jump into what plays after it.
 const BLEND: usize = 384;
+/// Frames of the song that a new look gets before anybody hears it.
+const WARM: usize = 1152;
 pub const CUES: usize = 8;
 /// Shortest and longest loop, in beats.
 const LOOPS: (f64, f64) = (1.0 / 32.0, 64.0);
@@ -409,10 +411,12 @@ impl Deck {
         let old = self.reader.take_if(|_| self.sounding);
         if let Some(reader) = &old {
             // Both the old and the new effects get the song from where they need it.
-            let next = self.another(reader, at);
+            // The new ones have already heard a little, so that a compressor or a gate is awake.
+            let early = if self.look.is_some() { WARM } else { 0 };
+            let next = self.another(reader, at - early as f64 * self.speed);
             self.reader = Some(next);
             self.pick_mode(self.speed);
-            self.prime();
+            self.prime(early);
         }
         self.undressing = Some(Undressing {
             look,
@@ -421,12 +425,13 @@ impl Deck {
         });
     }
 
-    /// Runs the effects up to the moment that is heard next, as they answer a little late.
-    fn prime(&mut self) {
+    /// Runs the effects up to the moment that is heard next, as they answer a little late. The song
+    /// is `early` frames before that moment.
+    fn prime(&mut self, early: usize) {
         let (Some(look), Some(reader)) = (&mut self.look, &mut self.reader) else {
             return;
         };
-        let mut left = look.lag;
+        let mut left = look.lag + early;
         while left > 0 {
             let count = left.min(BLOCK);
             let warm = &mut self.old[..count];
@@ -956,7 +961,7 @@ impl Deck {
         if moving {
             self.pick_mode(last);
             if starts && has_lag {
-                self.prime();
+                self.prime(0);
             }
             if let Some(reader) = &mut self.reader {
                 reader.tape.parts = parts;
