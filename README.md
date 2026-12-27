@@ -16,7 +16,7 @@
 Play any sound and change your voice in Discord, in games and in every other app, **through the microphone
 you already use**. No account, no subscription, no ads, nothing locked.
 
-![Playing sounds, cutting one in the editor, switching voices and finding a sound online](docs/images/demo.gif)
+![Playing sounds, cutting one in the editor, bending a voice, mixing two songs and making a mashup](docs/images/demo.gif)
 
 ## So light you forget it is there
 
@@ -48,6 +48,7 @@ Right-click any sound and open it in the editor. Drag over a part to choose it, 
 the whole lesson.
 
 - **Tracks, fades, speed, pitch and volume over time**, and every change can be undone, always.
+- **It hears the beat**: it finds the tempo and key of a song, and pieces stick to the beats when you move them.
 - **Clean up in one click**: keep only the voice, remove steady noise, cut the silences, even out the volume,
   take the singer out of a song.
 - **Every effect and all the voices** work on a sound, on a track or on the whole mix.
@@ -57,14 +58,16 @@ the whole lesson.
 
 Drag any sound out of Yapdeck and drop it into a chat: it arrives as a file.
 
-## 196 voices, all unlocked
+## 202 voices, all unlocked
 
-![All 196 voices, each with its own creature](docs/images/wall.png)
+![All 202 voices, each with its own creature](docs/images/wall.png)
 
 Helium, Nervous Goat, Walkie-Talkie, Late-Night DJ, a whole shelf of **autotune**, and voices that **sing a tune
 while you just talk**. Every one can be taken apart in the voice lab, with pitch, formants, autotune,
-vocoder, harmonies, distortion, reverb and more: 33 effects to stack, save and share. It all runs on your
-computer, so your voice never leaves it.
+vocoder, harmonies, distortion, reverb and more: a whole shelf of effects to stack, save and share. It all runs on
+your computer, so your voice never leaves it.
+
+In a hurry? **Pitch, speed, size, echo, reverse and invert** are right at the top, on whatever voice you have on.
 
 ![The autotune voices](docs/images/voices.png)
 
@@ -77,6 +80,7 @@ computer, so your voice never leaves it.
 - **Trim it and ruin it**: Demon, Nightcore, Deep Fried, Underwater and over forty more, before you add it.
 - **Moving in?** It brings your sounds from Soundpad and Soundux.
 - **Share a collection** with your friends as one file. They double-click it and have every sound.
+- **Line them up.** A queue plays sounds one after the other, with playlists you can save, shuffle and repeat.
 - **Play as many as you like at once.** Each one has its own pause and stop, on its pad and in a list of
   everything that is playing.
 - Global hotkeys that work inside games, collections, favorites, push to talk that presses itself, and
@@ -85,9 +89,34 @@ computer, so your voice never leaves it.
 ## A mixer for everything else
 
 On Windows, every app gets its own strip: how loud it is, up to **500%**, where it plays, and whether **your
-friends hear it too**. Any of the 196 voices works on an app as well: turn the whole call into goats, or your
+friends hear it too**. Any of the 202 voices works on an app as well: turn the whole call into goats, or your
 favorite song into a walkie-talkie. Send your music into the call without a virtual cable, keep the game in
 your headphones and the music on your speakers, and mute your microphone with one key.
+
+## A DJ booth that already knows every song
+
+![The DJ page: two decks in the middle of a mix, with waves, stems and effects](docs/images/dj.png)
+
+Drop two songs in and press **MIX**. Yapdeck has listened to them: it knows the tempo, the beats, the key and
+where the best part begins, so the change lands on the beat, whoever presses the button.
+
+- **Mix by itself** plays your list like a DJ, song into song, for as long as you want.
+- **Take a song apart**: voice, drums, bass and music each have a button. Let one song sing over the other.
+- **DROP** builds up tension while you hold it. Scratch, loop, cue, brake, spin back, and put an echo on it.
+- **Easy** has the few big buttons that make it fun, **Full** has all the rest. You can play it on the keyboard,
+  record it, and let the whole call listen.
+
+## Two songs in, one mashup out
+
+![A finished mashup, with who sings and who plays in each part](docs/images/mashup.png)
+
+Pick two songs and press one button. Yapdeck puts the voice of one on the music of the other, in the same
+tempo and the same key, and builds a real song out of them, with verses, build-ups and drops. Not convinced?
+Ask for another version, swap the singers, or go from safe to wild. Then save it, or open it in the editor with
+every part on a track of its own.
+
+The songs are taken apart on your computer, not on somebody's server. That needs one download of about 35 MB,
+and only if you want it.
 
 ## Your voice without the noise
 
@@ -113,7 +142,8 @@ your pads and voices on the keys.
 | Soundboard | ✅ | ✅ | ✅ | ✅ |
 | Live voice changer | ✅ | ✅ | ❌ | ❌ |
 | Editor with several tracks and effects | ✅ | ❌ | ❌ | ❌ |
-| Voices without paying | **All 196** | A selection that rotates daily [¹] | – | – |
+| DJ decks and automatic mashups | ✅ | ❌ | ❌ | ❌ |
+| Voices without paying | **All 202** | A selection that rotates daily [¹] | – | – |
 | Make your own voices without paying | ✅ | ❌ [¹] | – | – |
 | Sounds without paying | **Unlimited** | One soundboard, limited slots [¹] | – | Unlimited |
 | Uses your real microphone | ✅ Windows | ❌ [²] | ✅ | ❌ [³] |
@@ -160,7 +190,7 @@ If you would rather not trust a stranger's build, every release is built in the 
 3. Add the starter pack, or search for something in **Discover**.
 4. Join a call and press a pad.
 
-The [guide](docs/GUIDE.md) covers hotkeys, push to talk, the sound editor and the voice lab.
+The [guide](docs/GUIDE.md) covers hotkeys, push to talk, the sound editor, the voice lab and the DJ page.
 
 ## How the real microphone works
 
