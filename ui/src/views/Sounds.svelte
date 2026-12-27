@@ -1,10 +1,13 @@
 <script lang="ts">
+  import { tick, untrack } from "svelte";
   import type { Collection, Id, PlayMode, Sound } from "../lib/api";
   import { call, pickSavePath } from "../lib/bridge";
   import { number, t, tn, type Key } from "../lib/i18n.svelte";
   import { openMenu, type MenuItem } from "../lib/menu.svelte";
+  import { keyLabel } from "../lib/keys";
   import { PALETTE } from "../lib/palette";
-  import { app, attempt, deleteSounds, patchSound, press, saveSettings } from "../lib/state.svelte";
+  import { app, attempt, deleteSounds, describe, dismiss, patchSound, press, saveSettings, toast, toasts } from "../lib/state.svelte";
+  import BulkPanel from "../components/BulkPanel.svelte";
   import Grid from "../components/Grid.svelte";
   import Icon from "../components/Icon.svelte";
   import Pad from "../components/Pad.svelte";
@@ -17,13 +20,22 @@
   let query = $state("");
   let order = $state<Order>("added");
   let selected = $state.raw<Set<Id>>(new Set());
+  /** Switched on from the toolbar. Choosing any sound has the same effect. */
+  let choosing = $state(false);
   let anchor: Id | null = null;
   let opened = $state<Id | null>(null);
   let search = $state<HTMLInputElement | null>(null);
+  let section = $state<HTMLElement | null>(null);
+
+  const picked = $derived(selected.size ? app.sounds.filter((sound) => selected.has(sound.id)) : []);
+  const ids = $derived(picked.map((sound) => sound.id));
+  const selecting = $derived(choosing || picked.length > 0);
+  const panel = $derived(picked.length > 1 ? "bulk" : opened && app.byId.has(opened) ? "sound" : null);
 
   const SIZES = { small: [138, 80], medium: [166, 118], large: [224, 162] } as const;
   const list = $derived(app.settings.padStyle === "list");
   const size = $derived(SIZES[app.settings.padSize]);
+  const cell = $derived(list ? { width: 9999, height: 52, gap: 6 } : { width: size[0], height: size[1], gap: 12 });
   const collection = $derived(app.collectionById.get(shelf) ?? null);
 
   const plain = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
@@ -70,7 +82,10 @@
           t(shelf === "favorites" ? "sounds.favorites" : shelf === "unsorted" ? "sounds.unsorted" : "sounds.all")),
   );
 
+  const everything = $derived(selecting && shown.every((sound) => selected.has(sound.id)));
+
   function select(sound: Sound, event: MouseEvent) {
+    opened = null;
     const next = new Set(selected);
     if (event.shiftKey && anchor) {
       const ids = shown.map((item) => item.id);
@@ -84,21 +99,114 @@
   }
 
   const clear = () => (selected = new Set());
+  const selectAll = () => ((opened = null), (selected = new Set([...selected, ...shown.map((sound) => sound.id)])));
+
+  function leave() {
+    choosing = false;
+    clear();
+  }
+
+  function open(id: Id) {
+    leave();
+    opened = id;
+  }
+
+  // A side panel leaves room for fewer columns, which moves every sound to another row. The one in
+  // use stays where it was, so that the next click does not land on a different sound.
+  $effect.pre(() => {
+    void (panel !== null);
+    untrack(() => {
+      const scroller = section?.querySelector<HTMLElement>(".scroller");
+      const sizer = scroller?.querySelector<HTMLElement>(".sizer");
+      if (!scroller || !sizer) return;
+      const { top, bottom } = scroller.getBoundingClientRect();
+      const visible = [...scroller.querySelectorAll<HTMLElement>("[data-sound]")].filter((pad) => {
+        const box = pad.getBoundingClientRect();
+        return box.top >= top && box.bottom <= bottom;
+      });
+      const used = opened ?? anchor;
+      const pad = visible.find((item) => item.dataset.sound === used) ?? visible[0];
+      if (!pad) return;
+      const before = pad.getBoundingClientRect().top;
+      const at = shown.findIndex((sound) => sound.id === pad.dataset.sound);
+      tick().then(() => {
+        // Its first call comes right after the one that gives the grid its new width, before painting.
+        const watcher = new ResizeObserver(() => {
+          watcher.disconnect();
+          const columns = Math.max(1, Math.floor((sizer.clientWidth + cell.gap) / (cell.width + cell.gap)));
+          const now = sizer.getBoundingClientRect().top + Math.floor(at / columns) * (cell.height + cell.gap);
+          scroller.scrollTop += now - before;
+        });
+        watcher.observe(sizer);
+      });
+    });
+  });
+
+  /** One change for many sounds, with a way back to what each of them had. */
+  async function change(ids: Id[], patch: Partial<Sound>, undoable = true) {
+    const keys = Object.keys(patch) as (keyof Sound)[];
+    const wanted = new Set(ids);
+    const old = new Map<Id, Partial<Sound>>();
+    for (const sound of app.sounds) {
+      if (!wanted.has(sound.id) || keys.every((key) => sound[key] === patch[key])) continue;
+      old.set(sound.id, Object.fromEntries(keys.map((key) => [key, sound[key]])));
+    }
+    if (!old.size) return;
+    app.sounds = app.sounds.map((sound) => (old.has(sound.id) ? { ...sound, ...patch } : sound));
+    try {
+      await call("update_sounds", { ids: [...old.keys()], patch });
+    } catch (error) {
+      app.sounds = app.sounds.map((sound) => ({ ...sound, ...old.get(sound.id) }));
+      toast(describe(error), { tone: "bad" });
+      return;
+    }
+    if (lastChange) dismiss(lastChange);
+    if (!undoable) return;
+    const undo = async () => {
+      const groups = new Map<string, Id[]>();
+      for (const [id, was] of old) {
+        const key = JSON.stringify(was);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key)!.push(id);
+      }
+      for (const [before, members] of groups) await change(members, JSON.parse(before), false);
+    };
+    toast(tn("sounds.changed", old.size), { action: { label: t("action.undo"), run: undo } });
+    lastChange = toasts.at(-1)?.id ?? null;
+  }
+  /** The message about the last change. The next one takes its place. */
+  let lastChange: number | null = null;
+
+  async function duplicate(ids: Id[]) {
+    const copies = await attempt(call("duplicate_sounds", { ids }));
+    if (!copies?.length) return;
+    if (copies.length === 1) return open(copies[0].id);
+    opened = null;
+    anchor = copies[0].id;
+    selected = new Set(copies.map((copy) => copy.id));
+  }
 
   function removal(ids: Id[]) {
-    clear();
+    leave();
     if (opened && ids.includes(opened)) opened = null;
     deleteSounds(ids, tn("sounds.deleted", ids.length));
   }
 
   async function assign(ids: Id[], to: Collection, on: boolean) {
     const touched = new Set(ids);
+    const before = new Map<Id, Id[]>();
     app.sounds = app.sounds.map((sound) => {
       if (!touched.has(sound.id)) return sound;
+      before.set(sound.id, sound.collections);
       const rest = sound.collections.filter((id) => id !== to.id);
       return { ...sound, collections: on ? [...rest, to.id] : rest };
     });
-    await attempt(call("assign", { ids, collection: to.id, on }));
+    try {
+      await call("assign", { ids, collection: to.id, on });
+    } catch (error) {
+      app.sounds = app.sounds.map((sound) => (before.has(sound.id) ? { ...sound, collections: before.get(sound.id)! } : sound));
+      toast(describe(error), { tone: "bad" });
+    }
   }
 
   async function exportSounds(ids: Id[]) {
@@ -129,12 +237,18 @@
     ];
   }
 
+  function takeOut(ids: Id[], from: Collection) {
+    // They are about to leave the screen, and nobody should change what they cannot see.
+    if (from === collection && selected.has(ids[0])) leave();
+    assign(ids, from, false);
+  }
+
   /** Takes sounds out of the collection on screen, or out of the only one they are in. */
   function removalItems(sounds: Sound[]): MenuItem[] {
     const only = sounds.length === 1 && sounds[0].collections.length === 1 ? app.collectionById.get(sounds[0].collections[0]) : null;
     const from = collection ?? only;
     if (!from || !sounds.some((sound) => sound.collections.includes(from.id))) return [];
-    return [{ label: t("collection.remove", { name: from.name }), icon: "folderOut", run: () => assign(sounds.map((sound) => sound.id), from, false) }];
+    return [{ label: t("collection.remove", { name: from.name }), icon: "folderOut", run: () => takeOut(sounds.map((sound) => sound.id), from) }];
   }
 
   const MODES: [PlayMode, Key][] = [
@@ -145,19 +259,47 @@
     ["loop", "mode.loop"],
   ];
 
+  const TARGETS: [Sound["target"], Key][] = [
+    [null, "target.both"],
+    ["others", "target.others"],
+    ["me", "target.me"],
+  ];
+
+  function colorItems(sounds: Sound[], pick: (color: number | null) => void): MenuItem[] {
+    const isAll = (color: number | null) => sounds.every((sound) => sound.color === color);
+    return [
+      { label: t("sound.autoColor"), checked: isAll(null), run: () => pick(null) },
+      ...PALETTE.map((dot, at) => ({
+        label: t("sound.colorNumber", { number: at + 1 }),
+        dot,
+        swatch: true,
+        checked: isAll(at),
+        run: () => pick(at),
+      })),
+    ];
+  }
+
   function soundMenu(sound: Sound): MenuItem[] {
     const now = app.byId.get(sound.id) ?? sound;
-    if (selected.size > 1 && selected.has(sound.id)) return selectionMenu();
+    if (picked.length > 1 && selected.has(sound.id)) return selectionMenu();
     return [
-      { label: t("action.edit"), icon: "pencil", run: () => (opened = sound.id) },
+      { label: t("action.edit"), icon: "pencil", run: () => open(sound.id) },
+      {
+        label: t(now.hotkey ? "sound.changeHotkey" : "sound.addHotkey"),
+        icon: "keyboard",
+        note: now.hotkey ? keyLabel(now.hotkey) : undefined,
+        run: () => (app.sheet = { type: "hotkey", sound: sound.id }),
+      },
       { label: t("sound.trim"), icon: "scissors", run: () => (app.sheet = { type: "edit", sound: sound.id }) },
       {
         label: now.favorite ? t("sound.unfavorite") : t("sound.favorite"),
         icon: now.favorite ? "heartFull" : "heart",
         run: () => patchSound(sound.id, { favorite: !now.favorite }),
       },
-      { label: t("sound.collections"), icon: "folder", items: () => collectionItems([sound.id]) },
+      { label: t("sound.duplicate"), icon: "copy", run: () => duplicate([sound.id]) },
+      { label: t("sound.collections"), icon: "folder", divided: true, items: () => collectionItems([sound.id]) },
       ...removalItems([now]),
+      { label: t("sound.color"), icon: "palette", items: colorItems([now], (color) => patchSound(sound.id, { color })) },
       {
         label: t("sound.mode"),
         icon: "loop",
@@ -174,12 +316,37 @@
   }
 
   function selectionMenu(): MenuItem[] {
-    const ids = [...selected];
+    const loved = picked.every((sound) => sound.favorite);
     return [
       { label: t("sound.collections"), icon: "folder", items: () => collectionItems(ids) },
-      ...removalItems(ids.map((id) => app.byId.get(id)).filter((sound) => !!sound)),
-      { label: t("sound.favorite"), icon: "heart", run: () => attempt(call("update_sounds", { ids, patch: { favorite: true } })) },
+      ...removalItems(picked),
+      { label: t("sound.color"), icon: "palette", items: colorItems(picked, (color) => change(ids, { color })) },
+      {
+        label: t("sound.mode"),
+        icon: "loop",
+        items: MODES.map(([mode, key]) => ({
+          label: t(key),
+          checked: picked.every((sound) => (sound.mode ?? app.settings.defaultMode) === mode),
+          run: () => change(ids, { mode }),
+        })),
+      },
+      {
+        label: t("sound.target"),
+        icon: "headphones",
+        items: TARGETS.map(([target, key]) => ({
+          label: t(key),
+          checked: picked.every((sound) => sound.target === target),
+          run: () => change(ids, { target }),
+        })),
+      },
+      {
+        label: loved ? t("sound.unfavorite") : t("sound.favorite"),
+        icon: loved ? "heartFull" : "heart",
+        run: () => change(ids, { favorite: !loved }),
+      },
+      { label: t("sound.duplicate"), icon: "copy", divided: true, run: () => duplicate(ids) },
       { label: t("action.export"), icon: "upload", run: () => exportSounds(ids) },
+      ...(picked.some((sound) => sound.hotkey) ? [{ label: t("bulk.removeHotkeys"), icon: "keyboard" as const, run: () => change(ids, { hotkey: null }) }] : []),
       { label: t("action.delete"), icon: "trash", danger: true, divided: true, run: () => removal(ids) },
     ];
   }
@@ -230,14 +397,14 @@
   ];
 
   // Dragging pads onto a collection. The system's own drag and drop is taken by dropped files.
-  let drag = $state<{ ids: Id[]; x: number; y: number; over: Id | null } | null>(null);
+  let drag = $state.raw<{ ids: Id[]; x: number; y: number; over: Id | null } | null>(null);
 
   function grab(sound: Sound, start: PointerEvent) {
-    const ids = selected.has(sound.id) ? [...selected] : [sound.id];
+    const dragged = selected.has(sound.id) ? ids : [sound.id];
     const move = (event: PointerEvent) => {
       if (!drag && Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 9) return;
       const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-shelf]");
-      drag = { ids, x: event.clientX, y: event.clientY, over: target?.dataset.shelf ?? null };
+      drag = { ids: dragged, x: event.clientX, y: event.clientY, over: target?.dataset.shelf ?? null };
     };
     const end = () => {
       removeEventListener("pointermove", move);
@@ -254,22 +421,23 @@
   }
 
   function onkeydown(event: KeyboardEvent) {
-    const typing = (event.target as HTMLElement).closest?.("input, textarea, dialog, [role=menu]");
+    if (app.sheet) return;
+    const typing = (event.target as HTMLElement).closest?.("input:not([type=range]), textarea, dialog, [role=menu]");
     if (event.key === "Escape") {
-      if (selected.size) clear();
+      if (selecting) leave();
       else if (query) query = "";
       else if (!typing) opened = null;
       return;
     }
-    if (typing || app.sheet) return;
+    if (typing) return;
     if ((event.ctrlKey || event.metaKey) && event.code === "KeyA") {
       event.preventDefault();
-      selected = new Set(shown.map((sound) => sound.id));
+      selectAll();
     } else if ((event.ctrlKey || event.metaKey) && event.code === "KeyF") {
       event.preventDefault();
       search?.focus();
-    } else if (event.key === "Delete" && selected.size) {
-      removal([...selected]);
+    } else if (event.key === "Delete" && picked.length) {
+      removal(ids);
     } else if (event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.altKey && !event.metaKey) {
       // Start typing anywhere to search.
       search?.focus();
@@ -282,7 +450,6 @@
 {#snippet shelfButton(id: Shelf, name: string, emoji: string | null, color: string | null)}
   <button
     class={["shelf", { over: drag?.over === id }]}
-   
     aria-current={shelf === id && !words.length ? "true" : undefined}
     data-shelf={app.collectionById.has(id) ? id : undefined}
     onclick={() => ((shelf = id), (query = ""), clear())}
@@ -315,7 +482,7 @@
     </button>
   </aside>
 
-  <section>
+  <section bind:this={section}>
     <div class="top">
       <label class="find">
         <Icon name="search" />
@@ -334,17 +501,27 @@
       <button class="btn icon" aria-label={t("sounds.random")} title={t("sounds.random")} disabled={!app.sounds.length} onclick={() => attempt(call("play_random", { collection: collection?.id ?? null }))}>
         <Icon name="shuffle" />
       </button>
+      <button
+        class={["btn choose", { main: selecting }]}
+        aria-label={t("sounds.select")}
+        title={t("sounds.select")}
+        aria-pressed={selecting}
+        disabled={!shown.length && !selecting}
+        onclick={() => (selecting ? leave() : ((opened = null), (choosing = true)))}
+      >
+        <span class="ring"><Icon name="check" size={13} /></span><span class="word">{t("sounds.select")}</span>
+      </button>
       <button class="btn icon" aria-label={t("sort.label")} title={t("sort.label")} onclick={(event) => openMenu(event, () => ORDERS.map(([value, key]) => ({ label: t(key), checked: order === value, run: () => (order = value) })))}>
         <Icon name="sort" />
       </button>
       <button class="btn icon" aria-label={t("pads.view")} title={t("pads.view")} onclick={(event) => openMenu(event, viewMenu)}>
         <Icon name={list ? "list" : "grid"} />
       </button>
-      <button class="btn main" onclick={() => (app.sheet = { type: "add" })}><Icon name="plus" />{t("sounds.add")}</button>
+      <button class="btn main add" aria-label={t("sounds.add")} title={t("sounds.add")} onclick={() => (app.sheet = { type: "add" })}><Icon name="plus" /><span class="word">{t("sounds.add")}</span></button>
     </div>
 
     {#if shown.length}
-      <Grid items={shown} minWidth={list ? 9999 : size[0]} height={list ? 52 : size[1]} gap={list ? 6 : 12}>
+      <Grid items={shown} minWidth={cell.width} height={cell.height} gap={cell.gap}>
         {#snippet header()}
           <div class="heading">
             <h1 class="clip" dir="auto">{title}</h1>
@@ -354,8 +531,11 @@
         {#snippet item(sound: Sound)}
           <Pad
             {sound}
-            selected={selected.has(sound.id) || opened === sound.id}
+            selected={selected.has(sound.id)}
+            {selecting}
+            opened={panel === "sound" && opened === sound.id}
             onselect={(event) => select(sound, event)}
+            oncheck={(event) => select(sound, event)}
             onmenu={(event, atPointer) => openMenu(event, () => soundMenu(sound), atPointer)}
             ongrab={(event) => grab(sound, event)}
           />
@@ -384,20 +564,33 @@
       </div>
     {/if}
 
-    {#if selected.size}
-      <div class="selection">
-        <strong>{tn("sounds.selected", selected.size)}</strong>
-        <button class="btn small" onclick={(event) => openMenu(event, () => collectionItems([...selected]))}><Icon name="folder" size={16} />{t("sound.collections")}</button>
-        <button class="btn small" onclick={() => exportSounds([...selected])}><Icon name="upload" size={16} />{t("action.export")}</button>
-        <button class="btn small" onclick={() => removal([...selected])}><Icon name="trash" size={16} />{t("action.delete")}</button>
-        <button class="btn icon small" aria-label={t("action.clear")} onclick={clear}><Icon name="close" size={16} /></button>
+    {#if selecting && panel !== "bulk"}
+      <div class="selection" role="status">
+        <span class="grow">{picked.length ? tn("sounds.selected", picked.length) : t("sounds.selectHint")}</span>
+        {#if !everything}<button class="btn small" onclick={selectAll}>{t("sounds.selectAll")}</button>{/if}
+        <button class="btn icon small bare" aria-label={t("action.close")} onclick={leave}><Icon name="close" size={16} /></button>
       </div>
     {/if}
   </section>
 
-  {#if opened && app.byId.has(opened)}
+  {#if panel === "bulk"}
+    <BulkPanel
+      sounds={picked}
+      {collection}
+      all={everything}
+      onall={selectAll}
+      onchange={(patch) => change(ids, patch)}
+      onassign={(to, on) => assign(ids, to, on)}
+      onnew={() => (app.sheet = { type: "collection", collection: null, adding: ids })}
+      onduplicate={() => duplicate(ids)}
+      onexport={() => exportSounds(ids)}
+      onremove={() => collection && takeOut(ids, collection)}
+      ondelete={() => removal(ids)}
+      onclose={leave}
+    />
+  {:else if panel === "sound"}
     {#key opened}
-      <SoundPanel sound={app.byId.get(opened)!} onclose={() => (opened = null)} ondelete={(id) => removal([id])} />
+      <SoundPanel sound={app.byId.get(opened!)!} onclose={() => (opened = null)} onduplicate={(id) => duplicate([id])} ondelete={(id) => removal([id])} />
     {/key}
   {/if}
 </div>
@@ -471,6 +664,45 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
+    container-type: inline-size;
+  }
+  .ring {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 19px;
+    height: 19px;
+    border: 1.8px solid currentColor;
+    border-radius: 50%;
+  }
+  .choose.main .ring {
+    background: var(--on-solid);
+    border-color: var(--on-solid);
+    color: var(--solid);
+  }
+  /* Words give way before the search does. */
+  @container (max-width: 780px) {
+    .choose {
+      flex: none;
+      width: 38px;
+      padding: 0;
+    }
+    .choose .word {
+      display: none;
+    }
+  }
+  @container (max-width: 520px) {
+    .add {
+      flex: none;
+      width: 38px;
+      padding: 0;
+    }
+    .add .word {
+      display: none;
+    }
+    .top {
+      gap: 6px;
+    }
   }
   .top {
     display: flex;
@@ -538,27 +770,23 @@
     box-shadow: inset 0 1.5px 0 rgb(255 255 255 / 0.36), inset 0 -3px 0 rgb(0 0 0 / 0.11);
     animation: rise 0.5s var(--ease) calc(var(--at) * 60ms) backwards;
   }
+  .selection .btn:not(.bare) {
+    background: var(--hover);
+  }
   .selection {
-    position: absolute;
-    bottom: 14px;
-    inset-inline: 0;
-    margin: auto;
+    flex: none;
     display: flex;
     align-items: center;
     gap: 8px;
-    width: max-content;
-    max-width: calc(100% - 32px);
-    padding: 8px 8px 8px 18px;
+    margin: 0 24px 12px;
+    padding: 8px;
+    padding-inline-start: 18px;
     border-radius: 16px;
+    position: relative;
     background: var(--raised);
-    box-shadow: var(--shadow);
+    box-shadow: 0 0 0 8px var(--bg);
+    font-weight: 640;
     animation: rise 0.2s var(--ease);
-  }
-  .selection strong {
-    margin-inline-end: 8px;
-  }
-  .selection .btn {
-    background: var(--hover);
   }
   .drag {
     position: fixed;

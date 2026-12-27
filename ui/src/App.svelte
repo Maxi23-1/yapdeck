@@ -4,6 +4,7 @@
   import CollectionSheet from "./components/CollectionSheet.svelte";
   import Dock from "./components/Dock.svelte";
   import Editor from "./components/Editor.svelte";
+  import HotkeySheet from "./components/HotkeySheet.svelte";
   import Icon from "./components/Icon.svelte";
   import ImportSheet from "./components/ImportSheet.svelte";
   import MenuHost from "./components/MenuHost.svelte";
@@ -16,6 +17,7 @@
   import { openPaths } from "./lib/paths";
   import { app } from "./lib/state.svelte";
   import Discover from "./views/Discover.svelte";
+  import Mixer from "./views/Mixer.svelte";
   import Settings from "./views/Settings.svelte";
   import Sounds from "./views/Sounds.svelte";
   import Voices from "./views/Voices.svelte";
@@ -42,6 +44,7 @@
     <main>
       {#if app.page === "sounds"}<Sounds />
       {:else if app.page === "voices"}<Voices />
+      {:else if app.page === "mixer"}<Mixer />
       {:else if app.page === "discover"}<Discover />
       {:else}<Settings />{/if}
     </main>
@@ -57,6 +60,7 @@
     {:else if app.sheet.type === "files"}<ImportSheet files={app.sheet.files} title={app.sheet.title} onclose={close} />
     {:else if app.sheet.type === "collection"}<CollectionSheet collection={app.sheet.collection} adding={app.sheet.adding} onclose={close} />
     {:else if app.sheet.type === "add"}<AddSheet onclose={close} />
+    {:else if app.sheet.type === "hotkey" && app.byId.has(app.sheet.sound)}<HotkeySheet sound={app.byId.get(app.sheet.sound)!} onclose={close} />
     {:else if app.sheet.type === "tools"}<ToolsSheet retry={app.sheet.retry} onclose={close} />
     {:else if app.sheet.type === "update"}<UpdateSheet onclose={close} />{/if}
   {/key}

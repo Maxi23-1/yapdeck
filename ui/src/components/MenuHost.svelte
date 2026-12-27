@@ -30,8 +30,9 @@
   function onkeydown(event: KeyboardEvent) {
     const buttons = [...(list?.querySelectorAll<HTMLElement>("button") ?? [])];
     const at = buttons.indexOf(document.activeElement as HTMLElement);
-    if (event.key === "ArrowDown") buttons[(at + 1) % buttons.length]?.focus();
-    else if (event.key === "ArrowUp") buttons.at(at - 1)?.focus();
+    const inPalette = document.activeElement?.classList.contains("swatch");
+    if (event.key === "ArrowDown" || (inPalette && event.key === "ArrowRight")) buttons[(at + 1) % buttons.length]?.focus();
+    else if (event.key === "ArrowUp" || (inPalette && event.key === "ArrowLeft")) buttons.at(at - 1)?.focus();
     else if (event.key === "Escape") closeMenu();
     else return;
     event.preventDefault();
@@ -79,16 +80,22 @@
         <!-- Not keyed by label: two collections, or two words in some language, may share a name. -->
         {#each items as item, at (at)}
           {#if item.divided}<hr />{/if}
-          <button class={{ danger: item.danger }}
+          <button class={{ danger: item.danger, swatch: item.swatch }}
+            aria-label={item.swatch ? item.label : undefined}
+            title={item.swatch ? item.label : undefined}
             role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
             aria-checked={item.checked}
             onclick={() => choose(item)}
           >
+            {#if item.swatch}<i style:background={item.dot}>{#if item.checked}<Icon name="check" size={16} />{/if}</i>
+            {:else}
             {#if item.dot}<i style:background={item.dot}></i>
             {:else if item.icon}<Icon name={item.icon} size={17} />{/if}
             <span class="grow clip">{item.label}</span>
+            {#if item.note}<span class="note">{item.note}</span>{/if}
             {#if item.checked}<Icon name="check" size={16} />{/if}
             {#if item.items}<span class="more"><Icon name="chevron" size={14} /></span>{/if}
+            {/if}
           </button>
         {/each}
       </div>
@@ -118,7 +125,7 @@
     position: fixed;
     z-index: 91;
     max-width: 320px;
-    max-height: min(440px, calc(100vh - 16px));
+    max-height: min(520px, calc(100vh - 16px));
     overflow: auto;
     padding: 6px;
     border-radius: 14px;
@@ -144,6 +151,34 @@
   }
   .danger {
     color: var(--bad);
+  }
+  .swatch {
+    display: inline-grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+  }
+  .swatch i {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    margin: 0;
+    border-radius: 9px;
+    color: var(--ink);
+  }
+  .menu:has(.swatch) {
+    display: flex;
+    flex-wrap: wrap;
+    width: 228px;
+  }
+  .note {
+    flex: none;
+    margin-inline-start: 14px;
+    color: var(--faint);
+    font-size: 12.5px;
+    font-weight: 600;
   }
   .back {
     color: var(--dim);

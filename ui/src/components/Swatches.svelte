@@ -8,14 +8,15 @@
     auto = false,
     onchange,
   }: {
-    value: number | null;
+    /** Undefined when several things have different colours. */
+    value: number | null | undefined;
     /** Offers "same as the collection". */
     auto?: boolean;
     onchange: (color: number | null) => void;
   } = $props();
 </script>
 
-<div role="radiogroup" aria-label={t("sound.color")}>
+<div role="radiogroup" style:--columns={auto ? 7 : 6} aria-label={t("sound.color")}>
   {#if auto}
     <button role="radio" aria-checked={value === null} aria-label={t("sound.autoColor")} title={t("sound.autoColor")} class="auto" onclick={() => onchange(null)}>
       A
@@ -30,15 +31,14 @@
 
 <style>
   div {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(var(--columns), minmax(0, 30px));
     gap: 7px;
   }
   button {
     display: grid;
     place-items: center;
-    width: 30px;
-    height: 30px;
+    aspect-ratio: 1;
     border-radius: 10px;
     color: var(--ink);
     transition: transform 0.14s var(--ease);

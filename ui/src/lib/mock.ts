@@ -162,8 +162,12 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
   delete_sounds: ({ ids }) => { sounds = sounds.filter((item) => !ids.includes(item.id)); },
   apply_edit: ({ id, edit }) => { sounds = sounds.map((item) => (item.id === id ? { ...item, edit } : item)); return sounds.find((item) => item.id === id); },
   duplicate_sounds: ({ ids }) => {
-    const copies = sounds.filter((item) => ids.includes(item.id)).map((item) => ({ ...item, id: `${item.id}-${nextId++}`, title: `${item.title} 2`, hotkey: null }));
-    sounds = sounds.flatMap((item) => [item, ...copies.filter((copy) => copy.id.startsWith(`${item.id}-`))]);
+    const copies: Sound[] = [];
+    sounds = sounds.flatMap((item) => {
+      if (!ids.includes(item.id)) return [item];
+      copies.push({ ...item, id: `copy${nextId++}`, title: `${item.title} 2`, hotkey: null });
+      return [item, copies.at(-1)!];
+    });
     emit("library", { sounds, collections });
     return copies;
   },

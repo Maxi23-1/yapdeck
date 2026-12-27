@@ -9,13 +9,22 @@
   let {
     sound,
     selected,
+    selecting,
+    opened,
     onselect,
+    oncheck,
     onmenu,
     ongrab,
   }: {
     sound: Sound;
     selected: boolean;
+    /** Clicks choose the sound instead of playing it. */
+    selecting: boolean;
+    /** Its panel is open. */
+    opened: boolean;
     onselect: (event: MouseEvent) => void;
+    /** The round button in the corner. */
+    oncheck: (event: MouseEvent) => void;
     onmenu: (event: MouseEvent, atPointer: boolean) => void;
     ongrab: (event: PointerEvent) => void;
   } = $props();
@@ -30,7 +39,7 @@
 
   function onpointerdown(event: PointerEvent) {
     if (event.button !== 0) return;
-    if (hold && !event.ctrlKey && !event.shiftKey) {
+    if (hold && !selecting && !event.ctrlKey && !event.shiftKey) {
       event.currentTarget instanceof HTMLElement && event.currentTarget.setPointerCapture(event.pointerId);
       press(sound);
     } else {
@@ -39,16 +48,15 @@
   }
 
   function onclick(event: MouseEvent) {
-    if (event.ctrlKey || event.metaKey || event.shiftKey) return onselect(event);
+    if (selecting || event.ctrlKey || event.metaKey || event.shiftKey) return onselect(event);
     // A click that came from the keyboard has no pointer press before it.
     if (!hold || event.detail === 0) press(sound);
   }
 </script>
 
 <div
-  class={[`pad ${look} ${size}`, { selected, playing: !!playing }]}
- 
- 
+  class={[`pad ${look} ${size}`, { selected, selecting, opened, playing: !!playing }]}
+  data-sound={sound.id}
   style:--color={soundColor(sound)}
   style:--progress={progress ?? 0}
   role="presentation"
@@ -56,8 +64,8 @@
 >
   <button
     class="face"
-    aria-label={t("sound.play", { title: sound.title })}
-    aria-pressed={!!playing}
+    aria-label={selecting ? sound.title : t("sound.play", { title: sound.title })}
+    aria-pressed={selecting ? selected : !!playing}
     {onclick}
     {onpointerdown}
     onpointerup={() => hold && release(sound)}
@@ -77,6 +85,9 @@
   {#if sound.favorite}<span class="fav"><Icon name="heartFull" size={14} /></span>{/if}
   <button class="more" aria-label={t("sound.options", { title: sound.title })} onclick={(event) => onmenu(event, false)}>
     <Icon name="more" size={18} />
+  </button>
+  <button class="check" role="checkbox" aria-checked={selected} aria-label="{t('sounds.select')}: {sound.title}" tabindex={selecting ? -1 : 0} onclick={oncheck}>
+    {#if selected}<Icon name="check" size={16} />{/if}
   </button>
 </div>
 
@@ -187,6 +198,47 @@
   .pad:hover .fav {
     opacity: 0;
   }
+  /* Sits on the corner, mostly outside, so that it never covers the title. */
+  .check {
+    position: absolute;
+    top: -9px;
+    inset-inline-start: -9px;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border: 2px solid var(--dim);
+    border-radius: 50%;
+    background: var(--bg);
+    color: var(--on-solid);
+    opacity: 0;
+    transform: scale(0.6);
+    transition: opacity 0.12s, transform 0.16s var(--ease);
+  }
+  .check::before {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    border-radius: 50%;
+  }
+  .pad:hover .check,
+  .check:focus-visible,
+  .selecting .check {
+    opacity: 1;
+    transform: none;
+  }
+  .check:hover,
+  .selecting:hover .check {
+    border-color: var(--text);
+    background: var(--hover);
+  }
+  .selected .check,
+  .selected:hover .check {
+    z-index: 1;
+    background: var(--solid);
+    border-color: var(--solid);
+  }
+  .opened::after,
   .selected::after {
     content: "";
     position: absolute;
@@ -297,6 +349,16 @@
     align-items: center;
     gap: 16px;
     padding: 0 48px 0 16px;
+  }
+  .list .check {
+    top: 50%;
+    margin-top: -12px;
+    inset-inline-start: -12px;
+  }
+  .list.opened::after,
+  .list.selected::after {
+    inset: -3px;
+    border-radius: 16px;
   }
   .list .title {
     flex: 1;

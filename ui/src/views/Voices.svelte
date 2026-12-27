@@ -116,7 +116,11 @@
 
   async function save(asNew: boolean) {
     const voice = $state.snapshot(draft!) as Voice;
-    if (asNew) Object.assign(voice, { id: "", custom: true, name: voice.name === nameOf(current) && !current.custom ? t("lab.copyOf", { name: voice.name }) : voice.name });
+    if (asNew) {
+      const original = app.voices.find((item) => item.id === voice.id);
+      const renamed = !original || voice.name !== original.name;
+      Object.assign(voice, { id: "", custom: true, changed: false, hotkey: null, name: renamed ? voice.name : t("lab.copyOf", { name: nameOf(original) }) });
+    }
     const saved = await attempt(call("save_voice", { voice }));
     if (!saved) return;
     dirty = false;
@@ -179,23 +183,20 @@
         {/if}
         <div class="row">
           {#if draft}
-            {#if !draft.custom}
-              <button class="ink grow" disabled={!dirty} onclick={() => save(false)}>{t("action.save")}</button>
-              <button class="ink soft grow" onclick={() => save(true)}>{t("lab.saveNew")}</button>
-            {:else}
-              <button class="ink grow" disabled={!dirty} onclick={() => save(false)}>{t("action.save")}</button>
-            {/if}
+            <button class="ink grow" disabled={!dirty} onclick={() => save(false)}>{t("action.save")}</button>
           {:else}
             <button class={["ink grow", { soft: isOn }]} onclick={() => (isOn ? toggleVoice(false) : chooseVoice(current.id))}>
               <Icon name={isOn ? "stop" : "mic"} />{isOn ? t("voice.turnOff") : t("voice.use")}
             </button>
-            <button class="ink soft square" aria-label={t("voice.customise")} title={t("voice.customise")} onclick={() => customise(current)}><Icon name="sliders" /></button>
           {/if}
           <button class={["ink square", { soft: !app.voice.hearSelf }]} aria-pressed={app.voice.hearSelf} aria-label={t("voice.hearSelf")} title={t("voice.hearSelf")} onclick={() => toggleHearSelf()}><Icon name="ear" size={20} /></button>
         </div>
-        {#if !draft}
-          <div class="key-row">
-            <Hotkey
+        {#if draft}
+          <!-- One that was never saved has nothing to be a copy of. -->
+          {#if draft.id}<button class="ink soft" onclick={() => save(true)}>{t("lab.saveNew")}</button>{/if}
+        {:else}
+          <div class="row key-row">
+            <div class="grow"><Hotkey
               value={current.hotkey}
               label={t("voice.hotkey")}
               owner={current.id}
@@ -203,7 +204,8 @@
                 app.voices = app.voices.map((item) => (item.id === current.id ? { ...item, hotkey } : item));
                 attempt(call("update_voice", { id: current.id, patch: { hotkey } }));
               }}
-            />
+            /></div>
+            <button class="ink soft square" aria-label={t("voice.customise")} title={t("voice.customise")} onclick={() => customise(current)}><Icon name="sliders" /></button>
           </div>
         {/if}
       </div>
@@ -307,12 +309,15 @@
     flex: 1;
     min-height: 0;
     display: grid;
+    /* Without a definite row the drawing ignores the height that is left and slides under the buttons. */
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     place-items: center;
-    padding: 34px 40px 14px;
+    padding: min(34px, 4vh) 40px 14px;
   }
   .creature :global(svg) {
+    width: 100%;
     max-width: 290px;
-    max-height: 100%;
+    height: 100%;
   }
   .controls {
     display: grid;
@@ -337,7 +342,8 @@
     color: #fff;
     font-size: 15.5px;
     font-weight: 660;
-    white-space: nowrap;
+    line-height: 1.12;
+    text-align: center;
     transition: transform 0.14s var(--ease), background 0.14s;
   }
   .ink:active {
@@ -380,9 +386,14 @@
   .controls .row {
     gap: 8px;
   }
+  .key-row {
+    align-items: start;
+  }
   .key-row :global(.hotkey) {
+    height: 48px;
+    min-width: 0;
     background: rgb(20 14 8 / 0.08);
-    border-radius: 14px;
+    border-radius: 16px;
   }
   .key-row :global(.dim),
   .key-row :global(.clash),

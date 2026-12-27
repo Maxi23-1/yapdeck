@@ -53,18 +53,17 @@
 <svelte:window onkeydowncapture={onkeydown} onmousedowncapture={onmousedown} />
 
 <div class="hotkey">
-  <button class={{ recording }}
-   
+  <button class={["value", { recording }]}
     aria-label="{label}: {value ? keyParts(value).join(' ') : t('hotkey.none')}"
     onclick={() => record(!recording)}
     onblur={() => recording && record(false)}
   >
     {#if recording}
-      {t("hotkey.press")}
+      <span class="clip">{t("hotkey.press")}</span>
     {:else if value}
       {#each keyParts(value) as part, at (at)}<span class="key">{part}</span>{/each}
     {:else}
-      <span class="dim">{t("hotkey.set")}</span>
+      <span class="dim words">{t("hotkey.set")}</span>
     {/if}
   </button>
   {#if value && !recording}
@@ -86,8 +85,9 @@
     background: var(--raised);
     min-width: 150px;
   }
-  button:first-child {
+  .value {
     flex: 1;
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 5px;
@@ -95,6 +95,9 @@
     padding: 0 12px;
     border-radius: inherit;
     font-weight: 560;
+  }
+  .words {
+    line-height: 1.15;
   }
   .hotkey:hover {
     background: var(--hover);

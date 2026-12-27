@@ -12,7 +12,7 @@
   import Swatches from "./Swatches.svelte";
   import Toggle from "./Toggle.svelte";
 
-  let { sound, onclose, ondelete }: { sound: Sound; onclose: () => void; ondelete: (id: Id) => void } = $props();
+  let { sound, onclose, onduplicate, ondelete }: { sound: Sound; onclose: () => void; onduplicate: (id: Id) => void; ondelete: (id: Id) => void } = $props();
 
   let picking = $state(false);
   let volume = $state<number | null>(null);
@@ -68,6 +68,7 @@
         label={t("sound.volume")}
         value={volume ?? sound.volume}
         max={2}
+        boost
         reset={1}
         oninput={(value) => (volume = value)}
         onchange={(value) => ((volume = null), patch({ volume: value }))}
@@ -95,7 +96,10 @@
         <span class="clip">{t("sound.from", { author: sound.source.author ?? new URL(sound.source.url).hostname })}</span>
       </button>
     {/if}
-    <button class="btn small bare delete" onclick={() => ondelete(sound.id)}><Icon name="trash" size={16} />{t("action.delete")}</button>
+    <div class="actions">
+      <button class="btn small bare" onclick={() => onduplicate(sound.id)}><Icon name="copy" size={16} />{t("sound.duplicate")}</button>
+      <button class="btn small bare delete" onclick={() => ondelete(sound.id)}><Icon name="trash" size={16} />{t("action.delete")}</button>
+    </div>
   </div>
 </aside>
 
@@ -104,8 +108,9 @@
     flex: none;
     display: flex;
     flex-direction: column;
-    width: 304px;
-    margin: 0 12px 12px 0;
+    width: clamp(264px, 28vw, 304px);
+    margin-bottom: 12px;
+    margin-inline-end: 12px;
     border-radius: 22px;
     background: var(--pane);
     overflow: hidden;
@@ -183,6 +188,7 @@
   }
   .item {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 7px;
     margin-top: 16px;
   }
@@ -211,8 +217,10 @@
   .source:hover {
     color: var(--text);
   }
-  .delete {
-    margin: 12px 0 0 -10px;
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 12px -10px 0;
   }
   .delete:hover {
     color: var(--bad);
