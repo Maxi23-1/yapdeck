@@ -1,7 +1,12 @@
 //! Windows keeps a session with its own volume for every program that plays something. All of them
 //! are looked after by one thread, because their COM objects should not wander between threads.
+//!
+//! No session goes above 100%. For more, or for effects, Yapdeck takes a program over: it turns the
+//! program down until it cannot be heard, records it, and plays the result in its place. See
+//! [`guard`] for how the volume comes back whatever happens.
 
 mod capture;
+mod guard;
 mod output;
 mod program;
 
@@ -11,7 +16,9 @@ use crate::{
     error::{AppError, Result},
     util::lock,
 };
-use capture::Capture;
+use capture::{Capture, Order};
+use guard::Ledger;
+pub use guard::{keep_watch, stand_guard};
 use output::OutputPolicy;
 pub use program::icon;
 use program::{family_heads, path_of, Names};
@@ -38,21 +45,36 @@ use windows::{
         System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED},
     },
 };
+use yapdeck_dsp::{Chain, EffectConfig};
+use yapdeck_engine::{LiveOutput, Share, RATE};
 
 /// Programs come and go; this is how soon the list notices.
 const REFRESH: Duration = Duration::from_secs(1);
 /// Stands for the system's own beeps, which belong to no program.
 const SYSTEM: &str = "system";
+/// The volume of a program that Yapdeck plays in its place: 60 dB down. Not zero, because then there
+/// would be nothing to record.
+const HIDDEN: f32 = 0.001;
 
 type Reply<T> = SyncSender<T>;
 
 enum Request {
     View(Reply<MixerView>),
-    Volume(String, f32),
+    Volume(AppHandle, String, f32),
     Muted(String, bool),
     Master(Option<f32>, Option<bool>),
     Output(String, Option<String>, Reply<Result<()>>),
     Share(AppHandle, String, Option<f32>, Reply<Result<()>>),
+    Effect(AppHandle, String, Option<Effect>, Reply<Result<()>>),
+    Wake,
+    Close(Reply<()>),
+}
+
+/// A voice's effects on a program.
+#[derive(Clone)]
+pub struct Effect {
+    pub voice: String,
+    pub chain: Vec<EffectConfig>,
 }
 
 #[derive(Default)]
@@ -61,51 +83,83 @@ pub struct Desk {
 }
 
 impl Desk {
-    fn send(&self, request: Request) {
+    /// Finishes what an earlier run could not: giving programs their volume back.
+    pub fn wake(&self, handle: &AppHandle) {
+        if !Ledger::open(handle).is_empty() {
+            self.send(handle, Request::Wake);
+        }
+    }
+
+    /// Gives every program its own sound back.
+    pub fn close(&self) {
+        let worker = lock(&self.worker).take();
+        if let Some(worker) = worker {
+            let (tx, rx) = sync_channel(1);
+            let _ = worker.send(Request::Close(tx));
+            let _ = rx.recv_timeout(Duration::from_secs(2));
+        }
+    }
+
+    fn send(&self, handle: &AppHandle, request: Request) {
         let mut worker = lock(&self.worker);
         let worker = worker.get_or_insert_with(|| {
             let (tx, rx) = channel();
-            std::thread::spawn(move || run(rx));
+            let ledger = Ledger::open(handle);
+            std::thread::spawn(move || run(rx, ledger));
             tx
         });
         // Fails only if the thread is gone, and then the answer is missing as well.
         let _ = worker.send(request);
     }
 
-    fn ask<T>(&self, request: impl FnOnce(Reply<T>) -> Request) -> Option<T> {
+    fn ask<T>(&self, handle: &AppHandle, request: impl FnOnce(Reply<T>) -> Request) -> Option<T> {
         let (tx, rx) = sync_channel(1);
-        self.send(request(tx));
+        self.send(handle, request(tx));
         rx.recv().ok()
     }
 
-    pub fn view(&self, _: &AppHandle) -> MixerView {
-        self.ask(Request::View).unwrap_or_default()
+    pub fn view(&self, handle: &AppHandle) -> MixerView {
+        self.ask(handle, Request::View).unwrap_or_default()
     }
 
-    pub fn set_volume(&self, id: &str, volume: f32) {
-        self.send(Request::Volume(id.to_owned(), volume));
+    pub fn set_volume(&self, handle: &AppHandle, id: &str, volume: f32) {
+        self.send(
+            handle,
+            Request::Volume(handle.clone(), id.to_owned(), volume),
+        );
     }
 
-    pub fn set_muted(&self, id: &str, muted: bool) {
-        self.send(Request::Muted(id.to_owned(), muted));
+    pub fn set_muted(&self, handle: &AppHandle, id: &str, muted: bool) {
+        self.send(handle, Request::Muted(id.to_owned(), muted));
     }
 
-    pub fn set_master(&self, volume: Option<f32>, muted: Option<bool>) {
-        self.send(Request::Master(volume, muted));
+    pub fn set_master(&self, handle: &AppHandle, volume: Option<f32>, muted: Option<bool>) {
+        self.send(handle, Request::Master(volume, muted));
     }
 
-    pub fn set_output(&self, id: &str, output: Option<String>) -> Result<()> {
-        self.ask(|reply| Request::Output(id.to_owned(), output, reply))
-            .unwrap_or_else(|| Err(AppError::other("the mixer stopped")))
+    pub fn set_output(&self, handle: &AppHandle, id: &str, output: Option<String>) -> Result<()> {
+        self.ask(handle, |reply| {
+            Request::Output(id.to_owned(), output, reply)
+        })
+        .unwrap_or_else(|| Err(AppError::other("the mixer stopped")))
     }
 
     pub fn share(&self, handle: &AppHandle, id: &str, level: Option<f32>) -> Result<()> {
-        self.ask(|reply| Request::Share(handle.clone(), id.to_owned(), level, reply))
-            .unwrap_or_else(|| Err(AppError::other("the mixer stopped")))
+        self.ask(handle, |reply| {
+            Request::Share(handle.clone(), id.to_owned(), level, reply)
+        })
+        .unwrap_or_else(|| Err(AppError::other("the mixer stopped")))
+    }
+
+    pub fn set_effect(&self, handle: &AppHandle, id: &str, effect: Option<Effect>) -> Result<()> {
+        self.ask(handle, |reply| {
+            Request::Effect(handle.clone(), id.to_owned(), effect, reply)
+        })
+        .unwrap_or_else(|| Err(AppError::other("the mixer stopped")))
     }
 }
 
-fn run(inbox: Receiver<Request>) {
+fn run(inbox: Receiver<Request>, ledger: Ledger) {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
     }
@@ -118,24 +172,30 @@ fn run(inbox: Receiver<Request>) {
         names: Names::default(),
         master: None,
         sessions: Vec::new(),
-        shares: HashMap::new(),
+        taps: HashMap::new(),
+        ledger,
         refreshed: None,
     };
     loop {
-        let wait = if worker.shares.is_empty() {
+        let wait = if worker.is_idle() {
             Duration::from_secs(3600)
         } else {
             REFRESH
         };
         match inbox.recv_timeout(wait) {
+            Ok(Request::Close(reply)) => {
+                worker.close();
+                let _ = reply.send(());
+                return;
+            }
             Ok(request) => worker.serve(request),
-            Err(RecvTimeoutError::Timeout) if worker.shares.is_empty() => {
+            Err(RecvTimeoutError::Timeout) if worker.is_idle() => {
                 // Nobody has looked for an hour.
                 worker.sessions.clear();
                 worker.master = None;
                 worker.refreshed = None;
             }
-            // A shared program may have been restarted.
+            // A program may have been restarted.
             Err(RecvTimeoutError::Timeout) => worker.refresh(),
             Err(RecvTimeoutError::Disconnected) => return,
         }
@@ -161,11 +221,95 @@ impl Session {
     }
 }
 
-/// A program that others hear.
-struct Shared {
+/// A program whose audio passes through Yapdeck.
+struct Tap {
     handle: AppHandle,
-    level: f32,
-    captures: HashMap<u32, Capture>,
+    /// How loud others hear it, if they do.
+    shared: Option<f32>,
+    /// How loud you hear it, if Yapdeck plays it instead of the program itself.
+    own: Option<f32>,
+    effect: Option<Effect>,
+    copies: HashMap<u32, Instance>,
+    /// When its volume was last set. While a fader moves nothing is handed back yet.
+    touched: Instant,
+}
+
+/// One running copy of a program.
+struct Instance {
+    capture: Capture,
+    share: Option<Share>,
+    speaker: Option<(LiveOutput, Option<String>)>,
+    /// The voice whose effects it goes through.
+    effect: Option<String>,
+}
+
+impl Tap {
+    fn new(handle: AppHandle) -> Self {
+        Self {
+            handle,
+            shared: None,
+            own: None,
+            effect: None,
+            copies: HashMap::new(),
+            touched: Instant::now(),
+        }
+    }
+
+    fn needs_own(&self) -> bool {
+        self.effect.is_some() || self.own.is_some_and(|volume| volume > 1.0)
+    }
+}
+
+impl Instance {
+    /// Connects and disconnects until it does what the tap says. `output` is where the program plays.
+    fn follow(&mut self, tap: &Wanted, output: Option<&str>) -> Result<()> {
+        if self.effect.as_deref() != tap.effect.as_ref().map(|effect| effect.voice.as_str()) {
+            self.effect = tap.effect.as_ref().map(|effect| effect.voice.clone());
+            let chains = tap.effect.as_ref();
+            let chains = chains.map(|it| Box::new(Chain::stereo(RATE as f32, &it.chain)));
+            self.capture.order(Order::Effect(chains));
+        }
+        match (tap.shared, &self.share) {
+            (Some(level), Some(share)) => share.set_gain(level),
+            (Some(level), None) => {
+                let (ring, share) = app::with(&tap.handle, |app| app.engine.share(level));
+                self.capture.order(Order::Share(Some(ring)));
+                self.share = Some(share);
+            }
+            (None, Some(_)) => {
+                self.capture.order(Order::Share(None));
+                self.share = None;
+            }
+            (None, None) => {}
+        }
+        let wrong = |(speaker, device): &(LiveOutput, Option<String>)| {
+            tap.own.is_none() || speaker.is_lost() || device.as_deref() != output
+        };
+        if self.speaker.as_ref().is_some_and(wrong) {
+            self.capture.order(Order::Play(None));
+            self.speaker = None;
+        }
+        if let Some(volume) = tap.own {
+            if self.speaker.is_none() {
+                let (ring, speaker) = LiveOutput::open(output)
+                    .ok_or_else(|| AppError::other("the output cannot be opened"))?;
+                self.capture.order(Order::Play(Some(ring)));
+                self.speaker = Some((speaker, output.map(str::to_owned)));
+            }
+            if let Some((speaker, _)) = &self.speaker {
+                speaker.set_gain(volume);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The part of a [`Tap`] that its copies follow.
+struct Wanted {
+    handle: AppHandle,
+    shared: Option<f32>,
+    own: Option<f32>,
+    effect: Option<Effect>,
 }
 
 struct Worker {
@@ -174,7 +318,8 @@ struct Worker {
     names: Names,
     master: Option<(IAudioEndpointVolume, IAudioMeterInformation)>,
     sessions: Vec<Session>,
-    shares: HashMap<String, Shared>,
+    taps: HashMap<String, Tap>,
+    ledger: Ledger,
     refreshed: Option<Instant>,
 }
 
@@ -187,11 +332,11 @@ impl Worker {
                 }
                 let _ = reply.send(self.view());
             }
-            Request::Volume(id, volume) => {
-                for session in self.sessions_of(&id) {
-                    let _ = unsafe { session.volume.SetMasterVolume(volume, null()) };
+            Request::Volume(handle, id, volume) => {
+                // Without a way to record it, the program is at least as loud as it can be.
+                if self.set_volume(handle, &id, volume).is_err() {
+                    self.release(&id, 1.0);
                 }
-                self.tune_shares();
             }
             Request::Muted(id, muted) => {
                 for session in self.sessions_of(&id) {
@@ -214,8 +359,13 @@ impl Worker {
                 let _ = reply.send(self.set_output(&id, output.as_deref()));
             }
             Request::Share(handle, id, level, reply) => {
-                let _ = reply.send(self.share(handle, id, level));
+                let _ = reply.send(self.share(handle, &id, level));
             }
+            Request::Effect(handle, id, effect, reply) => {
+                let _ = reply.send(self.set_effect(handle, &id, effect));
+            }
+            Request::Wake => self.refresh(),
+            Request::Close(_) => {}
         }
     }
 
@@ -227,9 +377,13 @@ impl Worker {
 
     fn refresh(&mut self) {
         self.refreshed = Some(Instant::now());
-        self.sessions = unsafe { self.find_sessions() }.unwrap_or_default();
+        self.sessions = unsafe { find_sessions(&self.devices) }.unwrap_or_default();
         self.master = unsafe { self.find_master() }.ok();
-        self.follow_shares();
+        self.settle();
+    }
+
+    fn is_idle(&self) -> bool {
+        self.taps.is_empty() && self.ledger.is_empty()
     }
 
     unsafe fn find_master(&self) -> WinResult<(IAudioEndpointVolume, IAudioMeterInformation)> {
@@ -238,20 +392,6 @@ impl Worker {
             device.Activate(CLSCTX_ALL, None)?,
             device.Activate(CLSCTX_ALL, None)?,
         ))
-    }
-
-    unsafe fn find_sessions(&self) -> WinResult<Vec<Session>> {
-        let devices = self
-            .devices
-            .EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
-        let mut found = Vec::new();
-        for at in 0..devices.GetCount()? {
-            // A device that is just being unplugged must not empty the whole list.
-            let _ = devices
-                .Item(at)
-                .and_then(|device| add_sessions(&device, &mut found));
-        }
-        Ok(found)
     }
 
     fn view(&mut self) -> MixerView {
@@ -270,7 +410,8 @@ impl Worker {
                     level,
                     active,
                     output,
-                    shared: self.shares.get(&session.program).map(|it| it.level),
+                    shared: None,
+                    effect: None,
                 });
                 continue;
             };
@@ -280,6 +421,17 @@ impl Worker {
             }
             program.active |= active;
             program.level = program.level.max(level);
+        }
+        for program in &mut programs {
+            let Some(tap) = self.taps.get(&program.id) else {
+                continue;
+            };
+            program.shared = tap.shared;
+            program.effect = tap.effect.as_ref().map(|effect| effect.voice.clone());
+            if let Some(volume) = tap.own {
+                program.level = (program.level / HIDDEN * volume).min(1.0);
+                program.volume = volume;
+            }
         }
         programs.sort_by_key(|program| (program.id == SYSTEM, program.name.to_lowercase()));
         MixerView {
@@ -311,79 +463,234 @@ impl Worker {
         Ok(())
     }
 
-    fn share(&mut self, handle: AppHandle, id: String, level: Option<f32>) -> Result<()> {
-        let Some(level) = level else {
-            self.shares.remove(&id);
-            return Ok(());
-        };
-        if let Some(shared) = self.shares.get_mut(&id) {
-            shared.level = level;
-            self.tune_shares();
+    fn volume_of(&self, id: &str) -> f32 {
+        self.sessions_of(id)
+            .map(|session| unsafe { session.state() })
+            .max_by_key(|(active, ..)| *active)
+            .map_or(1.0, |(_, volume, _)| volume)
+    }
+
+    fn set_system_volume(&self, id: &str, volume: f32) {
+        for session in self.sessions_of(id) {
+            let _ = unsafe { session.volume.SetMasterVolume(volume, null()) };
+        }
+    }
+
+    fn set_volume(&mut self, handle: AppHandle, id: &str, volume: f32) -> Result<()> {
+        if let Some(tap) = self.taps.get_mut(id).filter(|tap| tap.own.is_some()) {
+            tap.own = Some(volume);
+            tap.touched = Instant::now();
+            for (speaker, _) in tap.copies.values().filter_map(|it| it.speaker.as_ref()) {
+                speaker.set_gain(volume);
+            }
             return Ok(());
         }
-        let shared = Shared {
-            handle,
-            level,
-            captures: HashMap::new(),
-        };
-        self.shares.insert(id.clone(), shared);
-        let result = self.follow_share(&id, &family_heads());
+        if volume > 1.0 {
+            self.take_over(handle, id, volume)
+        } else {
+            self.set_system_volume(id, volume);
+            self.follow(id)
+        }
+    }
+
+    fn set_effect(&mut self, handle: AppHandle, id: &str, effect: Option<Effect>) -> Result<()> {
+        if let Some(tap) = self.taps.get_mut(id).filter(|tap| tap.own.is_some()) {
+            tap.effect = effect;
+            tap.touched = Instant::now();
+            return self.follow(id);
+        }
+        if effect.is_none() {
+            return Ok(());
+        }
+        let volume = self.volume_of(id);
+        let tap = self.taps.entry(id.to_owned());
+        tap.or_insert_with(|| Tap::new(handle.clone())).effect = effect;
+        let result = self.take_over(handle, id, volume);
         if result.is_err() {
-            self.shares.remove(&id);
+            self.release(id, volume);
         }
-        self.tune_shares();
         result
     }
 
-    /// Records exactly the copies of each shared program that are running now.
-    fn follow_shares(&mut self) {
-        if self.shares.is_empty() {
-            return;
+    /// Plays a program in its place. The program goes quiet only once its replacement runs.
+    fn take_over(&mut self, handle: AppHandle, id: &str, volume: f32) -> Result<()> {
+        if self.sessions_of(id).next().is_none() {
+            return Err(AppError::not_found());
         }
-        let heads = family_heads();
-        for id in self.shares.keys().cloned().collect::<Vec<_>>() {
-            // Tried again a second later, so a failure needs no message.
-            let _ = self.follow_share(&id, &heads);
-        }
-        self.tune_shares();
-    }
-
-    fn follow_share(&mut self, id: &str, heads: &HashMap<u32, u32>) -> Result<()> {
-        let wanted: Vec<u32> = self
-            .sessions_of(id)
-            .map(|session| *heads.get(&session.process).unwrap_or(&session.process))
-            .collect();
-        let Some(shared) = self.shares.get_mut(id) else {
-            return Ok(());
-        };
-        shared
-            .captures
-            .retain(|process, capture| wanted.contains(process) && capture.is_running());
-        for process in wanted {
-            if shared.captures.contains_key(&process) {
-                continue;
-            }
-            let (ring, share) = app::with(&shared.handle, |app| app.engine.share(0.0));
-            let capture = Capture::start(process, ring, share)?;
-            shared.captures.insert(process, capture);
-        }
+        let before = self.volume_of(id);
+        let tap = self.taps.entry(id.to_owned());
+        let tap = tap.or_insert_with(|| Tap::new(handle));
+        tap.own = Some(volume);
+        tap.touched = Instant::now();
+        self.follow(id)?;
+        self.ledger.note(id, before.max(HIDDEN * 2.0));
+        keep_watch(self.ledger.path());
+        self.set_system_volume(id, HIDDEN);
+        self.tell_volumes(id);
         Ok(())
     }
 
-    /// What is recorded has already been through the program's volume. Undoing that keeps the two
-    /// apart: turning a program down for yourself does not turn it down for others.
-    fn tune_shares(&self) {
-        for (id, shared) in &self.shares {
-            let volume = self
-                .sessions_of(id)
-                .map(|session| unsafe { session.state() })
-                .max_by_key(|(active, ..)| *active)
-                .map_or(1.0, |(_, volume, _)| volume);
-            for capture in shared.captures.values() {
-                capture.set_gain(shared.level / volume.max(0.02));
+    /// Gives a program its own sound back, at this volume.
+    fn release(&mut self, id: &str, volume: f32) {
+        let was_own = self.taps.get_mut(id).is_some_and(|tap| {
+            tap.effect = None;
+            tap.own.take().is_some()
+        });
+        if was_own {
+            self.set_system_volume(id, volume.min(1.0));
+            self.ledger.clear(id);
+        }
+        if self.taps.get(id).is_some_and(|tap| tap.shared.is_none()) {
+            self.taps.remove(id);
+        } else {
+            let _ = self.follow(id);
+        }
+    }
+
+    fn close(&mut self) {
+        for id in self.taps.keys().cloned().collect::<Vec<_>>() {
+            let volume = self.taps[&id].own.unwrap_or(1.0);
+            self.release(&id, volume);
+        }
+    }
+
+    fn share(&mut self, handle: AppHandle, id: &str, level: Option<f32>) -> Result<()> {
+        if level.is_none() && !self.taps.contains_key(id) {
+            return Ok(());
+        }
+        let tap = self.taps.entry(id.to_owned());
+        let tap = tap.or_insert_with(|| Tap::new(handle));
+        let before = std::mem::replace(&mut tap.shared, level);
+        let result = self.follow(id);
+        if result.is_err() {
+            self.taps
+                .entry(id.to_owned())
+                .and_modify(|tap| tap.shared = before);
+        }
+        self.taps
+            .retain(|_, tap| tap.shared.is_some() || tap.own.is_some());
+        result
+    }
+
+    /// Runs every second while there is something to look after.
+    fn settle(&mut self) {
+        let ids: Vec<String> = self.taps.keys().cloned().collect();
+        for id in ids {
+            let tap = &self.taps[&id];
+            if tap.own.is_some() && !tap.needs_own() && tap.touched.elapsed() > REFRESH {
+                let volume = tap.own.unwrap_or(1.0);
+                self.release(&id, volume);
+                continue;
+            }
+            // Tried again a second later, so a failure needs no message.
+            let _ = self.follow(&id);
+            if self.taps[&id].own.is_some() {
+                // It may have opened another session, with a volume of its own.
+                self.set_system_volume(&id, HIDDEN);
+                self.tell_volumes(&id);
+            }
+        }
+        // What an earlier run left behind, as soon as the program plays something again.
+        for (id, volume) in self.ledger.all() {
+            if !self.taps.contains_key(&id) && self.sessions_of(&id).next().is_some() {
+                self.set_system_volume(&id, volume);
+                self.ledger.clear(&id);
             }
         }
     }
+
+    /// Records exactly the copies of a program that are running now, and sends them where the tap
+    /// says.
+    fn follow(&mut self, id: &str) -> Result<()> {
+        let Some(tap) = self.taps.get(id) else {
+            return Ok(());
+        };
+        let wanted = Wanted {
+            handle: tap.handle.clone(),
+            shared: tap.shared,
+            own: tap.own,
+            effect: tap.effect.clone(),
+        };
+        let mut processes: Vec<(u32, u32)> = Vec::new();
+        let known = |process: u32| tap.copies.contains_key(&process);
+        // Only needed for a process that has not been seen, and it looks at every one there is.
+        let is_new = self.sessions_of(id).any(|session| !known(session.process));
+        let heads = if is_new {
+            family_heads()
+        } else {
+            HashMap::new()
+        };
+        for session in self.sessions_of(id) {
+            let head = *heads.get(&session.process).unwrap_or(&session.process);
+            if !processes.iter().any(|(known, _)| *known == head) {
+                processes.push((head, session.process));
+            }
+        }
+        let outputs: Vec<Option<String>> = processes
+            .iter()
+            .map(|(_, process)| {
+                let output = self.policy.as_ref()?.get(*process)?;
+                let devices = app::with(&wanted.handle, |app| app.mic.devices());
+                let known = devices.outputs.iter().find(|it| it.id.ends_with(&output));
+                known.map(|device| device.id.clone())
+            })
+            .collect();
+        let Some(tap) = self.taps.get_mut(id) else {
+            return Ok(());
+        };
+        tap.copies.retain(|process, copy| {
+            processes.iter().any(|(head, _)| head == process) && copy.capture.is_running()
+        });
+        for ((head, _), output) in processes.iter().zip(&outputs) {
+            if !tap.copies.contains_key(head) {
+                let copy = Instance {
+                    capture: Capture::start(*head)?,
+                    share: None,
+                    speaker: None,
+                    effect: None,
+                };
+                tap.copies.insert(*head, copy);
+            }
+            if let Some(copy) = tap.copies.get_mut(head) {
+                copy.follow(&wanted, output.as_deref())?;
+            }
+        }
+        self.tell_volumes(id);
+        Ok(())
+    }
+
+    fn tell_volumes(&self, id: &str) {
+        if let Some(tap) = self.taps.get(id) {
+            let volume = self.volume_of(id);
+            for copy in tap.copies.values() {
+                copy.capture.set_volume(volume);
+            }
+        }
+    }
+}
+
+/// Sets the volume of a program that is running, without the thread above. False if it is not.
+unsafe fn set_volume_once(id: &str, volume: f32) -> WinResult<bool> {
+    let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+    let sessions = find_sessions(&devices)?;
+    let mut found = false;
+    for session in sessions.iter().filter(|session| session.program == id) {
+        session.volume.SetMasterVolume(volume, null())?;
+        found = true;
+    }
+    Ok(found)
+}
+
+unsafe fn find_sessions(devices: &IMMDeviceEnumerator) -> WinResult<Vec<Session>> {
+    let devices = devices.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
+    let mut found = Vec::new();
+    for at in 0..devices.GetCount()? {
+        // A device that is just being unplugged must not empty the whole list.
+        let _ = devices
+            .Item(at)
+            .and_then(|device| add_sessions(&device, &mut found));
+    }
+    Ok(found)
 }
 
 unsafe fn add_sessions(device: &IMMDevice, found: &mut Vec<Session>) -> WinResult<()> {

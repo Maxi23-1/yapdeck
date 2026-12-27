@@ -1,11 +1,12 @@
-//! Records what one program and its children play, without touching what you hear.
+//! Records what one program and its children play, and passes it on: to others, and back to you when
+//! it should be louder than Windows allows or sound different.
 
 use crate::error::{AppError, Result};
 use rtrb::Producer;
 use std::{
     sync::{
-        atomic::{AtomicBool, Ordering::Relaxed},
-        mpsc::{sync_channel, SyncSender},
+        atomic::{AtomicBool, AtomicU32, Ordering::Relaxed},
+        mpsc::{channel, sync_channel, Receiver, Sender, SyncSender},
         Arc,
     },
     time::Duration,
@@ -32,27 +33,54 @@ use windows::{
         },
     },
 };
-use yapdeck_engine::{Share, RATE};
+use yapdeck_dsp::Chain;
+use yapdeck_engine::RATE;
 
 const WAVE_FORMAT_IEEE_FLOAT: u16 = 3;
 
+/// Where a recording goes. `None` ends it.
+pub enum Order {
+    /// To others, as mono.
+    Share(Option<Producer<f32>>),
+    /// To your own ears.
+    Play(Option<Producer<[f32; 2]>>),
+    /// What it goes through before, one chain for each ear.
+    Effect(Option<Box<[Chain; 2]>>),
+}
+
 pub struct Capture {
-    share: Share,
+    orders: Sender<Order>,
+    /// The program's own volume, as the bits of an `f32`.
+    volume: Arc<AtomicU32>,
     running: Arc<AtomicBool>,
 }
 
 impl Capture {
     /// Returns once the recording runs, or with the reason why it cannot.
-    pub fn start(process: u32, ring: Producer<f32>, share: Share) -> Result<Self> {
+    pub fn start(process: u32) -> Result<Self> {
         let running = Arc::new(AtomicBool::new(true));
+        let volume = Arc::new(AtomicU32::new(1.0f32.to_bits()));
+        let (orders, inbox) = channel();
         let (ready, started) = sync_channel(1);
         let flag = running.clone();
+        let outgoing = Outgoing {
+            inbox,
+            volume: volume.clone(),
+            loudest: 0.0,
+            undo: 1.0,
+            share: None,
+            play: None,
+            effect: None,
+            left: Vec::new(),
+            right: Vec::new(),
+        };
         std::thread::Builder::new()
-            .name("shared program".into())
+            .name("program audio".into())
             .spawn(move || {
+                yapdeck_dsp::prepare_thread();
                 unsafe {
                     let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-                    if let Err(error) = record(process, ring, &flag, &ready) {
+                    if let Err(error) = record(process, outgoing, &flag, &ready) {
                         let _ = ready.try_send(Err(error));
                     }
                 }
@@ -62,21 +90,91 @@ impl Capture {
             .recv()
             .unwrap_or_else(|_| Err(E_FAIL.into()))
             .map_err(AppError::unsupported)?;
-        Ok(Self { share, running })
+        Ok(Self {
+            orders,
+            volume,
+            running,
+        })
     }
 
     pub fn is_running(&self) -> bool {
         self.running.load(Relaxed)
     }
 
-    pub fn set_gain(&self, gain: f32) {
-        self.share.set_gain(gain);
+    /// Fails only if the recording has ended, which [`Self::is_running`] tells.
+    pub fn order(&self, order: Order) {
+        let _ = self.orders.send(order);
+    }
+
+    /// What is recorded has already been through the program's volume. Knowing it undoes that, so
+    /// that turning a program down for yourself does not turn it down for others.
+    pub fn set_volume(&self, volume: f32) {
+        self.volume.store(volume.to_bits(), Relaxed);
     }
 }
 
 impl Drop for Capture {
     fn drop(&mut self) {
         self.running.store(false, Relaxed);
+    }
+}
+
+struct Outgoing {
+    inbox: Receiver<Order>,
+    volume: Arc<AtomicU32>,
+    /// Recent peak of the recording.
+    loudest: f32,
+    /// Gain that brings the recording back to the level it had before the program's volume.
+    undo: f32,
+    share: Option<Producer<f32>>,
+    play: Option<Producer<[f32; 2]>>,
+    effect: Option<Box<[Chain; 2]>>,
+    left: Vec<f32>,
+    right: Vec<f32>,
+}
+
+impl Outgoing {
+    /// How fast the peak is forgotten, per packet of 10 ms.
+    const FORGET: f32 = 0.9;
+
+    /// Takes the packet waiting in `left` and `right`.
+    fn send(&mut self) {
+        while let Ok(order) = self.inbox.try_recv() {
+            match order {
+                Order::Share(ring) => self.share = ring,
+                Order::Play(ring) => self.play = ring,
+                Order::Effect(chains) => self.effect = chains,
+            }
+        }
+        let peak = |samples: &[f32]| samples.iter().fold(0.0f32, |peak, s| peak.max(s.abs()));
+        let peak = peak(&self.left).max(peak(&self.right));
+        self.loudest = peak.max(self.loudest * Self::FORGET);
+        // The volume may change a moment before or after the audio does, or belong to another
+        // stream of the same program. Whatever happens, the result stays below full scale.
+        let volume = f32::from_bits(self.volume.load(Relaxed));
+        let undo = 1.0 / volume.max(self.loudest).max(1e-4);
+        let from = if undo < self.undo { undo } else { self.undo };
+        let step = (undo - from) / self.left.len().max(1) as f32;
+        self.undo = undo;
+        for samples in [&mut self.left, &mut self.right] {
+            for (at, sample) in samples.iter_mut().enumerate() {
+                *sample *= from + step * at as f32;
+            }
+        }
+        if let Some(chains) = &mut self.effect {
+            let [left, right] = &mut **chains;
+            left.process(&mut self.left);
+            right.process(&mut self.right);
+        }
+        for (left, right) in self.left.iter().zip(&self.right) {
+            // Full only while nobody listens, and then nothing is lost.
+            if let Some(ring) = &mut self.share {
+                let _ = ring.push((left + right) * 0.5);
+            }
+            if let Some(ring) = &mut self.play {
+                let _ = ring.push([*left, *right]);
+            }
+        }
     }
 }
 
@@ -90,7 +188,7 @@ impl Drop for Event {
 
 unsafe fn record(
     process: u32,
-    mut ring: Producer<f32>,
+    mut outgoing: Outgoing,
     running: &AtomicBool,
     ready: &SyncSender<WinResult<()>>,
 ) -> WinResult<()> {
@@ -125,17 +223,19 @@ unsafe fn record(
             recording.GetBuffer(&mut data, &mut frames, &mut flags, None, None)?;
             let silent = flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0;
             let samples = data as *const [f32; 2];
+            outgoing.left.clear();
+            outgoing.right.clear();
             for at in 0..frames as usize {
-                let sample = if silent {
-                    0.0
+                let [left, right] = if silent {
+                    [0.0; 2]
                 } else {
-                    let [left, right] = samples.add(at).read_unaligned();
-                    (left + right) * 0.5
+                    samples.add(at).read_unaligned()
                 };
-                // Full only while nobody records, and then nothing is lost.
-                let _ = ring.push(sample);
+                outgoing.left.push(left);
+                outgoing.right.push(right);
             }
             recording.ReleaseBuffer(frames)?;
+            outgoing.send();
         }
     }
     client.Stop()

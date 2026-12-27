@@ -177,24 +177,41 @@ impl Outlet {
     }
 }
 
-/// Live mono audio crossing from one device clock to another.
+/// What a [`LiveFeed`] is made of: single samples, or pairs of them for stereo.
+pub trait Frame<const C: usize>: Copy {
+    fn channels(self) -> [f32; C];
+}
+
+impl Frame<1> for f32 {
+    fn channels(self) -> [f32; 1] {
+        [self]
+    }
+}
+
+impl Frame<2> for [f32; 2] {
+    fn channels(self) -> [f32; 2] {
+        self
+    }
+}
+
+/// Live audio crossing from one device clock to another.
 ///
 /// The two clocks never agree exactly. The reader therefore plays very slightly faster or slower,
 /// by an inaudible amount, to keep the queue at a steady length. Every time the queue runs dry it is
 /// allowed to grow, because some devices deliver in larger or less regular portions than others.
-pub struct LiveFeed {
-    ring: Consumer<f32>,
-    resampler: Resampler<1>,
+pub struct LiveFeed<F = f32, const C: usize = 1> {
+    ring: Consumer<F>,
+    resampler: Resampler<C>,
     step: f64,
-    /// Queue length to aim for, in input samples.
+    /// Queue length to aim for, in input frames.
     target: f64,
     longest: f64,
     fill: f64,
     primed: bool,
 }
 
-impl LiveFeed {
-    pub fn new(ring: Consumer<f32>, from: u32, to: u32, delay: f32) -> Self {
+impl<F: Frame<C>, const C: usize> LiveFeed<F, C> {
+    pub fn new(ring: Consumer<F>, from: u32, to: u32, delay: f32) -> Self {
         let target = (delay * from as f32) as f64;
         Self {
             ring,
@@ -212,8 +229,8 @@ impl LiveFeed {
         self.resampler = Resampler::new(from as f64, to as f64);
     }
 
-    /// Calls `write` with each output sample.
-    pub fn pull(&mut self, frames: usize, mut write: impl FnMut(usize, f32)) {
+    /// Calls `write` with each output frame.
+    pub fn pull(&mut self, frames: usize, mut write: impl FnMut(usize, [f32; C])) {
         let queued = self.ring.slots() as f64;
         if !self.primed {
             if queued < self.target {
@@ -235,7 +252,7 @@ impl LiveFeed {
         for frame in 0..frames {
             while self.resampler.hungry() {
                 match self.ring.pop() {
-                    Ok(sample) => self.resampler.push([sample]),
+                    Ok(frame) => self.resampler.push(frame.channels()),
                     Err(_) => {
                         self.primed = false;
                         self.target = (self.target * 1.4).min(self.longest);
@@ -243,7 +260,7 @@ impl LiveFeed {
                     }
                 }
             }
-            write(frame, self.resampler.pop()[0]);
+            write(frame, self.resampler.pop());
         }
     }
 }

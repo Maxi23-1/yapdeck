@@ -24,6 +24,11 @@ impl Chain {
         Self::for_channel(sample_rate, chain, 0)
     }
 
+    /// One chain for each ear.
+    pub fn stereo(sample_rate: f32, chain: &[EffectConfig]) -> [Self; 2] {
+        [0, 1].map(|channel| Self::for_channel(sample_rate, chain, channel))
+    }
+
     /// Like [`Chain::new`], with modulation and reverb decorrelated between channels.
     pub(crate) fn for_channel(sample_rate: f32, chain: &[EffectConfig], channel: usize) -> Self {
         let context = Context { sample_rate, channel };

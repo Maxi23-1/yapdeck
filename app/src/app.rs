@@ -159,6 +159,7 @@ impl App {
         self.refresh_hotkeys();
         self.refresh_profiles();
         self.restart_remote();
+        self.wake_mixer();
         updates::watch(self.handle.clone());
     }
 
@@ -173,6 +174,7 @@ impl App {
     /// Leaves nothing behind: no key held down, no unsaved change, no temporary file.
     pub fn shut_down(&self) {
         self.engine.stop_all(0.0);
+        self.close_mixer();
         talk::hold(None);
         self.engine.set_voice(None);
         self.stop_remote();

@@ -98,6 +98,7 @@ pub fn register(builder: Builder<Wry>) -> Builder<Wry> {
         mixer::set_program_volume,
         mixer::set_program_muted,
         mixer::set_program_output,
+        mixer::set_program_effect,
         mixer::share_program,
         mixer::set_master,
         mixer::program_icon,

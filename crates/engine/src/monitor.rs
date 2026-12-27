@@ -160,7 +160,7 @@ fn mixer(
             }
         }
         if let Some(own) = &mut own {
-            own.pull(out.len() / 2, |frame, sample| {
+            own.pull(out.len() / 2, |frame, [sample]| {
                 out[frame * 2] += sample;
                 out[frame * 2 + 1] += sample;
             });

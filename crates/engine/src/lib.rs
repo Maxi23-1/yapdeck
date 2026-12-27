@@ -6,6 +6,7 @@
 mod decode;
 mod devices;
 mod limiter;
+mod live;
 mod mic;
 mod monitor;
 mod noise;
@@ -15,6 +16,7 @@ mod resample;
 
 pub use decode::{analyse, bars, decode_all, write_wav, Analysis, Decoder};
 pub use devices::{list as list_devices, raw_id, DeviceInfo, DeviceList, Direction};
+pub use live::LiveOutput;
 pub use noise::{NoiseFilter, NoiseMode, NoiseSettings};
 
 use limiter::Limiter;

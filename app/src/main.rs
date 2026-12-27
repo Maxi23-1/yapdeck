@@ -42,6 +42,10 @@ fn main() {
     if let Some(code) = yapdeck_mic_setup::run_from_args(&arguments) {
         std::process::exit(code);
     }
+    #[cfg(windows)]
+    if mixer::stand_guard(&arguments) {
+        return;
+    }
     let folder = std::env::current_dir().unwrap_or_default();
     let arguments = arguments.get(1..).unwrap_or_default();
     app::run(cli::Request::parse(arguments, &folder));

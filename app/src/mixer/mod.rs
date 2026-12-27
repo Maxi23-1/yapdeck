@@ -7,15 +7,21 @@
 #[cfg_attr(not(windows), path = "none.rs")]
 mod system;
 
-use crate::{app::App, error::Result, util::lock};
+use crate::{
+    app::App,
+    error::{AppError, Result},
+    util::lock,
+};
 use serde::Serialize;
 use std::sync::{
     atomic::{AtomicBool, Ordering::Relaxed},
     Mutex,
 };
-use system::Desk;
+#[cfg(windows)]
+pub use system::stand_guard;
+use system::{Desk, Effect};
 
-/// The loudest a program can be for others. For you, the system allows no more than 1.0.
+/// The loudest a program can be, for you and for others.
 const LOUDEST: f32 = 5.0;
 
 /// Every running copy of one program that can make sound.
@@ -24,6 +30,7 @@ const LOUDEST: f32 = 5.0;
 pub struct Program {
     pub id: String,
     pub name: String,
+    /// Up to 1.0 the system does it, and beyond that Yapdeck.
     pub volume: f32,
     pub muted: bool,
     /// Peak right now, 0 to 1, after the volume.
@@ -34,6 +41,8 @@ pub struct Program {
     pub output: Option<String>,
     /// How loud others hear it, or none if they do not.
     pub shared: Option<f32>,
+    /// The voice whose effects it goes through.
+    pub effect: Option<String>,
 }
 
 /// The system's own volume.
@@ -109,11 +118,39 @@ impl App {
     }
 
     pub fn set_program_volume(&self, id: &str, volume: f32) {
-        self.mixer.desk.set_volume(id, volume.clamp(0.0, 1.0));
+        // The system's own beeps are not a program that could be recorded.
+        let loudest = if id == "system" { 1.0 } else { LOUDEST };
+        let volume = volume.clamp(0.0, loudest);
+        self.mixer.desk.set_volume(&self.handle, id, volume);
     }
 
     pub fn set_program_muted(&self, id: &str, muted: bool) {
-        self.mixer.desk.set_muted(id, muted);
+        self.mixer.desk.set_muted(&self.handle, id, muted);
+    }
+
+    /// Puts a program through the effects of a voice, for you and for others.
+    pub fn set_program_effect(&self, id: &str, voice: Option<&str>) -> Result<()> {
+        let effect = match voice {
+            None => None,
+            Some(voice) => {
+                let found = lock(&self.voices).get(voice);
+                let voice = found.ok_or_else(AppError::not_found)?;
+                Some(Effect {
+                    voice: voice.id,
+                    chain: voice.chain,
+                })
+            }
+        };
+        self.mixer.desk.set_effect(&self.handle, id, effect)
+    }
+
+    /// Gives back the volume of programs that an earlier run left turned down.
+    pub fn wake_mixer(&self) {
+        self.mixer.desk.wake(&self.handle);
+    }
+
+    pub fn close_mixer(&self) {
+        self.mixer.desk.close();
     }
 
     /// `output` is one of the engine's device ids, or none for the system's default.
@@ -122,10 +159,10 @@ impl App {
             None => None,
             Some(output) => Some(
                 yapdeck_engine::raw_id(Some(output), yapdeck_engine::Direction::Output)
-                    .ok_or_else(crate::error::AppError::not_found)?,
+                    .ok_or_else(AppError::not_found)?,
             ),
         };
-        self.mixer.desk.set_output(id, output)
+        self.mixer.desk.set_output(&self.handle, id, output)
     }
 
     /// Lets others hear a program at this level, or stops it.
@@ -150,7 +187,7 @@ impl App {
 
     pub fn set_master(&self, volume: Option<f32>, muted: Option<bool>) {
         let volume = volume.map(|volume| volume.clamp(0.0, 1.0));
-        self.mixer.desk.set_master(volume, muted);
+        self.mixer.desk.set_master(&self.handle, volume, muted);
     }
 
     /// The program's icon as a PNG file.

@@ -436,7 +436,7 @@ impl Mixer {
             let gain = source.gain.get();
             source
                 .feed
-                .pull(count, |n, sample| shared[n] += sample * gain);
+                .pull(count, |n, [sample]| shared[n] += sample * gain);
         }
         for (n, to) in out.iter_mut().enumerate() {
             self.voice_gain += (voice_target - self.voice_gain) * glide;
@@ -676,9 +676,9 @@ impl Capture {
                 let from = source.rate();
                 let (tx, rx) = RingBuffer::new(from as usize / 4);
                 let output = devices::open_output(&device, move |rate| {
-                    let mut feed = LiveFeed::new(rx, from, rate, 0.015);
+                    let mut feed: LiveFeed = LiveFeed::new(rx, from, rate, 0.015);
                     move |out: &mut [f32]| {
-                        feed.pull(out.len() / 2, |frame, sample| {
+                        feed.pull(out.len() / 2, |frame, [sample]| {
                             out[frame * 2] = sample;
                             out[frame * 2 + 1] = sample;
                         })

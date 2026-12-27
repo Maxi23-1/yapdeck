@@ -2,7 +2,6 @@
 
 use yapdeck_engine::{NoiseFilter, NoiseMode, NoiseSettings};
 
-#[allow(dead_code)]
 #[rustfmt::skip]
 #[path = "../../dsp/tests/common/mod.rs"]
 mod common;

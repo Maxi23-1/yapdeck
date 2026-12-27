@@ -30,6 +30,19 @@ pub fn set_program_muted(app: Yapdeck, id: String, muted: bool) {
     app.set_program_muted(&id, muted);
 }
 
+/// `voice` is the id of the voice whose effects to use, or none.
+#[command]
+pub async fn set_program_effect(
+    handle: AppHandle,
+    id: String,
+    voice: Option<String>,
+) -> Result<()> {
+    slowly(handle, move |app| {
+        app.set_program_effect(&id, voice.as_deref())
+    })
+    .await
+}
+
 #[command]
 pub async fn set_program_output(
     handle: AppHandle,
