@@ -71,9 +71,22 @@ pub fn find(
             }
         })
         .collect();
-    let most = parts.iter().map(|part| part.energy).fold(1e-6, f32::max);
-    parts.iter_mut().for_each(|part| part.energy /= most);
-    name(&mut parts, &bars);
+    // A single loud bar is not what the others are measured against.
+    let longest = parts
+        .iter()
+        .map(|part| part.to - part.from)
+        .max()
+        .unwrap_or(0);
+    let long = parts
+        .iter()
+        .filter(|part| part.to - part.from >= longest.min(4));
+    let most = long.map(|part| part.energy).fold(1e-6, f32::max);
+    for part in &mut parts {
+        part.energy = (part.energy / most).min(1.0);
+    }
+    if !times.is_empty() && parts.len() > 2 {
+        name(&mut parts, &bars);
+    }
     parts
         .iter()
         .map(|part| Section {
@@ -251,7 +264,8 @@ fn length_bonus(bars: usize) -> f32 {
         16 => -0.05,
         24 => -0.3,
         32 => -0.2,
-        2 | 6 | 10 | 14 | 20 | 28 => -0.95,
+        6 | 10 | 14 | 20 | 28 => -0.95,
+        1..=3 => -2.5,
         _ => -1.5,
     }
 }
@@ -388,28 +402,44 @@ fn name(parts: &mut [Part], bars: &[Bar]) {
     };
     let scores: Vec<f32> = (0..count).map(score).collect();
     let top = scores.iter().copied().fold(f32::MIN, f32::max);
-    for (part, score) in parts.iter_mut().zip(&scores) {
-        if part.energy >= 0.8 && *score >= top - 0.17 {
+    let energies: Vec<f32> = parts.iter().map(|part| part.energy).collect();
+    for (n, part) in parts.iter_mut().enumerate() {
+        // What leads to something clearly stronger is not it yet.
+        let beside = [n.checked_sub(1), Some(n + 1)].into_iter().flatten();
+        let is_outdone = beside
+            .filter_map(|n| energies.get(n))
+            .any(|energy| *energy > 1.15 * part.energy);
+        if part.energy >= 0.8 && scores[n] >= top - 0.17 && !is_outdone {
             part.label = Label::Peak;
+        }
+    }
+    // A chorus of two parts is one all the way.
+    for n in 0..count {
+        let beside = [n.checked_sub(1), Some(n + 1)].into_iter().flatten();
+        let goes_on = beside
+            .filter_map(|n| parts.get(n))
+            .any(|other| other.label == Label::Peak && energies[n] > 0.92 * other.energy);
+        let is_outdone = energies
+            .get(n + 1)
+            .is_some_and(|next| *next > 1.15 * energies[n]);
+        if goes_on && !is_outdone {
+            parts[n].label = Label::Peak;
         }
     }
     let is_open = |part: &Part| part.label != Label::Peak && part.energy < 0.62;
     // The way in and the way out, never most of the song.
     let quarter = (bars.len() / 4).clamp(4, 32);
-    for n in 0..count {
-        if !is_open(&parts[n]) || parts[n].to > quarter {
+    for part in parts.iter_mut() {
+        if !is_open(part) || part.to > quarter {
             break;
         }
-        parts[n].label = Label::Intro;
+        part.label = Label::Intro;
     }
-    for n in (0..count).rev() {
-        if !is_open(&parts[n])
-            || parts[n].label == Label::Intro
-            || bars.len() - parts[n].from > quarter
-        {
+    for part in parts.iter_mut().rev() {
+        if !is_open(part) || part.label == Label::Intro || bars.len() - part.from > quarter {
             break;
         }
-        parts[n].label = Label::Outro;
+        part.label = Label::Outro;
     }
     for n in 0..count {
         if parts[n].label != Label::Verse {

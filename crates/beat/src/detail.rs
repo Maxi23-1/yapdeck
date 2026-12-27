@@ -1,7 +1,6 @@
 //! What happens in every single beat, for putting two songs together.
 
 use crate::{
-    grid::LATE,
     hear::{between, hear, Look, PACE, SHADES},
     tone::{notes_between, Chroma},
     Frame, Song,
@@ -9,6 +8,9 @@ use crate::{
 
 /// Hits of one kind are never closer than this, in steps of [`PACE`].
 const NEAR: usize = 3;
+
+/// Seconds until a kick drum has swept down to where it is heard as one.
+const DEEP: f64 = 0.015;
 
 /// Steps in a beat of [`Beat::hits`], so that both straight and swung music fall on them.
 pub const BEAT_STEPS: usize = 12;
@@ -87,8 +89,13 @@ pub fn detail(song: &Song, frames: i64, read: impl Fn(i64, &mut [Frame])) -> Det
             if level < 0.02 || around.iter().any(|x| *x > curve[at]) {
                 continue;
             }
+            // A deep drum takes a while to get loud, so what counts is where that began.
+            let mut from = at;
+            while from > 0 && at - from < NEAR && curve[from - 1] > 0.5 * curve[at] {
+                from -= 1;
+            }
             // To the nearest step, which may be the first one of the next beat.
-            let time = at as f64 * step - LATE;
+            let time = from as f64 * step - if kind == 0 { DEEP } else { 0.0 };
             let place = |beat: usize| {
                 let part = (time - times[beat]) / (times[beat + 1] - times[beat]);
                 (part * BEAT_STEPS as f64 + 0.5).floor()

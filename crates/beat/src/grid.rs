@@ -15,8 +15,10 @@ const STEP: f64 = 1.0 / PACE as f64;
 const CLOSE: f64 = 0.02;
 /// Share of the beats that have to be on a line before it is believed.
 const STRAIGHT: f32 = 0.7;
+/// Share from which hits between the beats count too.
+const ENOUGH: f32 = 0.35;
 /// Rises are heard this much after a sound begins. Measured with drums.
-pub const LATE: f64 = 0.008;
+const LATE: f64 = 0.008;
 
 #[derive(Debug, Default)]
 pub struct Beats {
@@ -308,7 +310,8 @@ fn sharpen(soft: &[f32], near: usize) -> Option<Hit> {
     })
 }
 
-/// The best straight line through the hits, and the share of them that is on it.
+/// The best straight line through the hits, and the share of them that is on it. In quiet parts the
+/// hits are often between two beats, which speaks for the line as well if there is enough else.
 fn straight(hits: &[Hit], mix: &[f32], soft: &[f32], period: f64) -> (Line, f32) {
     let usual = median(
         hits.windows(2)
@@ -339,6 +342,17 @@ fn straight(hits: &[Hit], mix: &[f32], soft: &[f32], period: f64) -> (Line, f32)
         let all: f64 = hits.iter().map(|hit| hit.weight).sum();
         let close = hits.iter().filter(|hit| line.off(hit.time).abs() < CLOSE);
         let share = (close.map(|hit| hit.weight).sum::<f64>() / all) as f32;
+        let halves = Line {
+            period: line.period / 2.0,
+            ..line
+        };
+        let close = hits.iter().filter(|hit| halves.off(hit.time).abs() < CLOSE);
+        let either = (close.map(|hit| hit.weight).sum::<f64>() / all) as f32;
+        let share = if share > ENOUGH {
+            share.max(0.95 * either)
+        } else {
+            share
+        };
         if (line.period / usual - 1.0).abs() < 0.03 && share > best.1 + 0.01 {
             best = (line, share);
         }

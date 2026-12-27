@@ -97,14 +97,14 @@ pub fn find(heard: &Heard, cents: f32) -> (Option<Key>, f32) {
     if best < 0.35 {
         return (None, 0.0);
     }
-    // A neighbour that fits as well does no harm, another key does.
-    let next = fits[1].0;
-    let other = fits
-        .iter()
-        .find(|(_, other)| !key.fits(*other))
-        .map_or(0.0, |fit| fit.0);
-    let sure = (best - next) * 3.0 + (best - other) * 1.2;
-    (Some(key), sure.clamp(0.05, 1.0))
+    // A neighbour that fits as well does no harm, another key does. Measured with songs of known
+    // keys, how well it fits says more than how far it is ahead.
+    let other = fits.iter().find(|(_, other)| !key.fits(*other));
+    let ahead = best - other.map_or(0.0, |fit| fit.0);
+    let sure = 0.7 * ((best - 0.45) / 0.5).clamp(0.0, 1.0) + 0.3 * (ahead / 0.5).clamp(0.0, 1.0);
+    // A few seconds are not enough to tell.
+    let enough = (heard.duration as f32 / 30.0).min(1.0);
+    (Some(key), sure * enough)
 }
 
 /// Pearson's correlation with a profile that begins at `tonic`.

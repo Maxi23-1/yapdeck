@@ -23,7 +23,7 @@ pub type Frame = [f32; 2];
 const RATE: usize = 48_000;
 
 /// Goes up whenever the results get better, so that songs are listened to again.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// Columns in a second of [`Song::wave`].
 pub const COLUMNS: usize = 150;

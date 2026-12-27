@@ -160,8 +160,9 @@ impl Tempogram {
             let next = (0..TEMPI)
                 .map(|n| {
                     let mut best = (score[top] - JUMP, top);
-                    for k in n.saturating_sub(REACH)..(n + REACH + 1).min(TEMPI) {
-                        let value = score[k] - SLIDE * k.abs_diff(n) as f32;
+                    let near = n.saturating_sub(REACH)..(n + REACH + 1).min(TEMPI);
+                    for (k, score) in near.clone().zip(&score[near]) {
+                        let value = score - SLIDE * k.abs_diff(n) as f32;
                         if value > best.0 {
                             best = (value, k);
                         }
