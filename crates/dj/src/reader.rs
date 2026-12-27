@@ -45,10 +45,12 @@ impl Reader {
     ) -> Self {
         let at = at.round();
         stretch.set_pitch(semitones);
-        let mut input = vec![[0.0; 2]; stretch.lead(speed)];
-        tape.read(at as i64, &mut input, looped);
+        let (past, lead) = stretch.around(speed);
+        let mut input = vec![[0.0; 2]; past + lead];
+        tape.read(at as i64 - past as i64, &mut input[..past], None);
+        tape.read(at as i64, &mut input[past..], looped);
         stretch.start(&input, speed);
-        let fed = at + input.len() as f64;
+        let fed = at + lead as f64;
         Self {
             tape,
             mode: Mode::Stretched {

@@ -17,7 +17,13 @@ extern "C" {
     fn yd_stretch_input_latency(stretch: *const Raw) -> c_int;
     fn yd_stretch_output_latency(stretch: *const Raw) -> c_int;
     fn yd_stretch_pitch(stretch: *mut Raw, semitones: f32, tonality: f32, keep_formants: bool);
-    fn yd_stretch_start(stretch: *mut Raw, input: *const f32, frames: c_int);
+    fn yd_stretch_start(
+        stretch: *mut Raw,
+        input: *const f32,
+        known: c_int,
+        run: c_int,
+        output_frames: c_int,
+    );
     fn yd_stretch_process(
         stretch: *mut Raw,
         input: *const f32,
@@ -64,6 +70,7 @@ pub struct Pitch {
 pub struct Stretch {
     raw: NonNull<Raw>,
     channels: usize,
+    shape: Shape,
     latency: (usize, usize),
 }
 
@@ -93,6 +100,7 @@ impl Stretch {
         Self {
             raw,
             channels,
+            shape,
             latency,
         }
     }
@@ -117,17 +125,35 @@ impl Stretch {
         }
     }
 
-    /// How many frames [`Self::start`] wants.
+    /// How many frames [`Self::start`] wants from the place where it starts on.
     pub fn lead(&self, speed: f64) -> usize {
         (self.latency.0 as f64 + speed * self.latency.1 as f64).round() as usize
     }
 
-    /// Forgets what came before. The next frame that comes out is the first one of `input`, and
-    /// what goes in next is what follows after `input`.
-    pub fn start(&mut self, input: &[f32]) {
+    /// How many frames [`Self::start`] wants from before that place. With them it is in full swing
+    /// from the first moment, and does not have to fade in.
+    pub fn past(&self, speed: f64) -> usize {
+        let before = (self.shape.block + self.shape.interval) as f64;
+        (before + speed * self.latency.1 as f64) as usize + 1
+    }
+
+    /// Forgets what came before. `input` is [`Self::past`] and then [`Self::lead`]. The next frame
+    /// that comes out is the one between the two, and what goes in next is what follows `input`.
+    pub fn start(&mut self, input: &[f32], speed: f64) {
         let frames = input.len() / self.channels;
+        assert_eq!(frames, self.past(speed) + self.lead(speed));
+        let out = self.latency.1 * 2;
+        let run = (speed * out as f64).round() as usize;
         // SAFETY: `input` holds that many frames, and it is only read.
-        unsafe { yd_stretch_start(self.raw.as_ptr(), input.as_ptr(), frames as c_int) }
+        unsafe {
+            yd_stretch_start(
+                self.raw.as_ptr(),
+                input.as_ptr(),
+                (frames - run) as c_int,
+                run as c_int,
+                out as c_int,
+            );
+        }
     }
 
     /// The speed is the length of `input` against that of `output`.
@@ -195,8 +221,10 @@ pub fn warp(input: &[f32], channels: usize, map: &[Knot], pitch: Pitch, shape: S
 
     let mut piece = Vec::new();
     let mut fed = needed(0);
-    read(map[0].0.round() as i64, fed, &mut piece);
-    stretch.start(&piece);
+    let speed = (map[1].0 - map[0].0) / (map[1].1 - map[0].1);
+    let first = fed - (stretch.past(speed) + stretch.lead(speed)) as i64;
+    read(first, fed, &mut piece);
+    stretch.start(&piece, speed);
 
     let mut output = vec![0.0; length * channels];
     let mut done = 0;
@@ -289,10 +317,10 @@ mod tests {
         let input = sine(200.0, 2.0);
         for speed in [0.8f64, 1.0, 1.25] {
             let mut stretch = Stretch::new(2, Shape::live(RATE));
-            let lead = stretch.lead(speed);
-            stretch.start(&input[..lead * 2]);
+            let first = stretch.past(speed) + stretch.lead(speed);
+            stretch.start(&input[..first * 2], speed);
             let mut output = vec![0.0; 128 * 2 * 100];
-            let (mut fed, mut wanted) = (lead, lead as f64);
+            let (mut fed, mut wanted) = (first, first as f64);
             for out in output.chunks_mut(256) {
                 wanted += 128.0 * speed;
                 stretch.process(&input[fed * 2..wanted as usize * 2], out);
@@ -300,7 +328,10 @@ mod tests {
             }
             assert!((crossings(&output) - 200.0).abs() < 6.0);
             let peak = output.iter().fold(0.0f32, |peak, sample| peak.max(sample.abs()));
-            assert!((0.4..0.7).contains(&peak), "{peak}");
+            assert!((0.45..0.56).contains(&peak), "{speed}: {peak}");
+            let bend = |w: &[f32]| (w[0] - 2.0 * w[2] + w[4]).abs();
+            let sharpest = output.windows(5).map(bend).fold(0.0f32, f32::max);
+            assert!(sharpest < 0.002, "{speed}: a click of {sharpest}");
         }
     }
 

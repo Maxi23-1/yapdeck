@@ -1,7 +1,7 @@
 //! Mixes made without a sound card. The left ear hears one song and the right ear the other, so
 //! that what they do can be told apart.
 
-use crate::{rig::Rig, Action, Effect, Frame, Grid, Key, Section, Style, Track, BLOCK, EFFECTS, STYLES};
+use crate::{rig::Rig, Action, Effect, Frame, Grid, Key, Section, Track, BLOCK, EFFECTS, STYLES};
 use std::{
     path::PathBuf,
     sync::{
@@ -111,6 +111,15 @@ fn apart(audio: &[Frame]) -> f64 {
     assert!(left.len() > 4 && right.len() > 4, "{} and {}", left.len(), right.len());
     let distance = |at: &f64| left.iter().map(|l| (l - at).abs()).fold(f64::MAX, f64::min);
     right[1..right.len() - 1].iter().map(distance).fold(0.0, f64::max)
+}
+
+/// How far the kicks of the right ear are from the pulse that the left one began with, at worst.
+fn off_the_pulse(audio: &[Frame], bpm: f64) -> f64 {
+    let (left, right) = (kicks_in(audio, 0), kicks_in(audio, 1));
+    assert!(left.len() > 4 && right.len() > 4, "{} and {}", left.len(), right.len());
+    let beats = |at: &f64| (at - left[1]) * bpm / 60_000.0;
+    let off = |at: &f64| (beats(at) - beats(at).round()).abs() * 60_000.0 / bpm;
+    right[1..].iter().map(off).fold(0.0, f64::max)
 }
 
 /// The strongest bend in the wave. A click has a much stronger one than a low tone.
@@ -298,8 +307,8 @@ fn every_way_into_the_next_song_works() {
         assert!(!state.decks[0].playing && state.decks[1].playing, "{style:?}");
         assert_eq!(state.fader, 1.0);
         if style.overlaps() {
-            let off = apart(&audio[..audio.len() - 48_000]);
-            assert!(off < 4.0, "{style:?}: {off:.1} ms");
+            let off = off_the_pulse(&audio[..audio.len() - 48_000], 124.0);
+            assert!(off < 5.0, "{style:?}: {off:.1} ms");
         }
         // Never a hole of more than a bar.
         let longest = audio

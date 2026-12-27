@@ -3,6 +3,7 @@
 #include "signalsmith-stretch.h"
 
 #include <cstddef>
+#include <vector>
 
 namespace {
 
@@ -27,6 +28,7 @@ struct Interleaved {
 struct Stretch {
 	Engine engine;
 	int channels;
+	std::vector<float> discarded;
 
 	Stretch(int channels) : engine(1), channels(channels) {}
 	Interleaved view(const float *samples) const {
@@ -65,8 +67,13 @@ void yd_stretch_pitch(Stretch *stretch, float semitones, float tonality, bool ke
 	stretch->engine.setFormantSemitones(0, keep_formants);
 }
 
-void yd_stretch_start(Stretch *stretch, const float *input, int frames) {
-	stretch->engine.outputSeek(stretch->view(input), frames);
+// Knows `known` frames of `input` from the start and plays the `run` that follow, unheard.
+void yd_stretch_start(Stretch *stretch, const float *input, int known, int run, int out) {
+	stretch->engine.reset();
+	stretch->engine.seek(stretch->view(input), known, double(run)/out);
+	stretch->discarded.resize(std::size_t(out)*stretch->channels);
+	stretch->engine.process(stretch->view(input + std::ptrdiff_t(known)*stretch->channels), run,
+		stretch->view(stretch->discarded.data()), out);
 }
 
 void yd_stretch_process(Stretch *stretch, const float *input, int in, float *output, int out) {

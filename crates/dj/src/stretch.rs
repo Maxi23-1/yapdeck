@@ -29,13 +29,13 @@ impl Stretch {
         });
     }
 
-    /// Frames of the song that [`Self::start`] wants.
-    pub fn lead(&self, speed: f64) -> usize {
-        self.inner.lead(speed)
+    /// Frames of the song that [`Self::start`] wants from before and after the place it starts at.
+    pub fn around(&self, speed: f64) -> (usize, usize) {
+        (self.inner.past(speed), self.inner.lead(speed))
     }
 
     pub fn start(&mut self, input: &[Frame], speed: f64) {
-        self.inner.start(input.as_flattened());
+        self.inner.start(input.as_flattened(), speed);
         self.coming.clear();
         self.coming.push_back((self.inner.latency().1, speed));
     }

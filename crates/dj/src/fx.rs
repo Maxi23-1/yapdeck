@@ -327,7 +327,8 @@ mod tests {
         let mut heard = Vec::new();
         for block in 0..4000 {
             let mut dry = [[0.0f32; 2]; BLOCK];
-            if block == 0 {
+            // It takes one block to open.
+            if block == 1 {
                 dry[0] = [0.8; 2];
             }
             if block == 2 {
@@ -339,7 +340,7 @@ mod tests {
         }
         // Two beats a second: a repeat every half second.
         for repeat in [1, 2, 3] {
-            let at = repeat * 24_000;
+            let at = BLOCK + repeat * 24_000;
             let near = heard[at - 200..at + 400].iter().fold(0.0f32, |a, b| a.max(*b));
             let between = heard[at + 6000..at + 18_000].iter().fold(0.0f32, |a, b| a.max(*b));
             assert!(near > 0.004 && near > between * 5.0, "{repeat}: {near} {between}");
