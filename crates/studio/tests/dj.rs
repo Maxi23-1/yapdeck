@@ -223,7 +223,9 @@ fn with(style: Style) -> Join {
 /// How loud a tone is in each tenth of a second.
 fn tone(audio: &[Frame], hertz: f64) -> Vec<f64> {
     audio
-        .chunks_exact(4800)
+        .as_chunks::<4800>()
+        .0
+        .iter()
         .map(|piece| {
             let (mut re, mut im) = (0.0, 0.0);
             for (n, frame) in piece.iter().enumerate() {
@@ -328,7 +330,7 @@ fn there_is_no_hole_and_only_one_bass() {
             join.from - 4.0,
             join.to + 6.0,
         );
-        for (n, piece) in audio.chunks_exact(24_000).enumerate() {
+        for (n, piece) in audio.as_chunks::<24_000>().0.iter().enumerate() {
             let (level, at) = (rms(piece) / alone, n as f64 / 2.0);
             // An echo gets thin just before the new song comes, and that is what makes it land.
             let thin =

@@ -46,5 +46,7 @@ export function djMenu(): MenuItem[] {
   }
   if (songs.length > 1) items.push({ label: t("studio.dj.makeMashup"), icon: "weave", run: () => (mash.choose(clips), dj.show("mashup")) });
   if (whole.length) items.push({ label: t("dj.splitShort"), icon: "tracks", run: () => (dj.show("split"), dj.split(whole)) });
-  return items.map((item, index) => ({ ...item, divided: index === 0 }));
+  // The menu is long enough as it is.
+  const shown = items.length > 2 ? [items[0], { label: t("studio.dj"), icon: "dj" as const, items: items.slice(1) }] : items;
+  return shown.map((item, index) => ({ ...item, divided: index === 0 }));
 }

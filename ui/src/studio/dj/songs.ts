@@ -8,8 +8,8 @@ import { endOf, newId, whole } from "../edit";
 const LEAST = 12;
 /** Further apart they do not meet, in seconds. */
 const APART = 4;
-/** What recordings are called that were made for mixes and drops. */
-const MADE = /^fx-/;
+/** What recordings are called that were made for mixes and drops, or are the tracks of a mashup. */
+const MADE = /^(fx-|mash-)/;
 /** A stretch in which a song goes back to its own tempo. */
 const GLIDE = /^glide-/;
 

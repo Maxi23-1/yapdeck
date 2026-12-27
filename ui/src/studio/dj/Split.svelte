@@ -34,7 +34,7 @@
           <span class="num">{done ? percent(done) : t("studio.dj.waiting")}</span>
           <button class="btn icon small" aria-label={t("action.cancel")} title={t("action.cancel")} onclick={() => dj.cancelSplit(song.media)}><Icon name="close" size={16} /></button>
         {:else if song.hasParts}<span class="done"><Icon name="check" size={17} />{t("studio.dj.isSplit")}</span>
-        {:else}<button class="btn main small" onclick={() => dj.split([song])}>{t("studio.dj.split")}</button>{/if}
+        {:else}<button class="btn main small" onclick={() => dj.split([song])}>{t("studio.dj.takeApart")}</button>{/if}
       </li>
     {/each}
   </ul>

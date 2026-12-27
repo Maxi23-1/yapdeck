@@ -31,7 +31,7 @@
     background: var(--raised);
   }
   button {
-    min-width: 38px;
+    min-width: 36px;
     height: 30px;
     border-radius: 9px;
     color: var(--dim);

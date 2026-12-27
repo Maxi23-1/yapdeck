@@ -90,7 +90,7 @@ class StudioDj {
       toast(t("studio.dj.changed"));
     } catch (error) {
       if (turn !== this.#turn) return;
-      if ((error as AppError).kind === "needsParts") toast(describe(error), { action: { label: t("studio.dj.split"), run: () => this.show("split") } });
+      if ((error as AppError).kind === "needsParts") toast(describe(error), { action: { label: t("studio.dj.takeApart"), run: () => this.show("split") } });
       else toast(describe(error), { tone: "bad" });
     } finally {
       if (turn === this.#turn) studio.busy = null;
@@ -251,7 +251,7 @@ class StudioDj {
       studio.commit(apart.project);
       done++;
     }
-    if (done) toast(tn("studio.dj.splitDone", done), { action: { label: t("action.undo"), run: () => studio.undo() } });
+    if (done) toast(tn("studio.dj.splitDone", done));
   }
 
   #unsplit(media: Id) {

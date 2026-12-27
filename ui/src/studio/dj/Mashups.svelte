@@ -56,7 +56,7 @@
 {:else if mash.made}
   {const { color, look } = $derived(CHARACTERS[mash.made.wish.preset])}
   <div class="made" style:--color={color}>
-    <span class="who"><Yapper {look} color="#fff" open={0.7} lively /></span>
+    <span class="who"><Yapper {look} color="#ffffff" open={0.7} lively /></span>
     <h3>{t("dj.mash.ready")}</h3>
     <p>{clock(mash.made.duration)}  ·  {t(mash.made.verdict > 0.7 ? "dj.mash.great" : mash.made.verdict > 0.45 ? "dj.mash.good" : "dj.mash.odd")}</p>
   </div>

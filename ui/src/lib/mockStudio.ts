@@ -1,16 +1,17 @@
 // The sound editor's part of the stand-in for the Rust side.
 
 import type { Commands, Events, Media, Project } from "./api";
+import { studioDjTable } from "./mockStudioDj";
 
 const params = new URLSearchParams(location.search);
 /** `known` is how much of it has been decoded, in seconds. */
 const media = new Map<string, Media & { seed: number; known: number }>();
 let made = 0;
 
-function make(name: string, duration: number): Media {
-  const item = { id: `media${++made}`, name, ext: "mp3", duration, seed: made * 7.3, known: duration };
-  media.set(item.id, item);
-  return { id: item.id, name, ext: "mp3", duration };
+function make(name: string, duration: number, more: Partial<Media> = {}): Media {
+  const item = { id: `media${++made}`, name, ext: "mp3", duration, ...more };
+  media.set(item.id, { ...item, seed: made * 7.3, known: duration });
+  return item;
 }
 
 /** Something that looks like speech and music. */
@@ -49,7 +50,17 @@ function big(): Project {
   return project;
 }
 
-let project: Project | null = params.has("project") ? (params.get("project") === "big" ? big() : example()) : null;
+/** A row of songs that wait to be mixed. */
+function party(): Project {
+  const project = example();
+  const songs = [make("Midnight Pretenders", 74), make("Neon Rush", 82), make("Paper Planes at Dawn", 66), make("Warehouse 9", 90)];
+  let at = 0;
+  const row = songs.map((song) => clip(song, (at += song.duration) - song.duration, 0, song.duration));
+  return { ...project, name: "Friday night", media: [...songs, project.media[2]], tracks: [{ ...project.tracks[1], volume: 1, clips: row }, { ...project.tracks[2], clips: [clip(project.media[2], 40, 0, 2.1)] }] };
+}
+
+const PROJECTS: Record<string, () => Project> = { big, songs: party };
+let project: Project | null = params.has("project") ? (PROJECTS[params.get("project")!] ?? example)() : null;
 
 /** Decodes a little at a time, to see how that looks. */
 function decode(item: Media, tell: (news: Events["media"]) => void) {
@@ -64,7 +75,8 @@ function decode(item: Media, tell: (news: Events["media"]) => void) {
   return item;
 }
 
-export const studioTable = (play: (length: number, at: number) => void, tell: (news: Events["media"]) => void): { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } => ({
+export const studioTable = (play: (length: number, at: number) => void, emit: <K extends keyof Events>(event: K, payload: Events[K]) => void): { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } => ({
+  ...studioDjTable(emit, make),
   studio_current: () => project,
   studio_new: ({ sound }) => {
     const item = sound ? make("Bonk", 6) : null;
@@ -74,7 +86,7 @@ export const studioTable = (play: (length: number, at: number) => void, tell: (n
   studio_open: () => (project = example()),
   studio_set: (args) => void (project = args.project),
   studio_projects: () => [{ id: "a", name: "Party intro", sound: null, duration: 13, changed: 1 }, { id: "b", name: "", sound: null, duration: 74, changed: 0 }],
-  studio_add: ({ from }) => decode(make(from.type === "file" ? from.path.split(/[\\/]/).at(-1)! : "Added sound", 5), tell),
+  studio_add: ({ from }) => decode(make(from.type === "file" ? from.path.split(/[\\/]/).at(-1)! : "Added sound", from.type === "sound" ? 140 : 5), (news) => emit("media", news)),
   studio_overview: ({ media: id }) => {
     const { known, seed } = media.get(id)!;
     if (!known) throw { kind: "notFound" };

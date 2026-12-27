@@ -1,5 +1,6 @@
 <script lang="ts">
   // Tension, a breath of silence, and the hit.
+  import { untrack } from "svelte";
   import { DROPS } from "../../dj/api";
   import { DROP_COLORS, DROP_ICONS } from "../../dj/choices";
   import { clock, t, tn, type Key } from "../../lib/i18n.svelte";
@@ -15,6 +16,12 @@
   $effect(() => {
     void studio.tracks;
     dj.look();
+  });
+
+  // Nothing can build up before the very beginning, so somebody who has not chosen a place gets the best one.
+  $effect(() => {
+    if (!dj.moments?.length || untrack(() => studio.cursor > 0 || studio.playing || dj.drops)) return;
+    studio.cursor = dj.moments.reduce((best, moment) => (moment.score > best.score ? moment : best)).at;
   });
 
   const looks = $derived(DROPS.map((id) => ({ id, name: dropName(id), about: t(`dj.dropNote.${id}` as Key), icon: DROP_ICONS[id], color: DROP_COLORS[id] })));
@@ -42,9 +49,12 @@
   <Said {facts} />
   <div class="place">
     <span class="grow">{t("studio.dj.move")}</span>
-    <button class="btn icon small" aria-label={t("studio.dj.earlier")} title={t("studio.dj.earlier")} disabled={busy} onclick={() => dj.moveDrop(-1)}><Icon name="minus" size={16} /></button>
-    <b class="num">{clock(last.made.at)}</b>
-    <button class="btn icon small" aria-label={t("studio.dj.later")} title={t("studio.dj.later")} disabled={busy} onclick={() => dj.moveDrop(1)}><Icon name="plus" size={16} /></button>
+    <!-- Time runs from left to right in every language. -->
+    <span class="steps" dir="ltr">
+      <button class="btn icon small" aria-label={t("studio.dj.earlier")} title={t("studio.dj.earlier")} disabled={busy} onclick={() => dj.moveDrop(-1)}><Icon name="back" size={16} /></button>
+      <b class="num">{clock(last.made.at)}</b>
+      <button class="btn icon small later" aria-label={t("studio.dj.later")} title={t("studio.dj.later")} disabled={busy} onclick={() => dj.moveDrop(1)}><Icon name="back" size={16} /></button>
+    </span>
   </div>
 {:else}
   <p class="about">{t("studio.dj.dropAbout")}</p>
@@ -81,6 +91,14 @@
     background: var(--raised);
     font-size: 14px;
     font-weight: 600;
+  }
+  .steps {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .later {
+    transform: rotate(180deg);
   }
   .place b {
     min-width: 46px;

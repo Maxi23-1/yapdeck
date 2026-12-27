@@ -117,7 +117,7 @@
     pointer-events: none;
   }
   .scroll :global(h4) {
-    margin-top: 4px;
+    margin: 6px 0 -3px;
     font-size: 14px;
     font-weight: 660;
   }

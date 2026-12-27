@@ -16,6 +16,7 @@ const SONGS: [string, string, number, number, number, boolean][] = [
   ["Rooftop Weather", "June Park", 219, 120, 0, false], ["Basement Tape 04", "Dekko", 305, 132, 10, true],
 ];
 
+let hasStems = params.has("stems");
 let songs: DjSong[] = params.has("empty") ? [] : SONGS.map(([title, artist, duration, bpm, tonic, minor], at) => ({
   id: `song${at}`, title, artist, place: at % 3 === 1 ? { type: "file", path: `C:\\Music\\${title}.mp3` } : { type: "own", ext: "mp3" }, source: null, duration, added: 1000 - at, heard: at === 13 ? 0 : 1, bpm, key: { tonic, minor },
   sure: at === 7 ? 0.2 : 0.9, energy: 0.6 + (at % 4) / 10, cues: at ? [] : [16, 48.4, null, null], split: at % 5 === 0, broken: false, edit: null,
@@ -284,12 +285,13 @@ export const djTable = (emit: Emit, start: (sound: string, duration: number) => 
   dj_look: ({ deck, look }) => void Object.assign(state.decks[deck], { look, chain: false }),
   dj_effects: ({ deck, effects }) => void Object.assign(state.decks[deck], { look: null, chain: effects.length > 0 }),
   dj_draft: ({ title }) => ({ id: "draft", title, duration: taped, bars: [], source: null }),
-  dj_stems_ready: () => params.has("stems"),
+  dj_stems_ready: () => hasStems,
   dj_install_stems: async () => {
     for (let at = 0; at <= 1; at += 0.1) {
       emit("djStems", at);
       await pause(120);
     }
+    hasStems = true;
   },
   dj_split: async ({ id }) => {
     for (let at = 0; at <= 1; at += 0.05) {

@@ -162,7 +162,7 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
   ...studioTable((duration, position) => {
     playing = [...playing.filter((item) => item.sound !== "studio"), { id: nextId++, sound: "studio", position, duration, paused: false, looping: false, at: now() - position }];
     emit("playing", advance());
-  }, (news) => emit("media", news)),
+  }, emit),
   seek: ({ id, seconds }) => { playing = playing.map((item) => (item.id === id ? { ...item, position: seconds, at: now() - seconds } : item)); emit("playing", advance()); },
   stop: ({ id }) => { queue.stopped(id); playing = playing.filter((item) => item.id !== id); emit("playing", advance()); },
   pause: ({ id, paused }) => { if (queue.paused(id, paused)) return; playing = playing.map((item) => (item.id === id ? { ...item, paused } : item)); emit("playing", advance()); },

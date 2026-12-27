@@ -2,7 +2,7 @@
 // while the page is loaded again, and its first guesses are wrong. `slow` and `fail` in the address
 // make it slow and make it fail.
 
-import type { DjSong, DjState, Mashup, MashupState, MashupStep, Wish } from "../dj/api";
+import type { DjSong, DjState, Mashup, MashupPlace, MashupState, MashupStep, Wish } from "../dj/api";
 import type { Commands, Events } from "./api";
 
 const params = new URLSearchParams(location.search);
@@ -17,11 +17,12 @@ const TAKES = params.has("slow") ? 75 : 5;
 interface Job {
   songs: string[];
   wish: Wish;
+  place: MashupPlace;
   since: number;
 }
 
 /** Two, three or four songs that take turns, the way the preset wants it. */
-function mashupOf({ songs, wish }: Job): Mashup {
+function mashupOf({ songs, wish, place }: Job): Mashup {
   const count = songs.length;
   const lead = wish.lead ?? wish.seed % count;
   const sings = (at: number) => {
@@ -40,7 +41,7 @@ function mashupOf({ songs, wish }: Job): Mashup {
   const stretch = wish.seconds ? wish.seconds / plan.reduce((sum, part) => sum + part[1], 0) : 1;
   let from = 0;
   const parts = plan.map(([kind, length, voices, music, drums]) => ({ kind, from, to: (from += length * stretch), voices, music, drums }));
-  return { id: `mash${wish.seed}`, place: "dj", songs, duration: from, bpm: 126, verdict: 0.86, notes: ["tempoClose", "keysTuned", "bothSing"], parts, wish };
+  return { id: `mash${wish.seed}`, place, songs, duration: from, bpm: 126, verdict: 0.86, notes: ["tempoClose", "keysTuned", "bothSing"], parts, wish };
 }
 
 export function mashupTable(emit: Emit, desk: DjState, songs: () => DjSong[], add: (song: DjSong) => void): Table {
@@ -74,16 +75,16 @@ export function mashupTable(emit: Emit, desk: DjState, songs: () => DjSong[], ad
     const [step] = STEPS[Math.max(0, at)];
     // Nobody can know it exactly.
     const guess = (1 - age(job)) * TAKES * (1 + 0.5 * Math.sin(Date.now() / 900) * (1 - age(job)));
-    return { making: { place: "dj", songs: job.songs, wish: job.wish, step, progress: age(job), left: age(job) < 0.04 ? null : guess }, made, failed: null };
+    return { making: { place: job.place, songs: job.songs, wish: job.wish, step, progress: age(job), left: age(job) < 0.04 ? null : guess }, made, failed: null };
   };
   const report = () => emit("djMashup", state());
   const stop = () => void (desk.mashup = null);
   if (job) keep(job);
 
   return {
-    dj_mashup: ({ songs, wish }) => {
+    dj_mashup: ({ songs, wish, place = "dj" }) => {
       failed = null;
-      keep({ songs, wish, since: Date.now() });
+      keep({ songs, wish, place, since: Date.now() });
       report();
     },
     dj_cancel_mashup: () => {
