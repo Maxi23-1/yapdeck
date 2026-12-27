@@ -96,14 +96,6 @@ fn open(app: &App) -> Result<()> {
     timing::mark("window requested");
     let handle = &app.handle;
     let theme = app.settings().theme;
-    // The page knows its colours only once it has read the settings.
-    let first_look = match theme {
-        Theme::Light => "document.documentElement.dataset.theme = 'light'",
-        Theme::Dark => "",
-        Theme::System => {
-            "if (matchMedia('(prefers-color-scheme: light)').matches) document.documentElement.dataset.theme = 'light'"
-        }
-    };
     let mut builder = WebviewWindowBuilder::new(handle, MAIN, WebviewUrl::default())
         .title("Yapdeck")
         .decorations(false)
@@ -113,7 +105,6 @@ fn open(app: &App) -> Result<()> {
         .center()
         .visible(false)
         .background_color(if theme == Theme::Light { LIGHT } else { DARK })
-        .initialization_script(first_look)
         .general_autofill_enabled(false)
         .browser_extensions_enabled(false)
         .zoom_hotkeys_enabled(false)
@@ -143,6 +134,14 @@ fn open(app: &App) -> Result<()> {
     }
     let window = builder.build()?;
     timing::mark("window made");
+    // Seen until the page has read the settings and paints itself.
+    if theme == Theme::System
+        && window
+            .theme()
+            .is_ok_and(|theme| theme == tauri::Theme::Light)
+    {
+        let _ = window.set_background_color(Some(LIGHT));
+    }
     #[cfg(windows)]
     webview::configure(&window);
     restore(app, &window);
