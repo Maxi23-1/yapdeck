@@ -2,7 +2,8 @@
 
 import type { Id } from "../lib/api";
 import { call, listen } from "../lib/bridge";
-import { attempt } from "../lib/state.svelte";
+import { app, attempt } from "../lib/state.svelte";
+import { decks } from "./decks.svelte";
 import type { DjSong, Mashup, MashupStep, Side, Wish } from "./api";
 
 /** What playback calls it. */
@@ -45,7 +46,13 @@ export async function make(change: Partial<Wish> = {}, split: boolean | null = n
   }
 }
 
-export const play = (at: number, toOthers = false) => attempt(call("dj_play_mashup", { at, toOthers }));
+export const play = (at: number, toOthers = decks.state.toOthers) => attempt(call("dj_play_mashup", { at, toOthers }));
+
+/** Others begin or cease to hear it while it plays. */
+export function share(toOthers: boolean) {
+  const playing = app.playing.find((item) => item.sound === MASHUP && !item.paused);
+  if (playing) play(playing.position, toOthers);
+}
 
 export const swap = () => {
   const first = mash.made?.parts.find((part) => part.voice !== null)?.voice;

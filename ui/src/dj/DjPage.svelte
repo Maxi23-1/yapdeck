@@ -10,6 +10,7 @@
   import { act, decks, watch } from "./decks.svelte";
   import { areKeysShown, listenToKeys, showKeys } from "./keys.svelte";
   import Mashup from "./Mashup.svelte";
+  import { share } from "./maker.svelte";
   import Pads from "./Pads.svelte";
   import Songs from "./Songs.svelte";
   import { installStems, stems } from "./split.svelte";
@@ -45,8 +46,10 @@
       app.page = "settings";
       return;
     }
-    await attempt(call("dj_to_others", { on: !mix.toOthers }));
-    if (!mix.toOthers) toast(t("dj.othersHear"));
+    const on = !mix.toOthers;
+    await attempt(call("dj_to_others", { on }));
+    share(on);
+    if (on) toast(t("dj.othersHear"));
   }
 
   async function record() {
@@ -86,18 +89,18 @@
       <button class="chip" role="tab" aria-selected={decks.mashing} title={t("dj.mashupAbout")} onclick={() => (decks.mashing = true)}>{t("dj.mashup")}</button>
     </div>
     <span class="grow"></span>
-    <button class="btn small bare" aria-pressed={areKeysShown()} title={t("dj.keysAbout")} onclick={() => showKeys(!areKeysShown())}><Icon name="keyboard" />{t("dj.keys")}</button>
+    {#if !decks.mashing}<button class="btn small bare" aria-pressed={areKeysShown()} title={t("dj.keysAbout")} onclick={() => showKeys(!areKeysShown())}><Icon name="keyboard" />{t("dj.keys")}</button>
     <button class={["btn small", { rec: mix.recording !== null }]} aria-pressed={mix.recording !== null} onclick={record}>
       <Icon name={mix.recording === null ? "record" : "stop"} size={16} />{mix.recording === null ? t("dj.record") : clock(mix.recording)}
-    </button>
+    </button>{/if}
     <button class={["btn small", { live: mix.toOthers && !unheard && !mix.muted }]} aria-pressed={mix.toOthers} title={t("dj.othersAbout")} onclick={others}>
       <Icon name="people" size={17} />{mix.toOthers && !unheard && !mix.muted ? t("dj.othersOn") : t("dj.others")}
     </button>
-    <label class="master" title={t("dj.master")}>
+    {#if !decks.mashing}<label class="master" title={t("dj.master")}>
       <Icon name="speaker" size={18} />
       <span><i style:transform="scaleX({Math.min(1, mix.level)})"></i>
       <input type="range" min="0" max="1.4" step="0.01" value={mix.master} aria-label={t("dj.master")} oninput={(event) => act({ do: "master", value: event.currentTarget.valueAsNumber })} ondblclick={() => act({ do: "master", value: 1 })} /></span>
-    </label>
+    </label>{/if}
   </div>
 
   {#if decks.mashing}
