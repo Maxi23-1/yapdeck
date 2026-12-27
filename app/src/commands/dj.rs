@@ -1,15 +1,16 @@
-use super::{slowly, Yapdeck};
+use super::{library::Waveform, slowly, Yapdeck};
 use crate::{
     dj::{self as decks, Crate, DjSong, DjState, Sheet},
     drafts::DraftInfo,
     error::Result,
-    mashup::{Mashup, Names, Wish},
+    mashup::{MashupState, Names, Place, Wish},
     stems,
     util::Id,
 };
 use std::path::PathBuf;
 use tauri::{command, ipc::Response, AppHandle};
 use yapdeck_dj::{Action, Side};
+use yapdeck_dsp::ClipEdit;
 use yapdeck_sources::SoundHit;
 use yapdeck_studio::Project;
 
@@ -55,8 +56,41 @@ pub async fn dj_add_draft(handle: AppHandle, id: Id) -> Result<DjSong> {
 }
 
 #[command]
-pub fn dj_remove(app: Yapdeck, ids: Vec<Id>) {
-    app.dj_remove(&ids);
+pub async fn dj_remove(handle: AppHandle, ids: Vec<Id>) -> Result<()> {
+    slowly(handle, move |app| {
+        app.dj_remove(&ids);
+        Ok(())
+    })
+    .await
+}
+
+#[command]
+pub async fn dj_edit_song(handle: AppHandle, id: Id, edit: Option<ClipEdit>) -> Result<DjSong> {
+    slowly(handle, move |app| app.dj_edit_song(&id, edit)).await
+}
+
+#[command]
+pub async fn dj_try_edit(handle: AppHandle, id: Id, edit: ClipEdit) -> Result<()> {
+    slowly(handle, move |app| app.dj_try_edit(&id, &edit)).await
+}
+
+#[command]
+pub async fn dj_song_wave(handle: AppHandle, id: Id, count: usize) -> Result<Waveform> {
+    slowly(handle, move |app| {
+        let (duration, bars) = app.dj_song_wave(&id, count)?;
+        Ok(Waveform { duration, bars })
+    })
+    .await
+}
+
+#[command]
+pub async fn dj_song_pace(handle: AppHandle, id: Id, twice: bool) -> Result<DjSong> {
+    slowly(handle, move |app| app.dj_song_pace(&id, twice)).await
+}
+
+#[command]
+pub async fn dj_draft_song(handle: AppHandle, id: Id) -> Result<DraftInfo> {
+    slowly(handle, move |app| app.dj_draft_song(&id)).await
 }
 
 #[command]
@@ -144,20 +178,52 @@ pub fn dj_cancel_split(app: Yapdeck, id: Id) {
     app.cancel_split(&id);
 }
 
-/// Two songs become one. `None` if it was cancelled.
+/// Two to four songs become one. Returns at once; the window hears how it goes.
 #[command]
 pub async fn dj_mashup(
     handle: AppHandle,
-    songs: [Id; 2],
+    songs: Vec<Id>,
     wish: Wish,
     split: bool,
-) -> Result<Option<Mashup>> {
-    slowly(handle, move |app| app.dj_mashup(songs, wish, split)).await
+    place: Option<Place>,
+) -> Result<()> {
+    slowly(handle, move |app| {
+        app.dj_mashup(songs, wish, split, place.unwrap_or_default())
+    })
+    .await
+}
+
+#[command]
+pub fn dj_mashup_state(app: Yapdeck) -> MashupState {
+    app.dj_mashup_state()
+}
+
+/// About how many seconds it would take.
+#[command]
+pub async fn dj_mashup_time(
+    handle: AppHandle,
+    songs: Vec<Id>,
+    split: bool,
+    seconds: Option<f32>,
+) -> Result<f64> {
+    slowly(handle, move |app| {
+        app.dj_mashup_time(&songs, split, seconds)
+    })
+    .await
 }
 
 #[command]
 pub fn dj_cancel_mashup(app: Yapdeck) {
     app.cancel_mashup();
+}
+
+#[command]
+pub async fn dj_forget_mashup(handle: AppHandle) -> Result<()> {
+    slowly(handle, |app| {
+        app.forget_mashup();
+        Ok(())
+    })
+    .await
 }
 
 #[command]
