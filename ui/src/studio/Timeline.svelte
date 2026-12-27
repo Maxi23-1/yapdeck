@@ -124,11 +124,12 @@
     const { playing } = studio;
     if (playing) report = { position: playing.position, at: performance.now() };
   });
+  const moving = $derived(!!studio.playing && !studio.playing.paused);
   $effect(() => {
-    if (!studio.playing || studio.playing.paused) {
-      shownAt = studio.playing?.position ?? studio.cursor;
-      return;
-    }
+    if (!moving) shownAt = studio.playing?.position ?? studio.cursor;
+  });
+  $effect(() => {
+    if (!moving) return;
     let frame = 0;
     let shown = report.position;
     let last = performance.now();

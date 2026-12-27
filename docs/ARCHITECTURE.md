@@ -10,6 +10,7 @@ crates/sources   Search, downloads, playlist links, library importers. Async, no
 crates/bus       Shared-memory layout between the app and the Windows microphone component.
 crates/apo       Windows Audio Processing Object. Mixes the app's audio into the real microphone.
 crates/engine    Playback, mixing, devices, live voice chain.
+crates/studio    The sound editor: projects, their mixer, export and repairs.
 app              Tauri shell: commands, library, hotkeys, remote server, tray.
 ui               Svelte front end.
 integrations     Stream Deck plugin.
@@ -37,8 +38,8 @@ no effects and makes no decisions. Each block it does one of three things:
 
 Windows has several places for such a component, and drivers differ in which ones they honour. The setup
 tries them from best to worst: once per device, per mode, per stream, and the way of Windows 7. After
-each one it records from the microphone and looks for the component's heartbeat, so "connected" means
-that it was seen working. If nothing works, the device is put back as it was.
+each one it records from the microphone, once like a recorder and once like a chat, and looks for the
+component's heartbeat, so "connected" means that it was seen working. If nothing works, the device is put back as it was.
 
 If the app stops answering, the component fades back to the plain microphone.
 
@@ -50,6 +51,26 @@ WebRTC's suppressor ([sonora](https://crates.io/crates/sonora)), RNNoise
 ([deep-filter-rt](https://crates.io/crates/deep-filter-rt), with its model built in). It runs on the
 microphone thread, before the effects. A filter is made on a thread of its own, because loading the large
 model takes a moment, and dropped as soon as it is switched off.
+
+## The sound editor
+
+A project (`crates/studio/src/project.rs`) only says what goes where: clips point at stretches of recordings,
+and nothing that is done to them changes a file. The window owns the project, keeps its history and sends it
+whole after every change, so undo is a list of earlier projects.
+
+Recordings are decoded once to files in the cache, next to an overview that the waveforms are drawn from. The
+mixer (`mixer.rs`) reads the stretches it needs while it plays, so an hour of audio costs no more memory than a
+second. Clips, tracks and the mix can all have effects. Each stage reads ahead by the lag of its own effects,
+which keeps everything in time. A change while it plays builds the new arrangement and blends into it. Exporting
+runs the same mixer without waiting for the clock.
+
+Another speed or pitch is rendered in the background and kept in the cache; until it is ready, a rough version
+plays. The project is dropped from memory when the window closes, and the page is only loaded when it is opened.
+
+## Files for other programs
+
+Dragging a sound out of the window, or copying it, hands over a file with the sound's own name from the cache
+(`app/src/share.rs`). Large recordings go out as MP3, because chats refuse them otherwise.
 
 ## Shared collections
 

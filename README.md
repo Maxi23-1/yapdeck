@@ -37,23 +37,41 @@ you already use**. No account, no subscription, no ads, nothing locked.
 On Windows, Yapdeck mixes into your real microphone. On macOS and Linux, which offer no way to do that, it
 sets up a virtual one for you. [How it works](#how-the-real-microphone-works).
 
-## 142 voices, all unlocked
+## An editor that does not need a manual
 
-![All 142 voices, each with its own creature](docs/images/wall.png)
+![The sound editor: three tracks, a selected stretch and the ready-made effects](docs/images/editor.png)
 
-Helium, Dark Lord, Nervous Goat, Walkie-Talkie, Late-Night DJ. Every one can be taken apart in the voice
-lab, with pitch, formants, autotune, vocoder, harmonies, distortion, reverb and more: 32 effects to stack,
+Right-click any sound and open it in the editor. Drag over a part to choose it, and press *Take out*. That is
+the whole lesson.
+
+- **Tracks, fades, speed, pitch and volume over time**, and every change can be undone, always.
+- **Clean up in one click**: keep only the voice, remove steady noise, cut the silences, even out the volume,
+  take the singer out of a song.
+- **Every effect and all the voices** work on a sound, on a track or on the whole mix.
+- **Your sounds and the whole internet** are next to the timeline. Drag them in, drop files from any folder,
+  or paste what you copied somewhere else.
+- It remembers what you were working on, and takes no memory while you are not using it.
+
+Drag any sound out of Yapdeck and drop it into a chat: it arrives as a file.
+
+## 196 voices, all unlocked
+
+![All 196 voices, each with its own creature](docs/images/wall.png)
+
+Helium, Nervous Goat, Walkie-Talkie, Late-Night DJ, a whole shelf of **autotune**, and voices that **sing a tune
+while you just talk**. Every one can be taken apart in the voice
+lab, with pitch, formants, autotune, vocoder, harmonies, distortion, reverb and more: 33 effects to stack,
 save and share. It all runs on your computer, so your voice never leaves it.
 
 ![The voices screen](docs/images/voices.png)
 
 ## Every sound on the internet
 
-- **Search** YouTube, YouTube Music, MyInstants, SoundCloud, Deezer and Voicemod in one place, and have it
-  a second later. Try a sound on your friends once, without saving it.
+- **Search** YouTube, YouTube Music, Spotify, Tidal, MyInstants, SoundCloud, Deezer and Voicemod in one place,
+  and have it a second later. Try a sound on your friends once, without saving it.
 - **Paste a playlist** from Spotify, YouTube, Apple Music, SoundCloud, Deezer or Tidal and pick what to
   import.
-- **Trim it and ruin it**: Demon, Nightcore, Deep Fried, Underwater and over thirty more, before you add it.
+- **Trim it and ruin it**: Demon, Nightcore, Deep Fried, Underwater and over forty more, before you add it.
 - **Moving in?** It brings your sounds from Soundpad and Soundux.
 - **Share a collection** with your friends as one file. They double-click it and have every sound.
 - Global hotkeys that work inside games, collections, favorites, push to talk that presses itself, and
@@ -62,7 +80,7 @@ save and share. It all runs on your computer, so your voice never leaves it.
 ## A mixer for everything else
 
 On Windows, every app gets its own strip: how loud it is, up to **500%**, where it plays, and whether **your
-friends hear it too**. Any of the 142 voices works on an app as well: turn the whole call into goats, or your
+friends hear it too**. Any of the 196 voices works on an app as well: turn the whole call into goats, or your
 favorite song into a walkie-talkie. Send your music into the call without a virtual cable, keep the game in your headphones and the
 music on your speakers, and mute your microphone with one key.
 
@@ -89,7 +107,7 @@ your pads and voices on the keys.
 | Open source | ✅ | ❌ | ❌ | ✅ |
 | Soundboard | ✅ | ✅ | ✅ | ✅ |
 | Live voice changer | ✅ | ✅ | ❌ | ❌ |
-| Voices without paying | **All 142** | A selection that rotates daily [¹] | – | – |
+| Voices without paying | **All 196** | A selection that rotates daily [¹] | – | – |
 | Make your own voices without paying | ✅ | ❌ [¹] | – | – |
 | Sounds without paying | **Unlimited** | One soundboard, limited slots [¹] | – | Unlimited |
 | Uses your real microphone | ✅ Windows | ❌ [²] | ✅ | ❌ [³] |
@@ -131,7 +149,7 @@ If you would rather not trust a stranger's build, every release is built in the 
 3. Add the starter pack, or search for something in **Discover**.
 4. Join a call and press a pad.
 
-The [guide](docs/GUIDE.md) covers hotkeys, push to talk, the editor and the voice lab.
+The [guide](docs/GUIDE.md) covers hotkeys, push to talk, the sound editor and the voice lab.
 
 ## How the real microphone works
 
@@ -165,8 +183,8 @@ cargo tauri dev                        # or: cargo tauri build
 
 You are responsible for what you download and what you play. Use sounds you have the right to use,
 follow the rules of the sites you get them from, and do not use a changed voice to deceive or harass
-people. Yapdeck does not break copy protection: for services like Spotify it reads the public track
-list and looks for each song elsewhere.
+people. Yapdeck does not break copy protection: for services like Spotify it reads the public
+catalog and looks for each song elsewhere.
 
 Yapdeck is not affiliated with any of the services or programs named here.
 

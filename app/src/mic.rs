@@ -195,7 +195,8 @@ mod component {
         let result = raw_id(input, Direction::Input).map(|id| probe(endpoint_guid(&id)));
         match result {
             Some(Probe::Works) => MicCheck::Works,
-            Some(Probe::Ignored) => MicCheck::Ignored,
+            // Chats are what it is for, so a microphone that leaves them out does not work.
+            Some(Probe::Ignored | Probe::NotInCalls) => MicCheck::Ignored,
             Some(Probe::Closed) | None => MicCheck::Closed,
         }
     }

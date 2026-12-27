@@ -48,6 +48,8 @@ pub fn attach(library: &Path, endpoint: &str) -> io::Result<()> {
 
     let current = device::place_of(endpoint);
     let mut places = Place::ALL.to_vec();
+    // Works for recorders and not for chats. Better than nothing.
+    let mut fallback = None;
     // Whether the microphone can be opened at all, as far as that can be told without the component.
     let opens = match current {
         None => Some(probe(endpoint) != Probe::Closed),
@@ -57,6 +59,10 @@ pub fn attach(library: &Path, endpoint: &str) -> io::Result<()> {
             }
             match probe(endpoint) {
                 Probe::Works => return finish(),
+                Probe::NotInCalls => {
+                    fallback = Some(place);
+                    places.retain(|other| *other != place);
+                }
                 Probe::Ignored => places.retain(|other| *other != place),
                 Probe::Closed => {}
             }
@@ -72,11 +78,17 @@ pub fn attach(library: &Path, endpoint: &str) -> io::Result<()> {
             Probe::Works => return finish(),
             // Switched off or unplugged: there is nothing to learn, and the first place is likely.
             Probe::Closed if opens == Some(false) => return finish(),
+            Probe::NotInCalls => fallback = fallback.or(Some(place)),
             Probe::Closed | Probe::Ignored => {}
         }
     }
 
     device::detach(endpoint)?;
+    if let Some(place) = fallback {
+        device::attach(endpoint, place)?;
+        service::restart_audio()?;
+        return finish();
+    }
     service::restart_audio()?;
     if probe(endpoint) == Probe::Closed {
         // It does not open without the component either, so the component is not to blame.
