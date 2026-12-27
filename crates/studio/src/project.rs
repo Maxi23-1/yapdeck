@@ -319,7 +319,11 @@ mod tests {
         assert_eq!(clip.envelope(2.0), 0.75);
         assert_eq!(clip.envelope(3.5), 0.25);
         assert_eq!(clip.envelope(4.0), 0.0);
-        assert_eq!(Clip::default().envelope(9.0), 1.0);
+        let plain = Clip {
+            length: 10.0,
+            ..Clip::default()
+        };
+        assert_eq!(plain.envelope(9.0), 1.0);
     }
 
     #[test]
