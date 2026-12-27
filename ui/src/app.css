@@ -281,6 +281,16 @@ h2 {
     transform: translateY(10px) scale(0.985);
   }
 }
+/* A side panel, from its own side. */
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--side, 1) * 46px));
+  }
+}
+:root[dir="rtl"] {
+  --side: -1;
+}
 @keyframes fade {
   from {
     opacity: 0;
