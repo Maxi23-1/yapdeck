@@ -72,8 +72,10 @@ impl Study {
     /// How much of a part there is, against the moments in which it is clearly there. A part that
     /// the song does not have is never there.
     pub fn presence(&self, part: usize, from: f64, to: f64) -> f32 {
+        // Traces of other instruments end up in the voice of a song in which nobody sings.
+        let least = if part == VOICE { 0.12 } else { 0.06 };
         let top = self.tops[part];
-        if top < self.tops[WHOLE] * 0.06 || top < 1e-3 {
+        if top < self.tops[WHOLE] * least || top < 1e-3 {
             return 0.0;
         }
         (self.mean(part, from, to) / top).min(1.2)

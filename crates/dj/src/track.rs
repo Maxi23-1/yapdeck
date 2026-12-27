@@ -2,7 +2,7 @@
 
 use crate::{
     grid::{Grid, BAR},
-    study::{Study, VOICE},
+    study::{Study, BASS, DRUMS, VOICE},
     tape::PARTS,
 };
 use std::sync::{Arc, OnceLock, PoisonError, RwLock};
@@ -84,7 +84,7 @@ impl Track {
     }
 
     /// Below this a part is not one of the strong ones.
-    fn strong(&self) -> f32 {
+    pub fn strong(&self) -> f32 {
         self.sections.iter().map(|s| s.energy).fold(0.0, f32::max) * 0.86
     }
 
@@ -150,6 +150,23 @@ impl Track {
     /// Best known about its parts, if there was time to find out.
     pub fn study(&self) -> Option<&Study> {
         self.studies[1].get().or(self.studies[0].get())
+    }
+
+    /// Where the song gets going: the first phrase with drums and bass, not later than its best
+    /// part. None if that is not known, or if there is too much to miss before it.
+    pub fn groove(&self, grid: &Grid, first: f64) -> Option<f64> {
+        const PHRASE: f64 = 8.0;
+        const MOST: f64 = 48.0;
+        let study = self.study()?;
+        let begin = grid.beat_at(first);
+        let limit = self.best().unwrap_or(self.end).min(first + MOST);
+        let line = |n: u32| grid.time_of(begin + f64::from(n) * PHRASE);
+        let goes = |n: &u32| {
+            let is_there = |part: &usize| study.presence(*part, line(*n), line(n + 1)) > 0.45;
+            [BASS, DRUMS].iter().all(is_there)
+        };
+        let mut phrases = (0..32).take_while(|n| line(*n) <= limit + 0.1);
+        phrases.find(goes).map(line)
     }
 
     /// The `beats` beats in which most is sung, as the beat they begin on.

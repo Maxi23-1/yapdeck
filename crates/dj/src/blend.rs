@@ -125,8 +125,13 @@ pub struct Arrival {
 pub struct Stage {
     /// The parts of both can be told apart.
     pub split: bool,
+    /// Somebody sings in the old one. If not, its melody takes the place of the voice.
+    pub old_sings: bool,
     /// The new one sings in its best part, so that the old one had better not.
     pub new_sings: bool,
+    /// The new one has a bass by the middle of the way. If not, the old one keeps its own for
+    /// longer.
+    pub new_deep: bool,
 }
 
 /// Goes from 0 to 1 between two moments.
@@ -251,6 +256,8 @@ impl Style {
         let u = at as f32 * whole;
         let left = whole - u;
         let split = stage.split;
+        // Beat on which the bass changes hands.
+        let handover = |beat: f32, late: f32| if stage.new_deep { beat } else { late };
         let mut now = Picture {
             fader: 0.0,
             old: Hands::PLAIN,
@@ -270,7 +277,7 @@ impl Style {
         match self {
             Self::Smooth => {
                 now.fader = 0.5 * way(u, 0.0, 10.0) + 0.5 * way(u, 22.0, 31.0);
-                let swap = turn(u, 16.0);
+                let swap = turn(u, handover(16.0, 28.0));
                 old.bands = [
                     1.0 - swap,
                     mix(1.0, 0.75, way(u, 16.0, 26.0)),
@@ -285,14 +292,14 @@ impl Style {
                     // Never two singers, and the last word of the old one rings on.
                     old.parts[0] = 1.0 - turn(u, 16.0);
                     new.parts[0] = turn(u, 16.0);
-                    old.parts[1] = 1.0 - turn(u, 24.0);
+                    old.parts[1] = 1.0 - turn(u, handover(24.0, 28.0));
                 }
                 old.echo = 0.4 * way(u, 14.5, 15.0) * (1.0 - way(u, 15.6, 16.0))
                     + 0.5 * way(u, 26.0, 27.0) * (1.0 - way(u, 29.0, 31.0));
             }
             Self::Filter => {
                 now.fader = 0.5 * way(u, 0.0, 5.6) + 0.5 * way(u, 8.8, 16.0);
-                let swap = turn(u, 8.0);
+                let swap = turn(u, handover(8.0, 12.0));
                 old.sweep = 0.72 * way(u, 0.8, 15.2);
                 old.bands[0] = 1.0 - swap;
                 old.echo = 0.45 * way(u, 11.0, 12.0) * (1.0 - way(u, 14.0, 16.0));
@@ -307,11 +314,17 @@ impl Style {
                 now.fader = 0.5 * way(u, 0.0, 6.4) + 0.5 * way(u, 25.6, 31.0);
                 let music = 1.0 - way(u, 4.0, 12.0);
                 let voice = 1.0 - turn(u, 20.0);
-                let swap = turn(u, 8.0);
-                old.parts = [voice, music, 1.0 - swap, music];
+                let swap = turn(u, handover(8.0, 24.0));
+                let melody = if stage.old_sings { music } else { voice };
+                old.parts = [voice, music, 1.0 - swap, melody];
                 old.echo = 0.75 * way(u, 18.6, 19.0) * (1.0 - way(u, 20.0, 21.0));
                 let entry = way(u, 0.0, 8.0);
-                new.parts = [turn(u, 22.0), entry, swap, entry];
+                let joins = if stage.old_sings {
+                    entry
+                } else {
+                    turn(u, 20.0)
+                };
+                new.parts = [turn(u, 22.0), entry, swap, joins];
             }
             Self::Echo => {
                 old.sweep = 0.3 * way(u, 2.4, 7.6);
@@ -350,7 +363,8 @@ impl Style {
             }
             Self::Fade => {
                 now.fader = way(u, 0.0, 16.0);
-                let swap = way(u, 6.5, 9.5);
+                let middle = handover(8.0, 13.0);
+                let swap = way(u, middle - 1.5, middle + 1.5);
                 old.bands[0] = 1.0 - swap;
                 new.bands[0] = swap;
             }
@@ -430,7 +444,8 @@ impl Style {
                 let bare = turn(u, 4.0);
                 let rest = way(u, 4.0, 7.5);
                 if split {
-                    old.parts = [1.0, 1.0 - bare, 1.0 - bare, 1.0 - rest];
+                    let melody = if stage.old_sings { 1.0 - rest } else { 1.0 };
+                    old.parts = [1.0, 1.0 - bare, 1.0 - bare, melody];
                 } else {
                     old.bands = [1.0 - bare, 1.0, mix(1.0, 0.45, bare)];
                 }
@@ -559,9 +574,12 @@ mod tests {
     use super::*;
 
     fn stages() -> impl Iterator<Item = Stage> {
-        [(true, true), (true, false), (false, false)]
-            .into_iter()
-            .map(|(split, new_sings)| Stage { split, new_sings })
+        (0..16).map(|n| Stage {
+            split: n & 1 != 0,
+            old_sings: n & 2 != 0,
+            new_sings: n & 4 != 0,
+            new_deep: n & 8 != 0,
+        })
     }
 
     /// Every sixteenth of a beat.

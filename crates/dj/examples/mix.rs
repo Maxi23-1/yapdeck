@@ -20,6 +20,9 @@ use yapdeck_beat::Song;
 use yapdeck_dj::{Action, Look, Rig, Track, BLOCK};
 use yapdeck_studio::Store;
 
+/// Blocks that take longer than this are mentioned.
+const SLOW: Duration = Duration::from_millis(3);
+
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 fn load(store: &Store, sheets: &Path, id: &str) -> Result<Arc<Track>> {
@@ -33,6 +36,10 @@ fn load(store: &Store, sheets: &Path, id: &str) -> Result<Arc<Track>> {
     track.warm();
     println!("{id}: listened in {:.2} s", begin.elapsed().as_secs_f32());
     Ok(Arc::new(track))
+}
+
+fn second(blocks: usize) -> f64 {
+    (blocks * BLOCK) as f64 / 48_000.0
 }
 
 fn main() -> Result<()> {
@@ -57,13 +64,20 @@ fn main() -> Result<()> {
                 let took = begin.elapsed();
                 all += took;
                 longest = longest.max(took);
+                if took > SLOW {
+                    println!(
+                        "{:.2} s: {:.1} ms",
+                        second(blocks),
+                        took.as_secs_f64() * 1000.0
+                    );
+                }
                 blocks += 1;
                 for sample in main.as_flattened() {
                     sound.write_all(&sample.to_le_bytes())?;
                 }
                 if blocks.is_multiple_of(37) {
-                    let at = (blocks * BLOCK) as f64 / 48_000.0;
-                    writeln!(log, "{at:.3} {}", serde_json::to_string(&rig.state())?)?;
+                    let state = serde_json::to_string(&rig.state())?;
+                    writeln!(log, "{:.3} {state}", second(blocks))?;
                 }
             }
         } else if let Some([deck, id]) = step["load"].as_array().map(Vec::as_slice) {
@@ -77,7 +91,7 @@ fn main() -> Result<()> {
         }
         drop(rig.waste().collect::<Vec<_>>());
     }
-    let seconds = (blocks * BLOCK) as f64 / 48_000.0;
+    let seconds = second(blocks);
     println!(
         "{seconds:.0} s, {:.1} % of a core, longest block {:.2} ms of {:.2}",
         all.as_secs_f64() / seconds * 100.0,

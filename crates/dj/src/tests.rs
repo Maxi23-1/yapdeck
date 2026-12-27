@@ -110,6 +110,20 @@ impl Folder {
     /// A song whose parts can be told apart by ear: kicks at 120 Hz, a bass, a voice and a chord
     /// with a note each. They play all the time, but the voice rests in every third part.
     fn split(&self, name: &str, bpm: f64, seconds: f64, notes: [f64; 3], tonic: u8) -> Arc<Track> {
+        self.split_after(name, bpm, seconds, notes, tonic, 0)
+    }
+
+    /// The same with an intro of some beats that has neither drums nor bass.
+    fn split_after(
+        &self,
+        name: &str,
+        bpm: f64,
+        seconds: f64,
+        notes: [f64; 3],
+        tonic: u8,
+        intro: usize,
+    ) -> Arc<Track> {
+        let begins = 0.5 + intro as f64 * 60.0 / bpm;
         let period = 60.0 / bpm * RATE;
         let bar = 240.0 / bpm;
         let part_of = move |n: usize| ((n as f64 / RATE - 0.5) / bar / 8.0).max(0.0) as usize;
@@ -118,6 +132,7 @@ impl Folder {
         };
         let sound = |part: usize, n: usize| -> Frame {
             let level = match part {
+                1 | 2 if (n as f64) < begins * RATE => 0.0,
                 0 if part_of(n) % 3 == 0 => 0.0,
                 0 => tone(n, notes[1]),
                 1 => {
@@ -593,6 +608,72 @@ fn every_way_into_the_next_song_works() {
 }
 
 #[test]
+fn a_bass_never_leaves_before_the_next_one_is_there() {
+    let folder = Folder::new();
+    let old = folder.split("old", 120.0, 110.0, [55.0, 440.0, 660.0], 9);
+    for (name, intro) in [("short", 24), ("long", 48), ("endless", 120)] {
+        let new = folder.split_after(name, 120.0, 110.0, [73.0, 550.0, 880.0], 9, intro);
+        for style in [Style::Smooth, Style::Filter, Style::Singer] {
+            let mut rig = Rig::new();
+            rig.load(0, old.clone());
+            rig.load(1, new.clone());
+            rig.act(Action::Fader { value: 0.0 });
+            rig.act(Action::Play { deck: 0 });
+            run(&mut rig, 20.0);
+            rig.act(Action::Mix {
+                style: Some(style),
+                beats: None,
+                to: None,
+            });
+            let mut without = 0;
+            while rig.state().blend.is_some() {
+                let beat = run(&mut rig, 0.5);
+                let bass = tone_in(&beat, 55.0) + tone_in(&beat, 73.0);
+                without += usize::from(bass < 0.03);
+            }
+            // Nobody can wait for one that comes after a minute, but the old one gives its best.
+            let most = if intro == 120 {
+                style.beats() as usize / 3
+            } else {
+                1
+            };
+            assert!(without <= most, "{style:?} {name}: {without} beats without");
+        }
+    }
+}
+
+#[test]
+fn a_song_without_a_singer_has_something_else_to_say() {
+    let folder = Folder::new();
+    let old = folder.split("old", 120.0, 60.0, [55.0, 440.0, 660.0], 9);
+    let new = folder.split("new", 120.0, 60.0, [73.0, 550.0, 880.0], 9);
+    for style in [Style::Acapella, Style::Singer] {
+        let mut rig = Rig::new();
+        rig.load(0, old.clone());
+        rig.load(1, new.clone());
+        rig.act(Action::Fader { value: 0.0 });
+        rig.act(Action::Play { deck: 0 });
+        run(&mut rig, 0.2);
+        rig.act(Action::Mix {
+            style: Some(style),
+            beats: Some(14.0),
+            to: None,
+        });
+        rig.extras.is_muted = true;
+        // Nobody sings in the first part of the old one.
+        let (mut quiet, mut beats) = (0, 0);
+        while rig.state().blend.is_some() {
+            quiet += usize::from(rms(&run(&mut rig, 0.5)) < 0.03);
+            beats += 1;
+        }
+        assert!(
+            beats > 10 && quiet <= 1,
+            "{style:?}: {quiet} of {beats} are silent"
+        );
+    }
+}
+
+#[test]
 fn it_mixes_alone_from_song_to_song() {
     let folder = Folder::new();
     let songs = [
@@ -825,8 +906,16 @@ fn songs_on_the_same_side_mix_as_well() {
     assert!(state.blend.is_none() && !state.decks[0].playing && state.decks[2].playing);
     assert!(longest_silence(&audio) < 700);
     let end = &audio[audio.len() - 48_000..];
-    let bass = [2, 0].map(|song: usize| tone_in(end, NOTES[song][0]));
-    assert!(bass[0] > 0.05 && bass[1] < 0.01, "{bass:?}");
+    // Its tempo is still on the way home, so that a tone is only the same for a moment.
+    let bass = [2, 0].map(|song: usize| {
+        let moments = end.chunks(12_000);
+        moments
+            .map(|part| tone_in(part, NOTES[song][0]))
+            .sum::<f64>()
+            / 4.0
+    });
+    assert!(bass[0] > 0.08 && bass[1] < 0.02, "{bass:?}");
+    assert!(rms(end) > 0.1, "{}", rms(end));
     // And from there without being told where to.
     rig.act(Action::Mix {
         style: None,
@@ -970,8 +1059,9 @@ fn moving_the_song_ends_what_a_drop_left() {
 #[test]
 fn a_weave_is_one_song_made_of_four() {
     let folder = Folder::new();
-    // One is at half the tempo, one has to move by two semitones, and one only lends its drums.
-    let mut rig = four(&folder, [120.0, 124.0, 63.0, 116.0], [0, 2, 0, 6]);
+    // One is at half the tempo, one has to move by two semitones, and one is so slow that it only
+    // lends its drums.
+    let mut rig = four(&folder, [120.0, 124.0, 63.0, 98.0], [0, 2, 0, 6]);
     rig.extras.is_muted = true;
     rig.act(Action::Play { deck: 0 });
     run(&mut rig, 2.3);
@@ -990,7 +1080,7 @@ fn a_weave_is_one_song_made_of_four() {
             songs[side] = true;
             assert!(state.decks[side].playing);
         }
-        // Its key does not fit.
+        // More than drums would not sound like that song any more.
         assert!(
             weave.parts[0] != Some(3) && weave.parts[2] != Some(3) && weave.parts[3] != Some(3)
         );

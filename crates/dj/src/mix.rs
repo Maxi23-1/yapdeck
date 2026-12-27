@@ -7,6 +7,7 @@ use crate::{
     deck::{Deck, Lead},
     grid::{fold, BAR},
     rig::{Rig, TICK},
+    study::BASS,
     tape::PARTS,
     Track, RATE,
 };
@@ -88,8 +89,8 @@ pub fn deep_note(track: Option<&Track>) -> f32 {
 }
 
 impl Rig {
-    /// How well the song on a deck goes with the one that plays.
-    fn compare(&self, old: Side, new: Side) -> Option<Match> {
+    /// How well the song on a deck goes with the one that plays, which is left at `at`.
+    fn compare(&self, old: Side, new: Side, at: f64) -> Option<Match> {
         let (a, b) = (self.decks[old].track()?, self.decks[new].track()?);
         let lead = self.decks[old].lead()?;
         let speed = self.decks[new].matched(lead);
@@ -102,7 +103,6 @@ impl Rig {
             }
             _ => true,
         };
-        let at = self.decks[old].at();
         let sings = |track: &Track, at: f64| track.sung(at, at + 8.0) > 0.35;
         let energy = |track: &Track, at: f64| track.section_at(at).map_or(0.5, |part| part.energy);
         let has_beat = |deck: Side| self.decks[deck].grid().is_some_and(|grid| !grid.is_empty());
@@ -123,8 +123,8 @@ impl Rig {
         })
     }
 
-    pub fn pick_style(&mut self, old: Side, new: Side) -> Style {
-        match self.compare(old, new) {
+    pub fn pick_style(&mut self, old: Side, new: Side, at: f64) -> Style {
+        match self.compare(old, new, at) {
             Some(songs) => self.set.choose(songs),
             None => Style::Echo,
         }
@@ -136,7 +136,7 @@ impl Rig {
             let deck = &self.decks[side];
             let heard = if self.played[side] > 0.0 { 2.0 } else { 0.0 };
             let busy = if deck.playing { 3.0 } else { 0.0 };
-            let songs = self.compare(old, side);
+            let songs = self.compare(old, side, self.decks[old].at());
             let fit = songs.map_or(2.0, |songs| {
                 let key = if songs.keys_fit { 0.0 } else { 0.8 };
                 (songs.strain.abs() * 8.0).min(1.6) + key
@@ -181,6 +181,8 @@ impl Rig {
             return at(first, first);
         };
         let best = grid.snap(best, 1.0);
+        // Nobody wants to wait for an intro that has neither drums nor bass.
+        let groove = track.groove(&grid, first).unwrap_or(first);
         if style.lands().is_some() || style == Style::DoubleDrop {
             return at(best, best);
         }
@@ -188,17 +190,20 @@ impl Rig {
             let place = if highlights || style.is_showy() {
                 best
             } else {
-                first
+                groove
             };
             return at(place, place);
         }
         let lead = self.decks[old].lead();
         let ratio = lead.map_or(1.0, |lead| fold(grid.pace_at(track.start), lead.pace));
-        let beat = grid.beat_at(best) - beats * ratio;
-        let from = grid.time_of((beat / BAR).round() * BAR);
-        let is_far = from > first + 24.0;
-        if from < first - 0.01 || (is_far && !highlights) {
-            at(first, best)
+        let before = |place: f64, beats: f64| {
+            let beat = grid.beat_at(place) - beats * ratio;
+            grid.time_of((beat / BAR).round() * BAR).max(first)
+        };
+        let from = before(best, beats);
+        if from > first + 24.0 && !highlights {
+            // Its bass is there when that of the old one leaves.
+            at(before(groove, beats / 2.0), best)
         } else {
             at(from, best)
         }
@@ -242,7 +247,8 @@ impl Rig {
             Some(style) if blends(&style) => Some(style),
             _ => Some(Style::Filter),
         };
-        let style = style.unwrap_or_else(|| self.pick_style(old, new));
+        let at = self.decks[old].at();
+        let style = style.unwrap_or_else(|| self.pick_style(old, new, at));
         let beats = beats.unwrap_or(style.beats()).clamp(1.0, 64.0);
         let mut places = self.find_places(old, new, style, beats, self.auto.highlights);
         if both {
@@ -305,15 +311,26 @@ impl Rig {
             let track = self.decks[*side].track();
             track.is_some_and(|track| track.stems.get().is_some())
         });
-        let new_sings = self.decks[new]
-            .track()
-            .is_some_and(|track| track.sung(places.best, places.best + 12.0) > 0.35);
+        let pace = deck.pace().max(0.5);
+        let sings = |side: Side, from: f64, seconds: f64| {
+            let track = self.decks[side].track();
+            track.is_some_and(|track| track.sung(from, from + seconds) > 0.35)
+        };
+        let stage = Stage {
+            split,
+            old_sings: sings(old, deck.at() + wait / pace, beats / pace),
+            new_sings: sings(new, places.best, 12.0),
+            new_deep: self.decks[new].track().is_none_or(|track| {
+                let from = places.entry + beats / 2.0 / pace;
+                let study = track.study();
+                study.is_none_or(|study| study.presence(BASS, from, from + 6.0) > 0.3)
+            }),
+        };
         let from = if old.is_multiple_of(2) {
             self.fader.set
         } else {
             1.0 - self.fader.set
         };
-        let pace = deck.pace().max(0.5);
         self.set.remember(style);
         self.crown(old);
         self.decks[new].sync = style != Style::Fade;
@@ -330,7 +347,7 @@ impl Rig {
             landed: false,
             old_landed: false,
             arrived: false,
-            stage: Stage { split, new_sings },
+            stage,
             from: if old % 2 == new % 2 { 0.0 } else { from },
             taken: Taken::default(),
             before: None,

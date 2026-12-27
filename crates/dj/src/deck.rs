@@ -113,6 +113,8 @@ pub struct Deck {
     pub rack: Rack,
     look: Option<Box<Look>>,
     undressing: Option<Undressing>,
+    /// Frames of the song that a new look has got so far.
+    soaked: usize,
     next_look: Option<Option<Box<Look>>>,
     worn: Option<Worn>,
     /// Level of a deck that fades out before it stops, and how much that drops in a block.
@@ -171,6 +173,7 @@ impl Deck {
             rack: Rack::new(),
             look: None,
             undressing: None,
+            soaked: BLEND,
             next_look: None,
             worn: None,
             fading: None,
@@ -402,6 +405,7 @@ impl Deck {
         };
         let at = self.heard();
         let look = std::mem::replace(&mut self.look, next);
+        self.soaked = 0;
         let old = self.reader.take_if(|_| self.sounding);
         if let Some(reader) = &old {
             // Both the old and the new effects get the song from where they need it.
@@ -430,6 +434,7 @@ impl Deck {
             for frame in warm.iter_mut() {
                 *frame = frame.map(|sample| sample * self.gain.set);
             }
+            soak(&mut self.soaked, warm);
             look.process(warm, self.pulse);
             left -= count;
         }
@@ -966,6 +971,7 @@ impl Deck {
         let (from, to) = self.gain.glide();
         ramp(&mut block, from, to);
         if let Some(look) = &mut self.look {
+            soak(&mut self.soaked, &mut block);
             look.process(&mut block, self.pulse);
         }
         if starts && has_lag {
@@ -1197,6 +1203,18 @@ fn cross(done: &mut usize, old: &[Frame], block: &mut [Frame]) {
         for (new, old) in new.iter_mut().zip(old) {
             *new = *new * t + old * (1.0 - t);
         }
+        *done += 1;
+    }
+}
+
+/// Lets a song into a new look softly. A reverb would repeat a sudden start in every reflection.
+fn soak(done: &mut usize, block: &mut [Frame]) {
+    if *done >= BLEND {
+        return;
+    }
+    for frame in block {
+        let t = (*done as f32 / BLEND as f32).min(1.0);
+        *frame = frame.map(|sample| sample * t * t * (3.0 - 2.0 * t));
         *done += 1;
     }
 }
