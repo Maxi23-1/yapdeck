@@ -115,7 +115,7 @@
   .boost {
     background: linear-gradient(var(--faint), var(--faint)) center / 2px 16px no-repeat;
   }
-  :global([dir="rtl"]) input {
+  :global([dir="rtl"]) input:not(:global([dir="ltr"] *)) {
     --fill: linear-gradient(
       to left,
       var(--track, var(--hover)) var(--from),

@@ -188,6 +188,11 @@
       return;
     }
     if (event.altKey) return;
+    if (event.code === "Space" && target instanceof HTMLButtonElement) {
+      // Somebody who gets around with the keyboard presses the button they are on.
+      if (target.matches(":focus-visible")) return;
+      target.blur();
+    }
     // A focused slider keeps its arrows.
     if (target instanceof HTMLInputElement && event.code.startsWith("Arrow")) return;
     const nudge = (by: number) => studio.go(studio.cursor + (by * (event.shiftKey ? 60 : 6)) / studio.scale);
