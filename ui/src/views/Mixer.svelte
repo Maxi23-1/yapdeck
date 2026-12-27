@@ -114,7 +114,7 @@
           <p class="dim">{t("mixer.about")}</p>
         {/if}
       </header>
-      <div class="strips">
+      <div class="strips" data-tour="mixer.own">
         {#if view.master}
           {const master = $derived(view.master)}
           <Strip single name={t("mixer.master")} color={PALETTE[11]}>
@@ -194,7 +194,7 @@
           <h2>{t("mixer.apps")}</h2>
           <p class="dim">{t("mixer.shareHint")}</p>
         </header>
-        <div class="strips scroll" onwheel={wheel}>
+        <div class="strips scroll" data-tour="mixer.apps" onwheel={wheel}>
           {#each view.programs as program (program.id)}
             {const name = $derived(nameOf(program))}
             {const system = $derived(program.id === SYSTEM)}

@@ -9,6 +9,7 @@
   import Icon from "./components/Icon.svelte";
   import ImportSheet from "./components/ImportSheet.svelte";
   import MenuHost from "./components/MenuHost.svelte";
+  import Tour from "./components/Tour.svelte";
   import Titlebar from "./components/Titlebar.svelte";
   import ToolsSheet from "./components/ToolsSheet.svelte";
   import UpdateSheet from "./components/UpdateSheet.svelte";
@@ -60,6 +61,7 @@
     </main>
     <Dock />
   </div>
+  {#key app.page}<Tour page={app.page} />{/key}
 {/if}
 
 {#if app.sheet}

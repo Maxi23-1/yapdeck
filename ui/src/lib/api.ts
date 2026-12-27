@@ -176,6 +176,8 @@ export interface Settings {
   muteSoundsKey: string | null;
   muteMicKey: string | null;
   showKey: string | null;
+  /** Pages whose explanation was shown already. */
+  seen: string[];
   // Look
   theme: Theme;
   accent: number;
