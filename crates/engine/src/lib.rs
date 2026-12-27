@@ -5,6 +5,7 @@
 
 mod decode;
 mod devices;
+mod feed;
 mod limiter;
 mod live;
 mod mic;
@@ -17,6 +18,7 @@ mod strong;
 
 pub use decode::{analyse, bars, decode_all, write_wav, Analysis, Decoder};
 pub use devices::{list as list_devices, raw_id, DeviceInfo, DeviceList, Direction};
+pub use feed::Feed;
 pub use live::LiveOutput;
 pub use noise::{NoiseFilter, NoiseMode, NoiseSettings};
 pub use player::Stream;
@@ -253,6 +255,13 @@ impl Engine {
         let id = self.next_id.fetch_add(1, Relaxed);
         self.tell_player(PlayerMessage::PlayStream(id, play, stream));
         id
+    }
+
+    /// A way into your headphones for sound that is made live. See [`Feed`].
+    pub fn feed(&self) -> Feed {
+        let feed = Feed::new();
+        self.tell_player(PlayerMessage::Feed(feed.0.clone()));
+        feed
     }
 
     pub fn stop(&self, id: u64, fade: f32) {

@@ -2,6 +2,7 @@
 
 use crate::{
     decode::Decoder,
+    feed::Shared,
     mic::MicMessage,
     monitor::Monitor,
     outlet::{Voice, VoiceControl},
@@ -53,6 +54,8 @@ impl Stream for Decoder {
 
 pub enum PlayerMessage {
     Play(u64, Play),
+    /// Made live by somebody else, until it is closed.
+    Feed(Arc<Shared>),
     /// Instead of the file named in it.
     PlayStream(u64, Play, Box<dyn Stream>),
     Stop {
@@ -128,8 +131,10 @@ impl Player {
     pub fn run(mut self) {
         yapdeck_dsp::prepare_thread();
         let mut playing: Vec<Playing> = Vec::new();
+        // In here, because only this thread ever uses them.
+        let mut feeds: Vec<Arc<Shared>> = Vec::new();
         loop {
-            let wait = if !playing.is_empty() {
+            let wait = if !playing.is_empty() || !feeds.is_empty() {
                 TICK
             } else if self.monitor.is_open() {
                 Duration::from_secs(1)
@@ -148,8 +153,12 @@ impl Player {
                 if matches!(message, PlayerMessage::Quit) {
                     return;
                 }
-                self.receive(message, &mut playing);
+                match message {
+                    PlayerMessage::Feed(feed) => feeds.push(feed),
+                    message => self.receive(message, &mut playing, &feeds),
+                }
             }
+            feeds.retain(|feed| !feed.is_closed());
             playing.retain_mut(|sound| {
                 let alive = sound.feed();
                 if !alive {
@@ -160,7 +169,7 @@ impl Player {
                 }
                 alive
             });
-            if !self.monitor.tend(!playing.is_empty()) {
+            if !self.monitor.tend(!playing.is_empty() || !feeds.is_empty()) {
                 // The headphones went away. Carry on through whatever the system uses now.
                 for sound in &mut playing {
                     if sound.monitor.take().is_some() {
@@ -168,12 +177,24 @@ impl Player {
                         self.start(sound, at);
                     }
                 }
+                feeds.iter().for_each(|feed| feed.unhook());
+            }
+            for feed in feeds.iter().filter(|feed| !feed.is_hooked()) {
+                let voice = feed.hook(self.volumes.monitor);
+                if !self.monitor.play(voice) {
+                    feed.unhook();
+                }
             }
             self.publish(&playing);
         }
     }
 
-    fn receive(&mut self, message: PlayerMessage, playing: &mut Vec<Playing>) {
+    fn receive(
+        &mut self,
+        message: PlayerMessage,
+        playing: &mut Vec<Playing>,
+        feeds: &[Arc<Shared>],
+    ) {
         match message {
             PlayerMessage::Play(id, play) => match Decoder::open(&play.path) {
                 Ok(decoder) => {
@@ -226,9 +247,11 @@ impl Player {
             PlayerMessage::Volumes(volumes) => {
                 self.volumes = volumes;
                 playing.iter_mut().for_each(|p| p.apply(volumes));
+                feeds.iter().for_each(|feed| feed.set_gain(volumes.monitor));
             }
             PlayerMessage::Output(device) => {
                 self.monitor.set_device(device);
+                feeds.iter().for_each(|feed| feed.unhook());
                 for sound in playing.iter_mut() {
                     if sound.monitor.take().is_some() {
                         let at = sound.position();
@@ -237,7 +260,7 @@ impl Player {
                 }
             }
             PlayerMessage::OwnVoice(ring, rate) => self.monitor.hear_own_voice(ring, rate),
-            PlayerMessage::Quit => {}
+            PlayerMessage::Feed(_) | PlayerMessage::Quit => {}
         }
     }
 
