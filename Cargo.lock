@@ -7375,8 +7375,10 @@ dependencies = [
  "mp3lame-encoder",
  "realfft",
  "serde",
+ "yapdeck-beat",
  "yapdeck-dsp",
  "yapdeck-engine",
+ "yapdeck-stretch",
 ]
 
 [[package]]
