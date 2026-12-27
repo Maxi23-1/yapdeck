@@ -402,7 +402,8 @@ impl Worker {
         let mut programs: Vec<Program> = Vec::new();
         for session in &self.sessions {
             let (active, volume, muted) = unsafe { session.state() };
-            let level = unsafe { session.meter.GetPeakValue() }.unwrap_or(0.0);
+            // Measured before the volume.
+            let level = unsafe { session.meter.GetPeakValue() }.unwrap_or(0.0) * volume;
             let known = programs.iter_mut().find(|it| it.id == session.program);
             let Some(program) = known else {
                 let output = self.policy.as_ref().and_then(|p| p.get(session.process));
