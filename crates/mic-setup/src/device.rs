@@ -70,8 +70,12 @@ const TOUCHED_BEFORE: &[&str] = TOUCHED.split_at(4).0;
 /// Where in the microphone's path the component sits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
-    /// Once, on everything the device records.
+    /// Once, on everything the device records. The only one that also reaches programs that ask
+    /// Windows for the microphone without any processing, such as Discord with "Bypass System Audio
+    /// Input Processing" on.
     Endpoint,
+    /// The same, but before the effects of others. Some of those do not let anything run after them.
+    EndpointFirst,
     /// Once for each processing mode.
     Mode,
     /// Once for each program that records.
@@ -81,11 +85,22 @@ pub enum Place {
 }
 
 impl Place {
-    pub const ALL: [Place; 4] = [Place::Endpoint, Place::Mode, Place::Stream, Place::Legacy];
+    pub const ALL: [Place; 5] = [
+        Place::Endpoint,
+        Place::EndpointFirst,
+        Place::Mode,
+        Place::Stream,
+        Place::Legacy,
+    ];
+
+    /// Whether programs that want the microphone without any processing can be reached from here.
+    pub fn is_for_all(self) -> bool {
+        matches!(self, Place::Endpoint | Place::EndpointFirst)
+    }
 
     fn values(self) -> Option<&'static Values> {
         match self {
-            Place::Endpoint => Some(&ENDPOINT),
+            Place::Endpoint | Place::EndpointFirst => Some(&ENDPOINT),
             Place::Mode => Some(&MODE),
             Place::Stream => Some(&STREAM),
             Place::Legacy => None,
@@ -108,10 +123,24 @@ fn effects_path(endpoint: &str) -> String {
 }
 
 fn read_place(key: &RegKey) -> Option<Place> {
+    let list: Vec<String> = key.get_value(ENDPOINT.list).unwrap_or_default();
+    if list.len() > 1 && list[0].eq_ignore_ascii_case(CLSID) {
+        return Some(Place::EndpointFirst);
+    }
     Place::ALL.into_iter().find(|place| match place.values() {
         Some(values) => references_us(key, values.single) || references_us(key, values.list),
         None => references_us(key, LEGACY_LAST),
     })
+}
+
+/// Whether another vendor's effect sits where ours goes best. Expects a device without ours.
+pub(crate) fn is_shared(endpoint: &str) -> bool {
+    let Ok(key) = machine().open_subkey(effects_path(endpoint)) else {
+        return false;
+    };
+    let list: Vec<String> = key.get_value(ENDPOINT.list).unwrap_or_default();
+    let single: String = key.get_value(ENDPOINT.single).unwrap_or_default();
+    !list.is_empty() || !is_nil(&single)
 }
 
 /// Where the component sits on this device, if it does.
@@ -153,13 +182,12 @@ fn write_place(key: &RegKey, place: Place) -> io::Result<()> {
             let list: Option<Vec<String>> = key.get_value(values.list).ok();
             let single: Option<String> = key.get_value(values.single).ok();
             match (list, single.filter(|clsid| !is_nil(clsid))) {
-                // Other vendors' effects stay in place and run before ours.
-                (Some(mut list), _) if !list.is_empty() => {
-                    list.push(CLSID.to_owned());
-                    key.set_value(values.list, &list)?;
+                // Other vendors' effects stay in place.
+                (Some(list), _) if !list.is_empty() => {
+                    key.set_value(values.list, &join(list, place))?;
                 }
                 (_, Some(existing)) => {
-                    key.set_value(values.list, &vec![existing, CLSID.to_owned()])?;
+                    key.set_value(values.list, &join(vec![existing], place))?;
                 }
                 _ => key.set_value(values.single, &CLSID)?,
             }
@@ -185,6 +213,15 @@ fn write_place(key: &RegKey, place: Place) -> io::Result<()> {
         key.set_value(DISABLE_EFFECTS, &0u32)?;
     }
     Ok(())
+}
+
+fn join(mut list: Vec<String>, place: Place) -> Vec<String> {
+    let at = match place {
+        Place::EndpointFirst => 0,
+        _ => list.len(),
+    };
+    list.insert(at, CLSID.to_owned());
+    list
 }
 
 /// Puts the device back as it was. Does nothing to one that was never touched.
@@ -364,7 +401,10 @@ mod tests {
             assert_eq!(read_place(key), Some(place));
             if let Some(values) = place.values() {
                 let list: Vec<String> = key.get_value(values.list).unwrap();
-                assert_eq!(list, [OTHER, CLSID]);
+                match place {
+                    Place::EndpointFirst => assert_eq!(list, [CLSID, OTHER]),
+                    _ => assert_eq!(list, [OTHER, CLSID]),
+                }
             }
             restore(key, &saved.1).unwrap();
             assert_eq!(effects.values(), before);

@@ -12,7 +12,8 @@ use windows::{
         Media::Audio::{
             AudioCategory_Communications, AudioCategory_Other, AudioClientProperties,
             IAudioCaptureClient, IAudioClient2, IMMDeviceEnumerator, MMDeviceEnumerator,
-            AUDCLNT_SHAREMODE_SHARED, AUDIO_STREAM_CATEGORY,
+            AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMOPTIONS, AUDCLNT_STREAMOPTIONS_NONE,
+            AUDCLNT_STREAMOPTIONS_RAW, AUDIO_STREAM_CATEGORY,
         },
         System::Com::{
             CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED,
@@ -35,6 +36,9 @@ pub enum Probe {
     /// Programs that record get it, but those that say they are for calls do not. Drivers can send
     /// calls along another path.
     NotInCalls,
+    /// Everybody gets it except programs that ask for the microphone without any processing. Discord
+    /// does with "Bypass System Audio Input Processing", which its "Studio" profile turns on.
+    NotUnprocessed,
     /// The microphone records, and Windows leaves the component out.
     Ignored,
     /// The microphone cannot be opened or sends nothing: unplugged, off, or not allowed.
@@ -51,8 +55,8 @@ pub fn probe(endpoint: &str) -> Probe {
         }
         let deadline = Instant::now() + OPENING;
         loop {
-            match unsafe { listen(&endpoint, AudioCategory_Other) } {
-                Ok(Probe::Works) => return in_calls(&endpoint),
+            match unsafe { listen(&endpoint, RECORDER) } {
+                Ok(Probe::Works) => return in_other_ways(&endpoint),
                 Ok(result) => return result,
                 Err(_) if Instant::now() < deadline => sleep(Duration::from_millis(250)),
                 Err(_) => return Probe::Closed,
@@ -64,25 +68,36 @@ pub fn probe(endpoint: &str) -> Probe {
 }
 
 /// For a microphone that works otherwise.
-fn in_calls(endpoint: &str) -> Probe {
-    // The same slot would still show the life of the recording before.
-    sleep(Duration::from_millis(150));
-    match unsafe { listen(endpoint, AudioCategory_Communications) } {
-        Ok(Probe::Ignored) => Probe::NotInCalls,
+fn in_other_ways(endpoint: &str) -> Probe {
+    for (way, without) in [
+        (CHAT, Probe::NotInCalls),
+        (UNPROCESSED, Probe::NotUnprocessed),
+    ] {
+        // The same slot would still show the life of the recording before.
+        sleep(Duration::from_millis(150));
         // A microphone that cannot be opened this way cannot be used by such programs either.
-        _ => Probe::Works,
+        if let Ok(Probe::Ignored) = unsafe { listen(endpoint, way) } {
+            return without;
+        }
     }
+    Probe::Works
 }
 
-/// Records the way programs of this category do. Chats are communications, recorders are not.
-unsafe fn listen(endpoint: &str, category: AUDIO_STREAM_CATEGORY) -> Result<Probe> {
+/// What a program tells Windows about its recording.
+type Way = (AUDIO_STREAM_CATEGORY, AUDCLNT_STREAMOPTIONS);
+const RECORDER: Way = (AudioCategory_Other, AUDCLNT_STREAMOPTIONS_NONE);
+const CHAT: Way = (AudioCategory_Communications, AUDCLNT_STREAMOPTIONS_NONE);
+const UNPROCESSED: Way = (AudioCategory_Communications, AUDCLNT_STREAMOPTIONS_RAW);
+
+unsafe fn listen(endpoint: &str, way: Way) -> Result<Probe> {
     let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
     let device = devices.GetDevice(&HSTRING::from(format!("{{0.0.1.00000000}}.{endpoint}")))?;
     let client: IAudioClient2 = device.Activate(CLSCTX_ALL, None)?;
-    if category != AudioCategory_Other {
+    if way != RECORDER {
         client.SetClientProperties(&AudioClientProperties {
             cbSize: size_of::<AudioClientProperties>() as u32,
-            eCategory: category,
+            eCategory: way.0,
+            Options: way.1,
             ..Default::default()
         })?;
     }

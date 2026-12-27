@@ -2,9 +2,7 @@
 //!
 //! They all work on 10 ms of audio at 48 kHz; [`NoiseFilter`] adapts them to any microphone.
 
-use crate::{resample::Resampler, RATE};
-use deep_filter_rt::tract::DfTract;
-use ndarray::{Array2, ArrayView2};
+use crate::{resample::Resampler, strong::Model, RATE};
 use nnnoiseless::DenoiseState;
 use sonora::{
     config::{
@@ -12,7 +10,7 @@ use sonora::{
     },
     AudioProcessing, Config, StreamConfig,
 };
-use std::collections::VecDeque;
+use std::{collections::VecDeque, io};
 
 const FRAME: usize = RATE as usize / 100;
 
@@ -22,7 +20,8 @@ pub enum NoiseMode {
     Light,
     /// RNNoise, a small neural network that knows what voices sound like.
     Balanced,
-    /// DeepFilterNet 3, a larger one that also removes keyboards, dogs and traffic.
+    /// DeepFilterNet 3, a larger one that also removes keyboards, dogs and traffic. It is a library
+    /// that has to be there first, see [`crate::set_strong_filter`].
     Strong,
 }
 
@@ -186,22 +185,12 @@ impl Cleaner for Balanced {
 }
 
 struct Strong {
-    model: DfTract,
-    clean: Array2<f32>,
+    model: Model,
 }
 
 impl Strong {
     /// Signal to noise ratio, in dB, from which there is a voice. The model answers from -15 to 35.
     const SPEECH: f32 = 0.0;
-
-    fn new() -> Self {
-        let model = DfTract::default();
-        debug_assert_eq!((model.sr, model.hop_size), (RATE as usize, FRAME));
-        Self {
-            model,
-            clean: Array2::zeros((1, FRAME)),
-        }
-    }
 }
 
 impl Cleaner for Strong {
@@ -212,20 +201,12 @@ impl Cleaner for Strong {
     fn set_strength(&mut self, strength: f32) {
         let floor = noise_floor(strength);
         self.model
-            .set_atten_lim((-20.0 * floor.max(1e-5).log10()).min(100.0));
+            .limit((-20.0 * floor.max(1e-5).log10()).min(100.0));
     }
 
     fn clean(&mut self, frame: &mut [f32; FRAME]) -> bool {
-        let Ok(noisy) = ArrayView2::from_shape((1, FRAME), &frame[..]) else {
-            return true;
-        };
-        let Ok(ratio) = self.model.process(noisy, self.clean.view_mut()) else {
-            return true;
-        };
-        for (out, clean) in frame.iter_mut().zip(&self.clean) {
-            *out = *clean;
-        }
-        ratio > Self::SPEECH
+        let ratio = self.model.clean(frame);
+        ratio.is_nan() || ratio > Self::SPEECH
     }
 }
 
@@ -277,11 +258,14 @@ pub struct NoiseFilter {
 
 impl NoiseFilter {
     /// Takes a good part of a second for [`NoiseMode::Strong`]: call it off the audio thread.
-    pub fn new(mode: NoiseMode) -> Self {
+    /// Fails only for that one, if its library is missing or damaged.
+    pub fn new(mode: NoiseMode) -> io::Result<Self> {
         let cleaner: Box<dyn Cleaner> = match mode {
             NoiseMode::Light => Box::new(Light::new()),
             NoiseMode::Balanced => Box::new(Balanced::new()),
-            NoiseMode::Strong => Box::new(Strong::new()),
+            NoiseMode::Strong => Box::new(Strong {
+                model: Model::new()?,
+            }),
         };
         let mut filter = Self {
             mode,
@@ -300,7 +284,7 @@ impl NoiseFilter {
             fade: 0.0,
         };
         filter.set_rate(RATE);
-        filter
+        Ok(filter)
     }
 
     pub fn mode(&self) -> NoiseMode {

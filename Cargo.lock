@@ -7266,9 +7266,8 @@ name = "yapdeck-engine"
 version = "0.3.0"
 dependencies = [
  "cpal",
- "deep-filter-rt",
  "ebur128",
- "ndarray",
+ "libloading",
  "nnnoiseless",
  "rtrb",
  "serde",
@@ -7304,6 +7303,14 @@ dependencies = [
  "tokio",
  "windows-sys 0.61.2",
  "zip",
+]
+
+[[package]]
+name = "yapdeck-strong"
+version = "0.3.0"
+dependencies = [
+ "deep-filter-rt",
+ "ndarray",
 ]
 
 [[package]]

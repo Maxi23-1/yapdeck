@@ -157,6 +157,7 @@ impl App {
             // Some Linux desktops have no tray. The window and a second launch still work.
             self.problem("tray", error.to_string());
         }
+        self.prepare_strong_filter();
         self.apply_audio_settings();
         self.apply_voice();
         mic::watch_devices(self.handle.clone());

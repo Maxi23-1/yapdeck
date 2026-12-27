@@ -33,6 +33,25 @@ pub fn endpoint_guid(device_id: &str) -> &str {
 /// Exit code, and system error, for a microphone that ignores the component everywhere.
 pub const INCOMPATIBLE: i32 = ERROR_NOT_SUPPORTED as i32;
 
+/// How far a place gets that does not work for every program, from worse to better.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Reach {
+    /// Recorders, and not chats.
+    Recorders,
+    /// All but the ones that ask for the microphone without processing.
+    MostPrograms,
+}
+
+impl Reach {
+    fn of(result: Probe) -> Option<Self> {
+        match result {
+            Probe::NotInCalls => Some(Self::Recorders),
+            Probe::NotUnprocessed => Some(Self::MostPrograms),
+            Probe::Works | Probe::Ignored | Probe::Closed => None,
+        }
+    }
+}
+
 /// Installs or updates the component and attaches it to `endpoint`, detaching any other device.
 ///
 /// Drivers differ in which effects they let Windows load, so each [`Place`] is tried by recording
@@ -48,8 +67,8 @@ pub fn attach(library: &Path, endpoint: &str) -> io::Result<()> {
 
     let current = device::place_of(endpoint);
     let mut places = Place::ALL.to_vec();
-    // Works for recorders and not for chats. Better than nothing.
-    let mut fallback = None;
+    // The best of those that work for some programs and not for others.
+    let mut fallback: Option<(Reach, Place)> = None;
     // Whether the microphone can be opened at all, as far as that can be told without the component.
     let opens = match current {
         None => Some(probe(endpoint) != Probe::Closed),
@@ -57,34 +76,45 @@ pub fn attach(library: &Path, endpoint: &str) -> io::Result<()> {
             if changed {
                 service::restart_audio()?;
             }
-            match probe(endpoint) {
-                Probe::Works => return finish(),
-                Probe::NotInCalls => {
-                    fallback = Some(place);
-                    places.retain(|other| *other != place);
-                }
-                Probe::Ignored => places.retain(|other| *other != place),
-                Probe::Closed => {}
+            let result = probe(endpoint);
+            if result == Probe::Works {
+                return finish();
             }
+            if result != Probe::Closed {
+                places.retain(|other| *other != place);
+            }
+            fallback = Reach::of(result).map(|reach| (reach, place));
             None
         }
     };
 
     for place in places {
+        // What works for all programs but the ones that want no processing cannot be improved from
+        // the other places.
+        if fallback.is_some_and(|(reach, _)| reach == Reach::MostPrograms) && !place.is_for_all() {
+            break;
+        }
         device::detach(endpoint)?;
+        if place == Place::EndpointFirst && !device::is_shared(endpoint) {
+            continue;
+        }
         device::attach(endpoint, place)?;
         service::restart_audio()?;
         match probe(endpoint) {
             Probe::Works => return finish(),
             // Switched off or unplugged: there is nothing to learn, and the first place is likely.
             Probe::Closed if opens == Some(false) => return finish(),
-            Probe::NotInCalls => fallback = fallback.or(Some(place)),
-            Probe::Closed | Probe::Ignored => {}
+            result => {
+                let found = Reach::of(result).map(|reach| (reach, place));
+                if found.map(|it| it.0) > fallback.map(|it| it.0) {
+                    fallback = found;
+                }
+            }
         }
     }
 
     device::detach(endpoint)?;
-    if let Some(place) = fallback {
+    if let Some((_, place)) = fallback {
         device::attach(endpoint, place)?;
         service::restart_audio()?;
         return finish();

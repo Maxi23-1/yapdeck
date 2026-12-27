@@ -98,6 +98,10 @@ impl App {
         self.tell_window("tools", || progress);
     }
 
+    pub fn announce_filter(&self, progress: f32) {
+        self.tell_window("filter", || progress);
+    }
+
     pub fn announce_update(&self) {
         self.tell_window("update", || self.updates.found());
     }

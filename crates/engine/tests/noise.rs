@@ -7,7 +7,16 @@ use yapdeck_engine::{NoiseFilter, NoiseMode, NoiseSettings};
 mod common;
 use common::{db, rms, speech, Random};
 
-const MODES: [NoiseMode; 3] = [NoiseMode::Light, NoiseMode::Balanced, NoiseMode::Strong];
+/// The strong filter is a library that `cargo build -p yapdeck-strong` makes. Its place comes in
+/// `YAPDECK_STRONG`, and without it the other two are tested.
+fn modes() -> Vec<NoiseMode> {
+    let mut modes = vec![NoiseMode::Light, NoiseMode::Balanced];
+    if let Some(library) = std::env::var_os("YAPDECK_STRONG") {
+        yapdeck_engine::set_strong_filter(library.into());
+        modes.push(NoiseMode::Strong);
+    }
+    modes
+}
 
 fn settings(mode: NoiseMode) -> NoiseSettings {
     NoiseSettings {
@@ -18,7 +27,7 @@ fn settings(mode: NoiseMode) -> NoiseSettings {
 }
 
 fn run(input: &[f32], rate: u32, settings: NoiseSettings, block: usize) -> Vec<f32> {
-    let mut filter = NoiseFilter::new(settings.mode.unwrap());
+    let mut filter = NoiseFilter::new(settings.mode.unwrap()).unwrap();
     filter.set_rate(rate);
     let mut out = input.to_vec();
     for block in out.chunks_mut(block) {
@@ -46,7 +55,7 @@ fn removes_noise() {
         let out = run(&noise, 48_000, settings, 480);
         db(rms(&out[96_000..])) - db(rms(&noise[96_000..]))
     };
-    for (mode, enough) in MODES.into_iter().zip([-12.0, -15.0, -25.0]) {
+    for (mode, enough) in modes().into_iter().zip([-12.0, -15.0, -25.0]) {
         let full = reduction(settings(mode));
         assert!(full < enough, "{mode:?}: only {full:.1} dB");
         let half = reduction(NoiseSettings {
@@ -69,7 +78,7 @@ fn removes_noise() {
 fn keeps_the_voice() {
     for (rate, quiet_pauses) in [(48_000, true), (44_100, false), (16_000, false)] {
         let voice = speech(rate as f32, 3.0);
-        for mode in MODES {
+        for mode in modes() {
             let settings = NoiseSettings {
                 quiet_pauses,
                 ..settings(mode)
@@ -89,9 +98,9 @@ fn keeps_the_voice() {
 fn says_how_long_it_takes() {
     for rate in [48_000, 44_100] {
         let voice = speech(rate as f32, 3.0);
-        for mode in MODES {
+        for mode in modes() {
             let filter = {
-                let mut filter = NoiseFilter::new(mode);
+                let mut filter = NoiseFilter::new(mode).unwrap();
                 filter.set_rate(rate);
                 filter
             };
@@ -120,7 +129,7 @@ fn does_not_depend_on_the_block_size() {
     for (x, noise) in input.iter_mut().zip(fan(44_100)) {
         *x += noise;
     }
-    for mode in MODES {
+    for mode in modes() {
         let one = run(&input, 44_100, settings(mode), 7);
         let other = run(&input, 44_100, settings(mode), 1024);
         assert!(one.iter().zip(&other).all(|(a, b)| (a - b).abs() < 1e-4));
@@ -132,9 +141,17 @@ fn survives_silence_and_garbage() {
     let mut input = vec![0.0; 48_000];
     input.extend([f32::NAN, f32::INFINITY, 9.0, -9.0]);
     input.extend(vec![0.0; 48_000]);
-    for mode in MODES {
+    for mode in modes() {
         let out = run(&input, 48_000, settings(mode), 480);
         assert!(out.iter().all(|x| x.is_finite() && x.abs() <= 10.0));
         assert!(rms(&out[90_000..]) < 1e-4);
     }
+}
+
+#[test]
+fn a_library_that_is_not_one_is_refused() {
+    let file = std::env::temp_dir().join(format!("yapdeck-not-a-filter-{}", std::process::id()));
+    std::fs::write(&file, "nothing").unwrap();
+    assert!(yapdeck_engine::check_strong_filter(&file).is_err());
+    std::fs::remove_file(file).unwrap();
 }

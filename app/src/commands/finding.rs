@@ -3,6 +3,7 @@ use crate::{
     app,
     drafts::{self, DraftInfo},
     error::Result,
+    filter,
     hotkeys::Combo,
     imports::{self, ImportItem},
     model::{AddOptions, Sound},
@@ -162,6 +163,17 @@ pub async fn tools_status(handle: AppHandle) -> Result<ToolsStatus> {
 pub async fn install_tools(handle: AppHandle) -> Result<ToolsStatus> {
     let progress = |done| app::with(&handle, |app| app.announce_tools(done));
     Ok(sources_of(&handle).install_tools(progress).await?)
+}
+
+/// Whether the strong noise filter is there, which is a download of its own.
+#[command]
+pub fn has_strong_filter(app: Yapdeck) -> bool {
+    app.has_strong_filter()
+}
+
+#[command]
+pub async fn install_strong_filter(handle: AppHandle) -> Result<()> {
+    filter::install(&handle).await
 }
 
 #[command]

@@ -11,8 +11,7 @@ yapdeck-dsp = { path = "../dsp" }
 cpal = "0.18.2"
 rtrb = "0.4"
 ebur128 = "0.1.11"
-deep-filter-rt = "0.2.1"
-ndarray = "0.17"
+libloading = "0.9"
 nnnoiseless = { version = "0.5.2", default-features = false }
 sonora = "0.3.0"
 serde = { workspace = true }

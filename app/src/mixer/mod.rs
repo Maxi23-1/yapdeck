@@ -18,7 +18,7 @@ use std::sync::{
     Mutex,
 };
 #[cfg(windows)]
-pub use system::stand_guard;
+pub use system::{listeners, stand_guard};
 use system::{Desk, Effect};
 
 /// The loudest a program can be, for you and for others.
@@ -43,6 +43,17 @@ pub struct Program {
     pub shared: Option<f32>,
     /// The voice whose effects it goes through.
     pub effect: Option<String>,
+}
+
+/// A program that is recording from a microphone.
+#[cfg(windows)]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Listener {
+    pub program: String,
+    /// In lower case.
+    pub path: String,
+    /// The microphone, as Windows calls it.
+    pub device: String,
 }
 
 /// The system's own volume.

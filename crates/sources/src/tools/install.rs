@@ -149,16 +149,16 @@ impl Tools {
 }
 
 /// A version being prepared. Dropping it before `finish` leaves the installed one as it was.
-struct Update {
+pub(super) struct Update {
     folder: PathBuf,
     version: String,
     program: &'static str,
-    staging: PathBuf,
+    pub staging: PathBuf,
 }
 
 impl Update {
     /// `None` when this version or a newer one is already in place.
-    fn new(
+    pub fn new(
         folder: PathBuf,
         version: &str,
         program: &'static str,
@@ -186,6 +186,11 @@ impl Update {
         {
             return Err(SourceError::Other(format!("{} does not run", self.program)));
         }
+        self.settle().await
+    }
+
+    /// Puts the new version in place.
+    pub(super) async fn settle(self) -> Result<(), SourceError> {
         let target = self.folder.join(&self.version);
         let _ = fs::remove_dir_all(&target);
         // An antivirus may still be looking at the program that just ran.
@@ -211,7 +216,7 @@ impl Drop for Update {
     }
 }
 
-fn unpack(archive: &Path, folder: &Path) -> Result<(), SourceError> {
+pub(super) fn unpack(archive: &Path, folder: &Path) -> Result<(), SourceError> {
     let broken = |error: zip::result::ZipError| SourceError::Io(error.to_string());
     let mut zip = zip::ZipArchive::new(fs::File::open(archive)?).map_err(broken)?;
     zip.extract(folder).map_err(broken)?;
@@ -228,7 +233,7 @@ fn checksum<'a>(sums: &'a str, file: &str) -> Option<&'a str> {
     })
 }
 
-fn verify(actual: &str, expected: &str) -> Result<(), SourceError> {
+pub(super) fn verify(actual: &str, expected: &str) -> Result<(), SourceError> {
     if actual.eq_ignore_ascii_case(expected) {
         Ok(())
     } else {
@@ -238,7 +243,7 @@ fn verify(actual: &str, expected: &str) -> Result<(), SourceError> {
     }
 }
 
-fn parse(url: &str) -> Result<Url, SourceError> {
+pub(super) fn parse(url: &str) -> Result<Url, SourceError> {
     crate::net::parse_public(url)
 }
 

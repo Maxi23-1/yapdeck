@@ -13,12 +13,14 @@ mod noise;
 mod outlet;
 mod player;
 mod resample;
+mod strong;
 
 pub use decode::{analyse, bars, decode_all, write_wav, Analysis, Decoder};
 pub use devices::{list as list_devices, raw_id, DeviceInfo, DeviceList, Direction};
 pub use live::LiveOutput;
 pub use noise::{NoiseFilter, NoiseMode, NoiseSettings};
 pub use player::Stream;
+pub use strong::{check_strong_filter, set_strong_filter};
 
 use limiter::Limiter;
 use mic::{MicMessage, MicSettings, MicThread};
@@ -214,11 +216,27 @@ impl Engine {
         *current = settings;
     }
 
+    /// Tries once more to load the chosen noise filter, after its library arrived.
+    pub fn reload_noise_filter(&self) {
+        let mode = self
+            .settings
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .noise
+            .mode;
+        if let Some(mode) = mode {
+            self.load_noise_filter(mode);
+        }
+    }
+
     /// Your voice stays as it is until the filter is ready.
     fn load_noise_filter(&self, mode: NoiseMode) {
         let mic = self.mic.clone();
         let load = move || {
-            let _ = mic.send(MicMessage::Noise(Box::new(NoiseFilter::new(mode))));
+            // Without the library of the strong filter the voice goes on as it is.
+            if let Ok(filter) = NoiseFilter::new(mode) {
+                let _ = mic.send(MicMessage::Noise(Box::new(filter)));
+            }
         };
         let thread = thread::Builder::new().name("noise filter".into());
         thread.spawn(load).expect("the system can start a thread");

@@ -7,6 +7,7 @@
 
 mod capture;
 mod guard;
+mod listeners;
 mod output;
 mod program;
 
@@ -19,6 +20,7 @@ use crate::{
 use capture::{Capture, Order};
 use guard::Ledger;
 pub use guard::{keep_watch, stand_guard};
+pub use listeners::listeners;
 use output::OutputPolicy;
 pub use program::icon;
 use program::{family_heads, path_of, Names};

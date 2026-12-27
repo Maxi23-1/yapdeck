@@ -1,0 +1,66 @@
+name: Strong noise filter
+
+# Builds the optional download of the strong noise filter. It changes so rarely that the app fetches
+# it from one fixed release and knows the checksums: after building, put them and the release into
+# crates/sources/src/tools/strong.rs, raise VERSION there, and attach the files to that release.
+on:
+  workflow_dispatch:
+  push:
+    paths: ["crates/strong/**", ".github/workflows/strong-filter.yml"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            system: windows
+          - os: macos-latest
+            system: macos
+          - os: ubuntu-22.04
+            system: linux
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.system == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Build
+        run: |
+          mkdir out
+          case "${{ matrix.system }}" in
+            windows)
+              cargo build --release --locked -p yapdeck-strong
+              cp target/release/yapdeck_strong.dll out/ ;;
+            macos)
+              for target in aarch64-apple-darwin x86_64-apple-darwin; do
+                cargo build --release --locked -p yapdeck-strong --target $target
+              done
+              lipo -create target/*-apple-darwin/release/libyapdeck_strong.dylib -output out/libyapdeck_strong.dylib
+              codesign --force --sign - out/libyapdeck_strong.dylib ;;
+            linux)
+              cargo build --release --locked -p yapdeck-strong
+              cp target/release/libyapdeck_strong.so out/ ;;
+          esac
+      - name: Pack
+        run: |
+          cd out
+          file=yapdeck-strong-filter-${{ matrix.system }}.zip
+          if [ "${{ matrix.system }}" = windows ]; then 7z a -mx=9 $file *.dll; else zip -9 $file lib*; fi
+          (sha256sum $file || shasum -a 256 $file) 2>/dev/null
+          ls -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: strong-filter-${{ matrix.system }}
+          path: out/*.zip

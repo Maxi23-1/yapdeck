@@ -1,0 +1,15 @@
+[package]
+name = "yapdeck-strong"
+description = "The strong noise filter, a library that Yapdeck downloads when somebody chooses it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "yapdeck_strong"
+crate-type = ["cdylib"]
+
+[dependencies]
+deep-filter-rt = "0.2.1"
+ndarray = "0.17"

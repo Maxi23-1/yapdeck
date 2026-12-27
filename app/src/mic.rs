@@ -26,10 +26,28 @@ pub struct MicStatus {
 pub enum MicCheck {
     /// Your sounds and effects.
     Works,
+    /// Your sounds and effects, unless the program asks Windows for the plain microphone.
+    Partly,
     /// Only the microphone itself: Windows leaves the component out.
     Ignored,
     /// Nothing: it is unplugged, switched off or not allowed.
     Closed,
+}
+
+/// A program that records while nothing of ours gets to it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Bypass {
+    pub program: String,
+    /// For which there are instructions.
+    pub discord: bool,
+    /// The microphone it uses, if it is not the chosen one.
+    pub microphone: Option<Microphone>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Microphone {
+    pub id: String,
+    pub name: String,
 }
 
 /// What was last learned from the system, because asking takes tens of milliseconds.
@@ -141,6 +159,51 @@ impl App {
         component::check(self.settings().input.as_deref())
     }
 
+    /// The program to tell the user about when somebody records and gets nothing from us. Asks the
+    /// system: never call it on the main thread.
+    #[cfg(windows)]
+    pub fn find_bypass(&self) -> Option<Bypass> {
+        let settings = self.settings();
+        let status = self.mic_status();
+        if settings.route != Route::Direct || !status.attached || status.live {
+            return None;
+        }
+        fn system_id(id: Option<&str>) -> Option<String> {
+            yapdeck_engine::raw_id(id, yapdeck_engine::Direction::Input)
+        }
+        let ours = system_id(settings.input.as_deref())?;
+        let listeners = crate::mixer::listeners();
+        // The one that skips us matters more than one that uses another microphone, and calls more
+        // than anything else.
+        let listener = listeners
+            .iter()
+            .min_by_key(|listener| (listener.device != ours, !listener.path.contains("discord")))?;
+        let microphone = if listener.device == ours {
+            None
+        } else {
+            let inputs = self.mic.devices().inputs;
+            let theirs = inputs
+                .into_iter()
+                .find(|input| system_id(Some(&input.id)).as_ref() == Some(&listener.device))?;
+            Some(Microphone {
+                id: theirs.id,
+                name: theirs.name,
+            })
+        };
+        // It may have started a moment ago, before its audio reached us.
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        (!self.mic_status().live).then(|| Bypass {
+            program: listener.program.clone(),
+            discord: listener.path.contains("discord"),
+            microphone,
+        })
+    }
+
+    #[cfg(not(windows))]
+    pub fn find_bypass(&self) -> Option<Bypass> {
+        None
+    }
+
     pub fn detach_mic(&self) -> Result<MicStatus> {
         component::detach()?;
         self.refresh_devices();
@@ -195,6 +258,7 @@ mod component {
         let result = raw_id(input, Direction::Input).map(|id| probe(endpoint_guid(&id)));
         match result {
             Some(Probe::Works) => MicCheck::Works,
+            Some(Probe::NotUnprocessed) => MicCheck::Partly,
             // Chats are what it is for, so a microphone that leaves them out does not work.
             Some(Probe::Ignored | Probe::NotInCalls) => MicCheck::Ignored,
             Some(Probe::Closed) | None => MicCheck::Closed,

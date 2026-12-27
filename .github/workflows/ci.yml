@@ -58,6 +58,18 @@ jobs:
           libasound2-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
+      # The tests of the noise filters load it.
+      - name: Build the strong noise filter
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          cargo build -p yapdeck-strong
+          case "$RUNNER_OS" in
+            Windows) library=yapdeck_strong.dll ;;
+            macOS) library=libyapdeck_strong.dylib ;;
+            *) library=libyapdeck_strong.so ;;
+          esac
+          echo "YAPDECK_STRONG=$PWD/target/debug/$library" >> "$GITHUB_ENV"
       # Also when something is only untidy, to learn everything from one run.
       - run: cargo test --workspace --no-fail-fast
         if: ${{ !cancelled() }}

@@ -1,7 +1,7 @@
 use super::{slowly, Yapdeck};
 use crate::{
     error::{AppError, Result},
-    mic::{MicCheck, MicStatus},
+    mic::{Bypass, MicCheck, MicStatus},
     mixer::MixerState,
     model::{Collection, Settings, Sound, Voice},
     patch::Patch,
@@ -95,6 +95,22 @@ pub async fn attach_mic(handle: AppHandle) -> Result<MicStatus> {
 #[command]
 pub async fn check_mic(handle: AppHandle) -> Result<MicCheck> {
     slowly(handle, |app| Ok(app.check_mic())).await
+}
+
+/// Which program records and gets nothing from Yapdeck, if there is one.
+#[command]
+pub async fn find_bypass(handle: AppHandle) -> Result<Option<Bypass>> {
+    slowly(handle, |app| Ok(app.find_bypass())).await
+}
+
+/// Opens the voice settings of Discord, in Discord.
+#[command]
+pub async fn open_discord(handle: AppHandle) -> Result<()> {
+    slowly(handle, |_| {
+        tauri_plugin_opener::open_url("discord://-/settings/voice", None::<&str>)
+            .map_err(AppError::other)
+    })
+    .await
 }
 
 #[command]

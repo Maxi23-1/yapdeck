@@ -253,6 +253,27 @@ impl Sources {
             .install(&context.http, &progress)
             .await
     }
+
+    /// Downloads the library of the strong noise filter. `check` says whether this computer can load
+    /// it.
+    pub async fn install_strong_filter(
+        &self,
+        progress: impl Fn(f32) + Send + Sync,
+        check: impl FnOnce(&Path) -> std::io::Result<()>,
+    ) -> Result<PathBuf, SourceError> {
+        let context = &self.shared.context;
+        context
+            .ytdlp
+            .tools()
+            .install_strong_filter(&context.http, &progress, check)
+            .await
+    }
+}
+
+/// The library of the strong noise filter, if it was downloaded. Takes the folder that
+/// [`Sources::new`] does, but costs nothing.
+pub fn strong_filter(data_dir: &Path) -> Option<PathBuf> {
+    tools::strong::find(&data_dir.join("tools"))
 }
 
 /// One line with single spaces, so equal searches share a cache entry.

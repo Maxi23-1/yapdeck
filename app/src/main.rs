@@ -14,6 +14,7 @@ mod driver;
 mod error;
 mod events;
 mod files;
+mod filter;
 mod gain;
 mod hotkeys;
 mod imports;
