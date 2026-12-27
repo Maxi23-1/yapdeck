@@ -202,7 +202,7 @@
         <input bind:value={query} placeholder={t("dj.search")} aria-label={t("dj.search")} spellcheck="false" />
         {#if query}<button aria-label={t("action.clear")} onclick={() => (query = "")}><Icon name="close" size={16} /></button>{/if}
       </label>
-      {#if decks.waiting}<span class="dim small-text"><span class="spin"><Icon name="reset" size={14} /></span>{tn("dj.hearing", decks.waiting)}</span>{/if}
+      {#if decks.waiting}<span class="dim small-text"><span class="spin"><Icon name="reset" size={14} /></span><span class="words">{tn("dj.hearing", decks.waiting)}</span></span>{/if}
       <span class="grow"></span>
       <button class="btn small" onclick={() => (online = true)}><Icon name="search" size={16} />{t("dj.addOnline")}</button>
       <button class="btn small main" aria-haspopup="menu" onclick={(event) => openMenu(event, addMenu)}><Icon name="plus" size={16} />{t("dj.add")}</button>
@@ -590,5 +590,23 @@
     color: var(--on-solid);
     font-weight: 620;
     pointer-events: none;
+  }
+  @media (max-width: 1060px) {
+    .songs:not(.alone) {
+      grid-template-columns: minmax(0, 1fr) 200px;
+    }
+    .words {
+      display: none;
+    }
+    .find {
+      flex: 1 1 90px;
+      min-width: 0;
+    }
+    .bar .grow {
+      display: none;
+    }
+    .options {
+      flex-wrap: wrap;
+    }
   }
 </style>

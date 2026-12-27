@@ -398,4 +398,38 @@
     font-family: inherit;
     text-align: center;
   }
+  /* Below both decks instead of between them. */
+  @media (max-width: 1060px) {
+    .center:not(.full) {
+      flex-direction: row;
+    }
+    .center:not(.full) .cross {
+      flex: 1;
+    }
+    .center:not(.full) .big {
+      flex: 1.5;
+      flex-direction: row;
+      min-height: 0;
+    }
+    .center:not(.full) .go {
+      min-height: 68px;
+    }
+    .center:not(.full) .drop {
+      flex: 0 0 130px;
+      flex-direction: column;
+      gap: 0;
+      height: auto;
+      line-height: 20px;
+    }
+    .drop small {
+      text-align: center;
+    }
+    .channel {
+      height: 80px;
+    }
+    .knobs {
+      flex-direction: row;
+      justify-content: space-evenly;
+    }
+  }
 </style>

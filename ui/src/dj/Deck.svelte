@@ -458,4 +458,35 @@
     text-align: center;
     z-index: 2;
   }
+  @media (max-width: 900px) {
+    .left {
+      display: none;
+    }
+    .easy .btn {
+      padding-inline: 10px;
+      font-size: 13px;
+    }
+    .deck:not(.full) .play {
+      width: 84px;
+    }
+    .line {
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .pad {
+      flex-grow: 1;
+      padding: 0 6px;
+      font-size: 12px;
+    }
+    .joined .grow {
+      min-width: 46px;
+    }
+    .loops .joined {
+      flex: 1 0 auto;
+    }
+    .full .part,
+    .part {
+      font-size: 12.5px;
+    }
+  }
 </style>

@@ -89,7 +89,7 @@
       <button class="chip" role="tab" aria-selected={decks.mashing} title={t("dj.mashupAbout")} onclick={() => (decks.mashing = true)}>{t("dj.mashup")}</button>
     </div>
     <span class="grow"></span>
-    {#if !decks.mashing || mix.recording !== null}<button class="btn small bare" aria-pressed={areKeysShown()} title={t("dj.keysAbout")} onclick={() => showKeys(!areKeysShown())}><Icon name="keyboard" />{t("dj.keys")}</button>
+    {#if !decks.mashing || mix.recording !== null}<button class="btn small bare" aria-pressed={areKeysShown()} title={t("dj.keysAbout")} onclick={() => showKeys(!areKeysShown())}><Icon name="keyboard" /><span class="words">{t("dj.keys")}</span></button>
     <button class={["btn small", { rec: mix.recording !== null }]} aria-pressed={mix.recording !== null} onclick={record}>
       <Icon name={mix.recording === null ? "record" : "stop"} size={16} />{mix.recording === null ? t("dj.record") : clock(mix.recording)}
     </button>{/if}
@@ -107,7 +107,8 @@
     <Mashup />
   {:else}
     <Waves />
-    <div class="decks">
+    <!-- A stands on the left everywhere, like on every real pair of decks. -->
+    <div class="decks" dir="ltr">
       <Deck side={0} />
       <Center />
       <Deck side={1} />
@@ -239,6 +240,22 @@
     grid-template-columns: minmax(0, 1fr) minmax(250px, 320px) minmax(0, 1fr);
     gap: 10px;
     flex: none;
+  }
+  @media (max-width: 1060px) {
+    .decks {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .decks > :global(.center) {
+      grid-area: 2 / 1 / auto / -1;
+    }
+  }
+  @media (max-width: 900px) {
+    .words {
+      display: none;
+    }
+    .master span {
+      width: 84px;
+    }
   }
   .raised .decks {
     display: none;
