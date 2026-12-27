@@ -48,7 +48,7 @@ class App {
   /** The dialog on top, if any. */
   sheet = $state<Sheet | null>(null);
   imports = $state.raw<ImportProgress | null>(null);
-  update = $state.raw<{ version: string; notes: string } | null>(null);
+  update = $state.raw<import("./api").Update | null>(null);
 
   currentVoice = $derived(this.voices.find((voice) => voice.id === this.voice.current) ?? null);
   byId = $derived(new Map(this.sounds.map((sound) => [sound.id, sound])));
@@ -65,6 +65,8 @@ export type Sheet =
   | { type: "files"; files: import("./api").LocalFile[]; title: string }
   | { type: "collection"; collection: Collection | null; adding?: Id[] }
   | { type: "add" }
+  | { type: "tools"; retry: () => void }
+  | { type: "update" }
   | { type: "lab" };
 
 export const app = new App();
@@ -130,6 +132,7 @@ export async function start() {
     devices: boot.devices,
     mic: boot.mic,
     voice: boot.voice,
+    update: boot.update,
   });
   applySettings(boot.settings);
   await setLanguage(boot.settings.language);
@@ -166,8 +169,9 @@ export async function start() {
   wake();
 }
 
+/** Takes the new state of a sound, or adds it if it is new. */
 export function replaceSound(sound: Sound) {
-  app.sounds = app.sounds.map((old) => (old.id === sound.id ? sound : old));
+  app.sounds = app.byId.has(sound.id) ? app.sounds.map((old) => (old.id === sound.id ? sound : old)) : [...app.sounds, sound];
 }
 
 // Meters and progress. Polled only while the window is visible and something moves.

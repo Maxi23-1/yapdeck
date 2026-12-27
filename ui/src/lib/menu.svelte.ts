@@ -12,7 +12,8 @@ export interface MenuItem {
   /** Keeps the menu open, for lists of switches. */
   stay?: boolean;
   run?: () => void;
-  items?: MenuItem[];
+  /** A function when the items change while the menu is open. */
+  items?: MenuItem[] | (() => MenuItem[]);
 }
 
 export interface OpenMenu {

@@ -58,7 +58,6 @@ pub fn register(builder: Builder<Wry>) -> Builder<Wry> {
         finding::play_draft,
         finding::drop_draft,
         finding::add_draft,
-        finding::add_hit,
         finding::resolve_link,
         finding::scan_paths,
         finding::detect_apps,

@@ -109,6 +109,7 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
     version: "0.1.0", platform: "windows", sounds, collections, voices, effects, clipPresets: clips, settings,
     devices: { inputs: [{ id: "a", name: "Microphone (USB headset)", isDefault: true, isVirtual: false }], outputs: [{ id: "b", name: "Headphones (USB headset)", isDefault: true, isVirtual: false }, { id: "c", name: "CABLE Input", isDefault: false, isVirtual: true }] },
     mic: { supported: true, attached: !params.has("unset"), outdated: false, live: !params.has("unset") }, voice,
+    update: params.has("update") ? { version: "0.2.0", notes: "Downloads are much faster.\nCollections update at once." } : null,
   }),
   tick: () => ({ levels: levels(), playing: advance(), live: true }),
   play: ({ sound }) => {
@@ -123,7 +124,7 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
   set_voice: ({ id }) => { voice = { ...voice, current: id, on: id !== "clean" }; emit("voice", voice); },
   set_voice_on: ({ on }) => { voice = { ...voice, on }; emit("voice", voice); },
   set_hear_self: ({ on }) => { voice = { ...voice, hearSelf: on }; emit("voice", voice); },
-  sources: () => [["myinstants", "MyInstants"], ["youtube", "YouTube"], ["soundcloud", "SoundCloud"], ["voicemod", "Voicemod"], ["archive", "Internet Archive"], ["wikimedia", "Wikimedia"], ["bbc", "BBC"]].map(([id, name]) => ({ id, name, needsTools: false, hasTrending: true })),
+  sources: () => [["myinstants", "MyInstants"], ["youtube", "YouTube"], ["soundcloud", "SoundCloud"], ["voicemod", "Voicemod"], ["youtubemusic", "YouTube Music"], ["deezer", "Deezer"]].map(([id, name]) => ({ id, name, hasTrending: true })),
   search: ({ source, page }) => ({ hits: Array.from({ length: 20 }, (_, at) => hit(at + page * 20, source)), next: page < 5 ? page + 1 : null }),
   trending: ({ source, page }) => ({ hits: Array.from({ length: 20 }, (_, at) => hit(at + page * 20, source)), next: page < 5 ? page + 1 : null }),
   draft_from_hit: ({ hit }) => ({ id: "draft", title: hit.title, duration: 8, bars: bars(4), source: null }),

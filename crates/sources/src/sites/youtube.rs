@@ -1,24 +1,57 @@
-//! Search talks to the same endpoint as the website, which takes well under a second. yt-dlp
-//! steps in when that fails, and does the downloads and playlists.
+//! Talks to the same service as YouTube's own apps, which answers in a fraction of a second.
+//! yt-dlp steps in when that fails.
+
+use std::future::Future;
+use std::sync::Mutex;
 
 use reqwest::Url;
 use serde_json::{json, Value};
 
 use super::{
-    host_is, list_at, number_at, path_parts, text_at, Audio, Context, Counter, LinkReader, Site,
-    Task,
+    host_is, is_final, list_at, number_at, path_parts, text_at, Audio, Context, Counter,
+    LinkReader, Site, Task,
 };
-use crate::net::parse_public;
+use crate::net::{parse_public, too_large};
 use crate::text::parse_clock;
+use crate::ytdlp::MAX_AUDIO_BYTES;
 use crate::{ImportTrack, LinkImport, SearchPage, SoundHit, SourceError, SourceId, SourceInfo};
 
 const NAME: &str = "YouTube";
-const SEARCH: &str = "https://www.youtube.com/youtubei/v1/search?prettyPrint=false";
+const SERVICE: &str = "https://www.youtube.com/youtubei/v1/";
 const CLIENT_VERSION: &str = "2.20261222.00.00";
 /// Search filter "type: video".
 const ONLY_VIDEOS: &str = "EgIQAQ==";
 const FALLBACK_PAGE: u32 = 20;
 const MAX_PLAYLIST: usize = 500;
+/// Audio we can play, best first: AAC in MP4, then Opus in WebM, then low quality AAC.
+const FORMATS: [u64; 5] = [140, 251, 250, 249, 139];
+/// Several pieces at once arrive up to twice as fast as one long answer.
+const PIECE_BYTES: u64 = 1024 * 1024;
+
+/// The anonymous visitor YouTube makes of everyone. Without one it takes us for a robot. It is
+/// only shown when asking for audio: once used for a search, the answer names another one, and
+/// that is refused. About one in four only ever gets the first megabyte of anything, and the others
+/// everything, so one that works is kept.
+#[derive(Default)]
+pub(crate) struct Visitor(Mutex<Option<String>>);
+
+impl Visitor {
+    fn get(&self) -> Option<String> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn set(&self, visitor: String) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(visitor);
+    }
+
+    /// Another download may have found a better one meanwhile, which stays.
+    fn forget(&self, visitor: &str) {
+        let mut known = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if known.as_deref() == Some(visitor) {
+            *known = None;
+        }
+    }
+}
 
 pub(super) struct YouTube;
 
@@ -27,7 +60,6 @@ impl Site for YouTube {
         SourceInfo {
             id: SourceId::YouTube,
             name: NAME,
-            needs_tools: true,
             has_trending: false,
         }
     }
@@ -45,31 +77,172 @@ impl Site for YouTube {
         })
     }
 
-    fn locate<'a>(&'a self, _ctx: &'a Context, hit: &'a SoundHit) -> Task<'a, Audio> {
-        Box::pin(async move {
-            if !is_video_id(&hit.id) {
-                return Err(SourceError::NotFound);
-            }
-            Ok(Audio::YtDlp(parse_public(&watch_url(&hit.id))?))
-        })
+    fn locate<'a>(&'a self, ctx: &'a Context, hit: &'a SoundHit) -> Task<'a, Audio> {
+        Box::pin(audio(ctx, &hit.id))
     }
 }
 
+pub(super) async fn audio(ctx: &Context, id: &str) -> Result<Audio, SourceError> {
+    if !is_video_id(id) {
+        return Err(SourceError::NotFound);
+    }
+    let page = parse_public(&watch_url(id))?;
+    match files(ctx, id).await {
+        Ok((urls, visitor)) => Ok(Audio::Pieces {
+            urls,
+            page,
+            visitor: Some(visitor),
+        }),
+        Err(error @ (SourceError::Offline | SourceError::Unsupported(_))) => Err(error),
+        Err(error) => Ok(Audio::YtDlp {
+            page,
+            because: Some(error),
+        }),
+    }
+}
+
+/// New addresses after those that `visitor` got were refused.
+pub(crate) async fn audio_for_another(
+    ctx: &Context,
+    page: &Url,
+    visitor: &str,
+) -> Result<Audio, SourceError> {
+    ctx.youtube_visitor.forget(visitor);
+    audio(ctx, &video_id(page).ok_or(SourceError::NotFound)?).await
+}
+
+/// Addresses that make up the audio of a video, in order, and the visitor they were given to.
+async fn files(ctx: &Context, id: &str) -> Result<(Vec<Url>, String), SourceError> {
+    if let Some(visitor) = ctx.youtube_visitor.get() {
+        match parse_player(&player(ctx, id, &visitor).await?) {
+            // A visitor wears out after a while, so a refusal deserves a new one.
+            Err(SourceError::Blocked) => ctx.youtube_visitor.forget(&visitor),
+            result => return Ok((result?, visitor)),
+        }
+    }
+    let answer = ask(ctx, "visitor_id", json!({})).await?;
+    let visitor = text_at(&answer, "/responseContext/visitorData")
+        .ok_or_else(|| SourceError::Changed(NAME.into()))?;
+    let urls = parse_player(&player(ctx, id, &visitor).await?)?;
+    ctx.youtube_visitor.set(visitor.clone());
+    Ok((urls, visitor))
+}
+
+/// The app for this headset gets plain audio files, where the website needs a script to be run.
+async fn player(ctx: &Context, id: &str, visitor: &str) -> Result<Value, SourceError> {
+    let body = json!({
+        "context": { "client": {
+            "clientName": "VISIONOS", "clientVersion": "1.02",
+            "deviceMake": "Apple", "deviceModel": "RealityDevice17,1",
+            "osName": "visionOS", "osVersion": "26.5.23O471",
+            "hl": "en", "visitorData": visitor
+        } },
+        "videoId": id, "contentCheckOk": true, "racyCheckOk": true
+    });
+    post(ctx, "player", &body).await
+}
+
+fn parse_player(answer: &Value) -> Result<Vec<Url>, SourceError> {
+    let reason = text_at(answer, "/playabilityStatus/reason").unwrap_or_default();
+    let reason = reason.to_lowercase();
+    match answer
+        .pointer("/playabilityStatus/status")
+        .and_then(Value::as_str)
+    {
+        Some("OK") => {}
+        Some("LOGIN_REQUIRED") if reason.contains("bot") => return Err(SourceError::Blocked),
+        Some("LOGIN_REQUIRED") if reason.contains("age") => {
+            return Err(SourceError::Unsupported("age-restricted".into()))
+        }
+        Some("LIVE_STREAM_OFFLINE") => return Err(live()),
+        Some(_) => return Err(SourceError::NotFound),
+        None => return Err(SourceError::Changed(NAME.into())),
+    }
+    if answer.pointer("/videoDetails/isLive") == Some(&Value::Bool(true)) {
+        return Err(live());
+    }
+    let formats = list_at(answer, "/streamingData/adaptiveFormats");
+    let mut usable: Vec<_> = formats
+        .iter()
+        .filter_map(|format| {
+            let quality = FORMATS.iter().position(|id| format["itag"] == *id)?;
+            // Dubbed videos have one track per language, and some a second one with less range.
+            let dubbed = format.pointer("/audioTrack/audioIsDefault") == Some(&false.into());
+            let flat = format["isDrc"] == true;
+            let size: u64 = format["contentLength"].as_str()?.parse().ok()?;
+            Some(((dubbed, flat, quality), size, format["url"].as_str()?))
+        })
+        .collect();
+    usable.sort_unstable();
+    if usable.is_empty() {
+        return Err(SourceError::Changed(NAME.into()));
+    }
+    let fits = |(_, size, _): &&(_, u64, _)| *size <= MAX_AUDIO_BYTES;
+    let (_, size, link) = usable
+        .iter()
+        .find(fits)
+        .ok_or_else(|| too_large(MAX_AUDIO_BYTES))?;
+    let link = parse_public(link)?;
+    let pieces = (0..*size).step_by(PIECE_BYTES as usize).map(|start| {
+        let end = (start + PIECE_BYTES).min(*size) - 1;
+        let mut piece = link.clone();
+        piece
+            .query_pairs_mut()
+            .append_pair("range", &format!("{start}-{end}"));
+        piece
+    });
+    Ok(pieces.collect())
+}
+
+fn live() -> SourceError {
+    SourceError::Unsupported("live streams".into())
+}
+
+/// A request the way the website makes it.
+async fn ask(ctx: &Context, what: &str, mut body: Value) -> Result<Value, SourceError> {
+    body["context"] = json!({
+        "client": {
+            "clientName": "WEB", "clientVersion": CLIENT_VERSION, "hl": "en"
+        }
+    });
+    post(ctx, what, &body).await
+}
+
+async fn post(ctx: &Context, what: &str, body: &Value) -> Result<Value, SourceError> {
+    let address = parse_public(&format!("{SERVICE}{what}?prettyPrint=false"))?;
+    ctx.http.post(&address, body).await
+}
+
 async fn search_site(ctx: &Context, query: &str, page: u32) -> Result<SearchPage, SourceError> {
+    let key = format!("videos {query}");
+    walk(ctx, &key, page, |token| request(ctx, query, token)).await
+}
+
+/// Gets to a page of results, which can only be asked for with a token from the one before.
+/// `request` returns the hits of a page and the token of the next. `key` names the search.
+pub(super) async fn walk<F>(
+    ctx: &Context,
+    key: &str,
+    page: u32,
+    request: impl Fn(Option<String>) -> F,
+) -> Result<SearchPage, SourceError>
+where
+    F: Future<Output = Result<(Vec<SoundHit>, Option<String>), SourceError>>,
+{
     let mut current = page;
     let mut token = None;
     // Without the token of an earlier search, walk there from the closest known page.
     while current > 1 {
-        token = ctx.continuations.get(&(query.to_owned(), current));
+        token = ctx.continuations.get(&(key.to_owned(), current));
         if token.is_some() {
             break;
         }
         current -= 1;
     }
     loop {
-        let (hits, next) = request(ctx, query, token.as_deref()).await?;
+        let (hits, next) = request(token).await?;
         if let Some(next) = &next {
-            let key = (query.to_owned(), current + 1);
+            let key = (key.to_owned(), current + 1);
             ctx.continuations.put(key, next.clone());
         }
         if current == page || next.is_none() {
@@ -85,21 +258,13 @@ async fn search_site(ctx: &Context, query: &str, page: u32) -> Result<SearchPage
 async fn request(
     ctx: &Context,
     query: &str,
-    continuation: Option<&str>,
+    continuation: Option<String>,
 ) -> Result<(Vec<SoundHit>, Option<String>), SourceError> {
-    let mut body = json!({
-        "context": {
-            "client": { "clientName": "WEB", "clientVersion": CLIENT_VERSION, "hl": "en" }
-        }
-    });
-    match continuation {
-        Some(token) => body["continuation"] = token.into(),
-        None => {
-            body["query"] = query.into();
-            body["params"] = ONLY_VIDEOS.into();
-        }
-    }
-    let answer = ctx.http.post(&parse_public(SEARCH)?, &body).await?;
+    let body = match continuation {
+        Some(token) => json!({ "continuation": token }),
+        None => json!({ "query": query, "params": ONLY_VIDEOS }),
+    };
+    let answer = ask(ctx, "search", body).await?;
     parse_results(&answer).ok_or_else(|| SourceError::Changed(NAME.into()))
 }
 
@@ -173,11 +338,11 @@ fn hit(id: String, title: String, author: Option<String>, duration: Option<f32>)
     }
 }
 
-fn watch_url(id: &str) -> String {
+pub(super) fn watch_url(id: &str) -> String {
     format!("https://www.youtube.com/watch?v={id}")
 }
 
-fn is_video_id(id: &str) -> bool {
+pub(super) fn is_video_id(id: &str) -> bool {
     id.len() == 11
         && id
             .bytes()
@@ -219,7 +384,13 @@ impl LinkReader for YouTube {
         Box::pin(async move {
             match video_id(url) {
                 Some(id) => Ok(LinkImport::single(NAME, video(ctx, &id).await?)),
-                None => playlist(ctx, url, found).await,
+                None => match playlist_id(url) {
+                    Some(id) => match playlist(ctx, &id, found).await {
+                        Err(error) if !is_final(&error) => list_ytdlp(ctx, url, found).await,
+                        result => result,
+                    },
+                    None => list_ytdlp(ctx, url, found).await,
+                },
             }
         })
     }
@@ -248,7 +419,88 @@ async fn video(ctx: &Context, id: &str) -> Result<SoundHit, SourceError> {
     ))
 }
 
-async fn playlist(ctx: &Context, url: &Url, found: Counter<'_>) -> Result<LinkImport, SourceError> {
+fn playlist_id(url: &Url) -> Option<String> {
+    let id = url.query_pairs().find(|(key, _)| key == "list")?.1;
+    let is_id = id
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    // Mixes are made up for each visitor and only exist next to a video.
+    (is_id && id.len() > 10 && !id.starts_with("RD")).then(|| id.into_owned())
+}
+
+async fn playlist(ctx: &Context, id: &str, found: Counter<'_>) -> Result<LinkImport, SourceError> {
+    let mut answer = ask(ctx, "browse", json!({ "browseId": format!("VL{id}") })).await?;
+    let title = text_at(&answer, "/metadata/playlistMetadataRenderer/title");
+    let title = title.ok_or_else(|| SourceError::Changed(NAME.into()))?;
+    let mut hits: Vec<SoundHit> = Vec::new();
+    let mut truncated = false;
+    loop {
+        let (more, next) = parse_playlist(&answer);
+        if more.is_empty() {
+            break;
+        }
+        hits.extend(more);
+        found(hits.len());
+        let Some(token) = next else { break };
+        if hits.len() >= MAX_PLAYLIST {
+            truncated = true;
+            break;
+        }
+        answer = ask(ctx, "browse", json!({ "continuation": token })).await?;
+    }
+    if hits.is_empty() {
+        return Err(SourceError::Changed(NAME.into()));
+    }
+    hits.truncate(MAX_PLAYLIST);
+    let tracks = hits.into_iter().map(Into::into).collect();
+    Ok(LinkImport {
+        truncated,
+        ..LinkImport::playlist(NAME, title, tracks)
+    })
+}
+
+/// Videos of a playlist page and the token of the next one.
+fn parse_playlist(answer: &Value) -> (Vec<SoundHit>, Option<String>) {
+    let first = "/contents/twoColumnBrowseResultsRenderer/tabs/0/tabRenderer/content\
+                 /sectionListRenderer/contents/0/itemSectionRenderer/contents";
+    let later = "/onResponseReceivedActions/0/appendContinuationItemsAction/continuationItems";
+    let items = match list_at(answer, first) {
+        [] => list_at(answer, later),
+        items => items,
+    };
+    let token = "/continuationItemViewModel/continuationCommand/innertubeCommand\
+                 /continuationCommand/token";
+    (
+        items.iter().filter_map(parse_lockup).collect(),
+        items.iter().find_map(|item| text_at(item, token)),
+    )
+}
+
+/// One video of a playlist. Private, deleted and live ones show no length.
+fn parse_lockup(item: &Value) -> Option<SoundHit> {
+    let video = item.get("lockupViewModel")?;
+    let id = text_at(video, "/contentId").filter(|id| is_video_id(id))?;
+    let about = video.pointer("/metadata/lockupMetadataViewModel")?;
+    let badges = list_at(video, "/contentImage/thumbnailViewModel/overlays")
+        .iter()
+        .flat_map(|overlay| list_at(overlay, "/thumbnailBottomOverlayViewModel/badges"));
+    let duration = badges
+        .filter_map(|badge| text_at(badge, "/thumbnailBadgeViewModel/text"))
+        .find_map(|text| parse_clock(&text))?;
+    let author = "/metadata/contentMetadataViewModel/metadataRows/0/metadataParts/0/text/content";
+    Some(hit(
+        id,
+        text_at(about, "/title/content")?,
+        text_at(about, author),
+        Some(duration),
+    ))
+}
+
+async fn list_ytdlp(
+    ctx: &Context,
+    url: &Url,
+    found: Counter<'_>,
+) -> Result<LinkImport, SourceError> {
     let range = format!("1:{MAX_PLAYLIST}");
     let extra = ["--flat-playlist", "--playlist-items", &range];
     let items = ctx.ytdlp.list(url.as_str(), &extra, found).await?;
@@ -308,6 +560,104 @@ mod tests {
         assert!(parse_results(&json!({ "error": {} })).is_none());
     }
 
+    fn player_json(formats: Value) -> Value {
+        json!({ "playabilityStatus": { "status": "OK" },
+                "streamingData": { "adaptiveFormats": formats } })
+    }
+
+    #[test]
+    fn picks_the_audio_of_a_video() {
+        let format = |itag: u64, size: u64| {
+            json!({ "itag": itag, "contentLength": size.to_string(),
+                    "url": format!("https://a.googlevideo.com/v?itag={itag}") })
+        };
+        let mut dubbed = format(140, 10);
+        dubbed["url"] = "https://a.googlevideo.com/dubbed?x=1".into();
+        dubbed["audioTrack"] = json!({ "audioIsDefault": false });
+        let formats = json!([
+            format(18, 5),
+            format(251, 10),
+            dubbed,
+            format(140, PIECE_BYTES + 2)
+        ]);
+        let urls = parse_player(&player_json(formats)).unwrap();
+        let urls: Vec<_> = urls.iter().map(Url::as_str).collect();
+        assert_eq!(
+            urls,
+            [
+                "https://a.googlevideo.com/v?itag=140&range=0-1048575",
+                "https://a.googlevideo.com/v?itag=140&range=1048576-1048577"
+            ]
+        );
+        // One that is too large gives way to a smaller one.
+        let formats = json!([format(140, MAX_AUDIO_BYTES + 1), format(249, 10)]);
+        assert!(parse_player(&player_json(formats)).unwrap()[0]
+            .as_str()
+            .contains("249"));
+        let formats = json!([format(140, MAX_AUDIO_BYTES + 1)]);
+        assert!(matches!(
+            parse_player(&player_json(formats)),
+            Err(SourceError::Unsupported(_))
+        ));
+    }
+
+    #[test]
+    fn understands_refusals() {
+        let refuse = |status: &str, reason: &str| {
+            let status = json!({ "status": status, "reason": reason });
+            parse_player(&json!({ "playabilityStatus": status })).unwrap_err()
+        };
+        let robot = refuse("LOGIN_REQUIRED", "Sign in to confirm you’re not a bot");
+        assert_eq!(robot, SourceError::Blocked);
+        let age = refuse("LOGIN_REQUIRED", "Sign in to confirm your age");
+        assert_eq!(age, SourceError::Unsupported("age-restricted".into()));
+        assert_eq!(
+            refuse("LOGIN_REQUIRED", "Private video"),
+            SourceError::NotFound
+        );
+        assert_eq!(refuse("UNPLAYABLE", "Not available"), SourceError::NotFound);
+        assert!(matches!(
+            parse_player(&json!({})),
+            Err(SourceError::Changed(_))
+        ));
+    }
+
+    #[test]
+    fn parses_playlist_pages() {
+        let video = |id: &str, badge: &str| {
+            json!({ "lockupViewModel": {
+                "contentId": id,
+                "contentImage": { "thumbnailViewModel": { "overlays": [
+                    { "thumbnailBottomOverlayViewModel": { "badges": [
+                        { "thumbnailBadgeViewModel": { "text": badge } }] } }] } },
+                "metadata": { "lockupMetadataViewModel": {
+                    "title": { "content": "Song" },
+                    "metadata": { "contentMetadataViewModel": { "metadataRows": [
+                        { "metadataParts": [{ "text": { "content": "Band - Topic" } }] }] } }
+                } }
+            } })
+        };
+        let next = json!({ "continuationItemViewModel": { "continuationCommand": {
+            "innertubeCommand": { "continuationCommand": { "token": "next" } } } } });
+        let items = json!([
+            video("aaaaaaaaaaa", "3:55"),
+            video("bbbbbbbbbbb", "LIVE"),
+            next
+        ]);
+        let first = json!({ "contents": { "twoColumnBrowseResultsRenderer": { "tabs": [
+            { "tabRenderer": { "content": { "sectionListRenderer": { "contents": [
+                { "itemSectionRenderer": { "contents": items } }] } } } }] } } });
+        let later = json!({ "onResponseReceivedActions": [
+            { "appendContinuationItemsAction": { "continuationItems": items } }] });
+        for answer in [first, later] {
+            let (hits, next) = parse_playlist(&answer);
+            assert_eq!(next.as_deref(), Some("next"));
+            assert_eq!(hits.len(), 1);
+            assert_eq!(hits[0].author.as_deref(), Some("Band"));
+            assert_eq!(hits[0].duration, Some(235.0));
+        }
+    }
+
     #[test]
     fn tells_videos_from_playlists() {
         let id = |link: &str| video_id(&Url::parse(link).unwrap());
@@ -321,6 +671,12 @@ mod tests {
             assert_eq!(id(link).as_deref(), Some("aaaaaaaaaaa"), "{link}");
         }
         assert_eq!(id("https://www.youtube.com/playlist?list=PLx"), None);
+        let list = |id: &str| {
+            let link = format!("https://www.youtube.com/playlist?list={id}");
+            playlist_id(&Url::parse(&link).unwrap()).is_some()
+        };
+        assert!(list("PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI"));
+        assert!(!list("RDaaaaaaaaaaa") && !list("PL/../../../x") && !list("x"));
         assert_eq!(id("https://www.youtube.com/@someone"), None);
         assert_eq!(id("https://www.youtube.com/watch?v=--exec=x%20y"), None);
     }

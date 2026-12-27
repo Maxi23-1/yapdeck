@@ -7,6 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 quick-xml = "0.43"
 reqwest = { version = "0.13", default-features = false, features = ["charset", "gzip", "http2", "json", "rustls", "system-proxy"] }
 serde.workspace = true

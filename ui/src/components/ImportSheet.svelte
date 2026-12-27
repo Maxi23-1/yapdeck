@@ -33,7 +33,6 @@
   let longest = $state<number>(0);
   let keepHotkeys = $state(true);
   let job = $state<Id | null>(null);
-  let needsTools = $state(false);
   let items: ImportItem[] = [];
   /** Collections made for this import. */
   let made: Id[] = [];
@@ -68,16 +67,6 @@
   ]);
 
   async function begin() {
-    if (link) {
-      const tools = await call("tools_status").catch(() => null);
-      const usesTools = link.tracks.some((track) => !track.hit || ["youtube", "soundcloud"].includes(track.hit.source));
-      if (usesTools && tools && !tools.ready) {
-        needsTools = true;
-        return;
-      }
-    }
-    needsTools = false;
-
     const collections = new Map<string, Id>(app.collections.map((item) => [item.name, item.id]));
     const collection = async (name: string) => {
       if (!collections.has(name)) {
@@ -134,14 +123,13 @@
       <div class="bar"><i style:width="{(progress.done / Math.max(1, progress.total)) * 100}%"></i></div>
       <p class="dim clip" dir="auto">{progress.finished ? "" : (progress.current ?? "")}</p>
       {#if progress.failed.length}
+        {#if progress.finished && progress.failed.some((item) => item.error.kind === "needsTools")}<ToolsCard onready={retry} />{/if}
         <h2>{tn("import.failed", progress.failed.length)}</h2>
         <ul>
           {#each progress.failed as item, at (at)}<li><span class="clip" dir="auto">{item.title}</span><span class="dim small-text">{describe(item.error)}</span></li>{/each}
         </ul>
       {/if}
     </div>
-  {:else if needsTools}
-    <ToolsCard onready={begin} />
   {:else}
     <div class="sheet">
       <div class="settings">

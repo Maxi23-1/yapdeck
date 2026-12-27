@@ -7,6 +7,11 @@
   "window.maximize": "ขยาย",
   "window.close": "ปิด",
   "update.ready": "มีการอัปเดตพร้อมแล้ว",
+  "update.title": "Yapdeck {version} มาแล้ว",
+  "update.about": "ใช้เวลาไม่กี่วินาที เสียงและการตั้งค่าของคุณจะยังคงอยู่เหมือนเดิม",
+  "update.working": "กำลังอัปเดต Yapdeck จะปิดและเปิดใหม่ด้วยตัวเอง",
+  "update.now": "อัปเดตเลย",
+  "update.later": "ไว้ทีหลัง",
 
   "action.back": "กลับ",
   "action.cancel": "ยกเลิก",
@@ -103,6 +108,7 @@
   "collection.random": "เล่นอันหนึ่งแบบสุ่ม",
   "collection.hotkey": "ปุ่มลัดสำหรับเสียงสุ่ม",
   "collection.delete": "ลบคอลเลกชัน",
+  "collection.remove": "นำออกจาก {name}",
 
   "dock.more_other": "และอีก {count} รายการ",
   "volume.me": "เสียง สำหรับคุณ",
@@ -169,7 +175,7 @@
   "discover.added": "อยู่ในเสียงของคุณแล้ว",
 
   "tools.title": "ต้องดาวน์โหลดเพิ่มหนึ่งไฟล์",
-  "tools.about": "YouTube, SoundCloud และเพลย์ลิสต์ต้องใช้ yt-dlp ซึ่งเป็นตัวดาวน์โหลดฟรีแบบโอเพนซอร์ส Yapdeck จะดาวน์โหลดจากเว็บไซต์ทางการหนึ่งครั้งและอัปเดตให้เสมอ",
+  "tools.about": "ต้องใช้ yt-dlp ซึ่งเป็นตัวดาวน์โหลดฟรีแบบโอเพนซอร์ส Yapdeck จะดาวน์โหลดจากเว็บไซต์ทางการหนึ่งครั้งและอัปเดตให้เสมอ",
   "tools.install": "ดาวน์โหลด",
 
   "add.title": "เพิ่มเสียง",

@@ -7,6 +7,11 @@
   "window.maximize": "최대화",
   "window.close": "닫기",
   "update.ready": "업데이트 준비 완료",
+  "update.title": "Yapdeck {version} 버전이 나왔어요",
+  "update.about": "몇 초 걸려요. 사운드와 설정은 그대로 유지돼요.",
+  "update.working": "업데이트하는 중이에요. Yapdeck이 자동으로 닫혔다가 다시 열려요.",
+  "update.now": "지금 업데이트",
+  "update.later": "나중에",
 
   "action.back": "뒤로",
   "action.cancel": "취소",
@@ -103,6 +108,7 @@
   "collection.random": "무작위로 하나 재생",
   "collection.hotkey": "무작위 사운드 단축키",
   "collection.delete": "컬렉션 삭제",
+  "collection.remove": "{name}에서 제거",
 
   "dock.more_other": "외 {count}개",
   "volume.me": "사운드, 나에게",
@@ -169,7 +175,7 @@
   "discover.added": "이미 내 사운드에 있어요",
 
   "tools.title": "다운로드가 하나 더 필요해요",
-  "tools.about": "YouTube, SoundCloud, 재생목록에는 무료 오픈소스 다운로더인 yt-dlp가 필요해요. Yapdeck이 공식 사이트에서 한 번 받아 두고 항상 최신 상태로 유지해 줘요.",
+  "tools.about": "yt-dlp가 필요해요. 무료 오픈소스 다운로더예요. Yapdeck이 공식 사이트에서 한 번 받아 두고 항상 최신 상태로 유지해 줘요.",
   "tools.install": "다운로드",
 
   "add.title": "사운드 추가",

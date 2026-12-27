@@ -26,7 +26,7 @@
   <div class="grow" data-tauri-drag-region></div>
   {#if !bare}
     {#if app.update}
-      <button class="btn small" onclick={() => ((app.settingsSection = "about"), (app.page = "settings"))}>
+      <button class="btn small main" onclick={() => (app.sheet = { type: "update" })}>
         <Icon name="download" size={16} />{t("update.ready")}
       </button>
     {/if}

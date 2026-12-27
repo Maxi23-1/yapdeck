@@ -20,7 +20,6 @@ impl Site for Voicemod {
         SourceInfo {
             id: SourceId::Voicemod,
             name: NAME,
-            needs_tools: false,
             has_trending: true,
         }
     }

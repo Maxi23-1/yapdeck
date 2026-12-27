@@ -22,13 +22,6 @@ fn app() -> Sources {
     Sources::new(folder())
 }
 
-async fn app_with_tools() -> Sources {
-    let app = app();
-    let status = app.install_tools(|_| ()).await.unwrap();
-    assert!(status.ready, "{status:?}");
-    app
-}
-
 /// Searches, downloads the shortest result and checks that it is a real file.
 async fn search_and_fetch(app: &Sources, source: SourceId, query: &str) {
     let started = Instant::now();
@@ -38,6 +31,8 @@ async fn search_and_fetch(app: &Sources, source: SourceId, query: &str) {
     let hit = page
         .hits
         .iter()
+        // Of songs, the first: the shortest are imitations that nobody else has.
+        .take(if source == SourceId::Deezer { 1 } else { 100 })
         .min_by(|a, b| length(a.duration).total_cmp(&length(b.duration)))
         .expect("no results");
 
@@ -69,17 +64,42 @@ async fn sites_without_tools() {
     let app = app();
     search_and_fetch(&app, SourceId::MyInstants, "air horn").await;
     search_and_fetch(&app, SourceId::Voicemod, "air horn").await;
-    search_and_fetch(&app, SourceId::Bbc, "thunder").await;
-    search_and_fetch(&app, SourceId::Wikimedia, "thunder").await;
-    search_and_fetch(&app, SourceId::Archive, "air horn").await;
+    search_and_fetch(&app, SourceId::SoundCloud, "air horn sound").await;
+    search_and_fetch(&app, SourceId::YouTube, "air horn sound effect").await;
+    search_and_fetch(&app, SourceId::YouTubeMusic, "bad bunny dtmf").await;
+    search_and_fetch(&app, SourceId::Deezer, "daft punk one more time").await;
+}
+
+/// Searching again and importing several at once used to get YouTube to refuse.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs the network"]
+async fn youtube_keeps_working() {
+    let dir = folder().join("many");
+    // Without the tools, so that they cannot hide a refusal.
+    let app = Sources::new(folder().join("without-tools"));
+    let mut hits = Vec::new();
+    for query in ["vine boom", "bad bunny", "bruh sound", "daft punk"] {
+        // Whole songs, because short sounds arrive even when the rest is refused.
+        let source = [SourceId::YouTube, SourceId::YouTubeMusic][hits.len() / 3 % 2];
+        let page = app.search(source, query, 1).await.unwrap();
+        let fits = |hit: &SoundHit| hit.duration.is_some_and(|seconds| seconds < 300.0);
+        hits.extend(page.hits.into_iter().filter(fits).take(3));
+    }
+    let downloads = hits.into_iter().map(|hit| {
+        let (app, dir) = (app.clone(), dir.clone());
+        tokio::spawn(async move { app.fetch(&hit, &dir, |_| ()).await.map(drop) })
+    });
+    for download in downloads.collect::<Vec<_>>() {
+        assert_eq!(download.await.unwrap(), Ok(()));
+    }
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[tokio::test]
 #[ignore = "needs the network"]
-async fn sites_with_tools() {
-    let app = app_with_tools().await;
-    search_and_fetch(&app, SourceId::SoundCloud, "air horn sound").await;
-    search_and_fetch(&app, SourceId::YouTube, "air horn sound effect").await;
+async fn installs_the_tools() {
+    let status = app().install_tools(|_| ()).await.unwrap();
+    assert!(status.ready, "{status:?}");
 }
 
 #[tokio::test]
@@ -90,20 +110,26 @@ async fn pages_and_trending() {
         SourceId::YouTube,
         SourceId::MyInstants,
         SourceId::Voicemod,
-        SourceId::Bbc,
-        SourceId::Wikimedia,
-        SourceId::Archive,
+        SourceId::SoundCloud,
+        SourceId::YouTubeMusic,
+        SourceId::Deezer,
     ] {
         let first = app.search(source, "horn", 1).await.unwrap();
         let next = first.next.expect("no second page");
         let second = app.search(source, "horn", next).await.unwrap();
         assert!(!second.hits.is_empty(), "{source:?}");
         assert!(
-            second.hits.iter().all(|hit| hit.id != first.hits[0].id),
+            // Now and then a site repeats one.
+            second
+                .hits
+                .iter()
+                .filter(|hit| first.hits.iter().all(|known| known.id != hit.id))
+                .count()
+                > second.hits.len() / 2,
             "{source:?}"
         );
     }
-    for source in [SourceId::MyInstants, SourceId::Voicemod] {
+    for source in [SourceId::MyInstants, SourceId::Voicemod, SourceId::Deezer] {
         assert!(!app.trending(source, 1).await.unwrap().hits.is_empty());
     }
 }
@@ -156,16 +182,23 @@ async fn refuses_redirects_to_private_addresses() {
 #[tokio::test]
 #[ignore = "needs the network"]
 async fn cancelling_leaves_nothing_behind() {
-    let app = app_with_tools().await;
-    // Late enough for the download to have started, early enough for it not to be over.
-    for (source, patience) in [(SourceId::Bbc, 400), (SourceId::SoundCloud, 2500)] {
+    let app = app();
+    for source in [SourceId::SoundCloud, SourceId::YouTubeMusic] {
         let page = app.search(source, "rain", 1).await.unwrap();
         let length = |hit: &&SoundHit| hit.duration.unwrap_or(0.0) as u32;
-        let longest = page.hits.iter().max_by_key(length).unwrap();
+        let songs = page
+            .hits
+            .iter()
+            .filter(|hit| (60..1800).contains(&length(hit)));
+        let longest = songs.max_by_key(length).unwrap();
         let dir = folder().join("cancelled");
-        let fetch = app.fetch(longest, &dir, |_| ());
-        let result = tokio::time::timeout(Duration::from_millis(patience), fetch).await;
-        assert!(result.is_err(), "{source:?} finished: {result:?}");
+        let begun = tokio::sync::Notify::new();
+        tokio::select! {
+            result = app.fetch(longest, &dir, |_| begun.notify_one()) => {
+                panic!("{source:?} finished: {result:?}")
+            }
+            () = begun.notified() => {}
+        }
         std::thread::sleep(Duration::from_millis(1500));
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "{source:?}");
     }

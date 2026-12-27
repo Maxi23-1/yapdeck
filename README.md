@@ -48,8 +48,8 @@ save and share. It all runs on your computer, so your voice never leaves it.
 
 ## Every sound on the internet
 
-- **Search** MyInstants, YouTube, SoundCloud, Voicemod, the Internet Archive, Wikimedia and the BBC in one
-  place. Try a sound on your friends once, without saving it.
+- **Search** YouTube, YouTube Music, MyInstants, SoundCloud, Deezer and Voicemod in one place, and have it
+  a second later. Try a sound on your friends once, without saving it.
 - **Paste a playlist** from Spotify, YouTube, Apple Music, SoundCloud, Deezer or Tidal and pick what to
   import.
 - **Trim it and ruin it**: Demon, Nightcore, Deep Fried, Underwater and over thirty more, before you add it.

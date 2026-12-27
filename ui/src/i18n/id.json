@@ -7,6 +7,11 @@
   "window.maximize": "Besarkan",
   "window.close": "Tutup",
   "update.ready": "Pembaruan siap",
+  "update.title": "Yapdeck {version} sudah tersedia",
+  "update.about": "Prosesnya hanya beberapa detik. Suara dan pengaturan Anda tetap seperti semula.",
+  "update.working": "Sedang memperbarui. Yapdeck akan menutup dan membuka lagi secara otomatis.",
+  "update.now": "Perbarui sekarang",
+  "update.later": "Nanti",
 
   "action.back": "Kembali",
   "action.cancel": "Batal",
@@ -103,6 +108,7 @@
   "collection.random": "Putar satu secara acak",
   "collection.hotkey": "Pintasan untuk suara acak",
   "collection.delete": "Hapus koleksi",
+  "collection.remove": "Hapus dari {name}",
 
   "dock.more_other": "dan {count} lagi",
   "volume.me": "Suara, untuk kamu",
@@ -169,7 +175,7 @@
   "discover.added": "Sudah ada di suaramu",
 
   "tools.title": "Perlu satu unduhan",
-  "tools.about": "YouTube, SoundCloud, dan daftar putar membutuhkan yt-dlp, pengunduh gratis dan open-source. Yapdeck akan mengambilnya sekali dari situs resminya dan menjaganya tetap mutakhir.",
+  "tools.about": "Membutuhkan yt-dlp, pengunduh gratis dan open-source. Yapdeck mengambilnya sekali dari situs resminya dan menjaganya tetap mutakhir.",
   "tools.install": "Unduh",
 
   "add.title": "Tambah suara",

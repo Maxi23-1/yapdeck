@@ -37,8 +37,8 @@ profile. They treat most sounds as noise and remove them.
 | Another soundboard | **Add sounds** offers Soundpad and Soundux when it finds them |
 | Your microphone | **Add sounds, Record** |
 
-YouTube, SoundCloud and matching songs from Spotify and similar services need one extra download,
-yt-dlp. Yapdeck offers it the first time and keeps it up to date.
+YouTube and SoundCloud work right away. When one of them refuses, or for links to other sites, Yapdeck
+offers one extra download, yt-dlp, and then tries again.
 
 ## Playing sounds
 

@@ -7,6 +7,11 @@
   "window.maximize": "最大化",
   "window.close": "关闭",
   "update.ready": "更新已就绪",
+  "update.title": "Yapdeck {version} 已发布",
+  "update.about": "只需几秒钟。你的音效和设置都会保持不变。",
+  "update.working": "正在更新。Yapdeck 会自动关闭并重新打开。",
+  "update.now": "立即更新",
+  "update.later": "稍后",
 
   "action.back": "返回",
   "action.cancel": "取消",
@@ -103,6 +108,7 @@
   "collection.random": "随机播放一个",
   "collection.hotkey": "随机音效的快捷键",
   "collection.delete": "删除合集",
+  "collection.remove": "从{name}中移除",
 
   "dock.more_other": "还有 {count} 个",
   "volume.me": "音效，给你听",
@@ -169,7 +175,7 @@
   "discover.added": "已在你的音效中",
 
   "tools.title": "需要下载一个组件",
-  "tools.about": "YouTube、SoundCloud 和播放列表需要 yt-dlp，这是一个免费的开源下载工具。Yapdeck 会从其官方网站下载一次，并保持更新。",
+  "tools.about": "需要 yt-dlp，这是一个免费的开源下载工具。Yapdeck 会从其官方网站下载一次，并保持更新。",
   "tools.install": "下载",
 
   "add.title": "添加音效",

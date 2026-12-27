@@ -7,6 +7,11 @@
   "window.maximize": "বড় করুন",
   "window.close": "বন্ধ করুন",
   "update.ready": "আপডেট প্রস্তুত",
+  "update.title": "Yapdeck {version} এসে গেছে",
+  "update.about": "কয়েক সেকেন্ড লাগবে। আপনার শব্দ ও সেটিংস যেমন আছে তেমনই থাকবে।",
+  "update.working": "আপডেট হচ্ছে। Yapdeck নিজে থেকে বন্ধ হয়ে আবার খুলবে।",
+  "update.now": "এখনই আপডেট করুন",
+  "update.later": "পরে",
 
   "action.back": "ফিরে যান",
   "action.cancel": "বাতিল",
@@ -107,6 +112,7 @@
   "collection.random": "একটি এলোমেলো বাজাও",
   "collection.hotkey": "এলোমেলো শব্দের হটকি",
   "collection.delete": "সংগ্রহ মুছুন",
+  "collection.remove": "{name} থেকে সরান",
 
   "dock.more_one": "আরও {count}টি",
   "dock.more_other": "আরও {count}টি",
@@ -175,7 +181,7 @@
   "discover.added": "তোমার শব্দের মধ্যে আছে",
 
   "tools.title": "একটি ডাউনলোড লাগবে",
-  "tools.about": "YouTube, SoundCloud আর প্লেলিস্টের জন্য yt-dlp দরকার, এটি একটি বিনামূল্যের মুক্ত-উৎস ডাউনলোডার। Yapdeck সেটি একবার অফিসিয়াল সাইট থেকে নামিয়ে নেবে এবং হালনাগাদ রাখবে।",
+  "tools.about": "yt-dlp দরকার, এটি একটি বিনামূল্যের মুক্ত-উৎস ডাউনলোডার। Yapdeck এটি একবার অফিসিয়াল পেজ থেকে নামিয়ে নেয় এবং হালনাগাদ রাখে।",
   "tools.install": "ডাউনলোড করো",
 
   "add.title": "শব্দ যোগ করো",

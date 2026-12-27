@@ -22,13 +22,17 @@ use std::time::Duration;
 pub use error::SourceError;
 pub use model::*;
 
+use reqwest::Url;
+
 use files::Staging;
 use net::{parse_public, Cache};
-use sites::{Audio, Context};
+use sites::{youtube, Audio, Context};
 use tools::Tools;
 use ytdlp::MAX_AUDIO_BYTES;
 
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+/// Three out of four work, so this many in a row means that something else is wrong.
+const MAX_VISITORS: usize = 6;
 const MAX_QUERY_CHARS: usize = 200;
 const MAX_PAGE: u32 = 50;
 
@@ -142,21 +146,67 @@ impl Sources {
         progress: &(dyn Fn(f32) + Send + Sync),
     ) -> Result<PathBuf, SourceError> {
         let context = &self.shared.context;
-        let audio = sites::locate(context, hit).await?;
+        let mut audio = sites::locate(context, hit).await?;
         let staging = Staging::new(dir)?;
-        let file = match audio {
-            Audio::Http(url) => {
-                let file = staging.folder().join("audio");
-                let answer = context.http.open(&url).await?;
-                answer.save(&file, MAX_AUDIO_BYTES, progress).await?;
-                file
-            }
-            Audio::YtDlp(url) => {
-                let folder = staging.folder();
-                context.ytdlp.download(&url, folder, progress).await?
-            }
+        let mut visitors = 0;
+        let file = loop {
+            let file = staging.folder().join("direct");
+            let (page, because) = match audio {
+                Audio::Http(url) => {
+                    let answer = context.http.open(&url).await?;
+                    answer.save(&file, MAX_AUDIO_BYTES, progress).await?;
+                    break file;
+                }
+                Audio::Pieces {
+                    urls,
+                    page,
+                    visitor,
+                } => {
+                    let http = &context.http;
+                    let saved = http.save_pieces(&urls, &file, MAX_AUDIO_BYTES, progress);
+                    match (saved.await, visitor) {
+                        (Ok(()), _) => break file,
+                        (
+                            Err(
+                                error @ (SourceError::Offline
+                                | SourceError::Unsupported(_)
+                                | SourceError::Io(_)),
+                            ),
+                            _,
+                        ) => return Err(error),
+                        (Err(SourceError::Blocked), Some(visitor)) if visitors < MAX_VISITORS => {
+                            visitors += 1;
+                            audio = youtube::audio_for_another(context, &page, &visitor).await?;
+                            continue;
+                        }
+                        (Err(error), _) => (page, Some(error)),
+                    }
+                }
+                Audio::YtDlp { page, because } => (page, because),
+            };
+            break self
+                .with_ytdlp(&page, because, staging.folder(), progress)
+                .await?;
         };
         staging.publish(&file, &hit.title)
+    }
+
+    async fn with_ytdlp(
+        &self,
+        page: &Url,
+        because: Option<SourceError>,
+        folder: &Path,
+        progress: &(dyn Fn(f32) + Send + Sync),
+    ) -> Result<PathBuf, SourceError> {
+        let ytdlp = &self.shared.context.ytdlp;
+        ytdlp
+            .download(page, folder, progress)
+            .await
+            .map_err(|error| match because {
+                // The site itself knows best what is wrong with one of its sounds.
+                Some(reason @ (SourceError::NotFound | SourceError::Unsupported(_))) => reason,
+                _ => error,
+            })
     }
 
     /// Reads any pasted link: a sound, a video, a playlist, an album or an audio file.
@@ -172,7 +222,7 @@ impl Sources {
 
     /// Best audio matches for a track known only by name, best first.
     pub async fn match_track(&self, track: &ImportTrack) -> Result<Vec<Match>, SourceError> {
-        self.match_track_on(SourceId::YouTube, track).await
+        sites::find_song(&self.shared.context, track).await
     }
 
     /// The same on another site, for when YouTube refuses.
@@ -226,7 +276,7 @@ mod tests {
     #[test]
     fn lists_each_source_once() {
         let sources = sources();
-        assert_eq!(sources.len(), 7);
+        assert_eq!(sources.len(), 6);
         assert!(sources.iter().all(|source| source.id != SourceId::Link));
     }
 
@@ -241,8 +291,8 @@ mod tests {
             thumbnail: None,
             hit: None,
         };
-        check(sources.search(SourceId::Bbc, "x", 1));
-        check(sources.trending(SourceId::Bbc, 1));
+        check(sources.search(SourceId::Deezer, "x", 1));
+        check(sources.trending(SourceId::Deezer, 1));
         check(sources.resolve("x", |_| ()));
         let hit = SoundHit {
             source: SourceId::Link,

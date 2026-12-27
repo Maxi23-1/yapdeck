@@ -216,7 +216,7 @@
         <h1>{t("lab.title")}</h1>
         <p class="dim">{t("lab.hint")}</p>
       </div>
-      <ChainEditor chain={draft.chain} onchange={setChain} onparam={setParam} ontoggle={setEnabled} />
+      <ChainEditor inviting chain={draft.chain} onchange={setChain} onparam={setParam} ontoggle={setEnabled} />
     </section>
   {:else}
     <section>

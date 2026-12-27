@@ -8,9 +8,8 @@ export type SourceId =
   | "soundcloud"
   | "myinstants"
   | "voicemod"
-  | "archive"
-  | "wikimedia"
-  | "bbc"
+  | "youtubemusic"
+  | "deezer"
   | "link";
 
 export interface EffectConfig {
@@ -241,12 +240,18 @@ export interface Boot {
   devices: { inputs: Device[]; outputs: Device[] };
   mic: MicStatus;
   voice: VoiceState;
+  update: Update | null;
+}
+
+/** A newer version that can be installed. */
+export interface Update {
+  version: string;
+  notes: string;
 }
 
 export interface SourceInfo {
   id: SourceId;
   name: string;
-  needsTools: boolean;
   hasTrending: boolean;
 }
 
@@ -402,7 +407,6 @@ export interface Commands {
   play_draft: [{ id: Id; toOthers: boolean }, void];
   drop_draft: [{ id: Id }, void];
   add_draft: [{ id: Id; options: AddOptions }, Sound];
-  add_hit: [{ hit: SoundHit; options: AddOptions }, Sound];
   resolve_link: [{ url: string }, LinkImport];
   scan_paths: [{ paths: string[] }, LocalFile[]];
   detect_apps: [{}, DetectedApp[]];
@@ -452,16 +456,16 @@ export interface Commands {
   open_folder: [{}, void];
   export_backup: [{ path: string }, void];
   import_backup: [{ path: string }, void];
-  check_update: [{}, { version: string; notes: string } | null];
+  check_update: [{}, Update | null];
   install_update: [{}, void];
   open_url: [{ url: string }, void];
 }
 
 /** Event name: payload. */
 export interface Events {
-  /** Something changed outside this window: a hotkey, the phone, an import. */
+  /** Sounds or collections were added, removed, moved or changed. */
   library: { sounds: Sound[]; collections: Collection[] };
-  /** One sound changed. Cheaper than a whole library. */
+  /** One sound changed or is new. Cheaper than a whole library. */
   sound: Sound;
   voices: Voice[];
   voice: VoiceState;
@@ -473,5 +477,7 @@ export interface Events {
   tools: number;
   /** A sound could not be played, a hotkey could not be registered, and so on. */
   problem: { kind: string; detail: string };
-  update: { version: string; notes: string };
+  update: Update | null;
+  /** Progress of an update that is being installed, 0 to 1. */
+  updating: number;
 }

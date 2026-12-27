@@ -8,6 +8,8 @@
   import ImportSheet from "./components/ImportSheet.svelte";
   import MenuHost from "./components/MenuHost.svelte";
   import Titlebar from "./components/Titlebar.svelte";
+  import ToolsSheet from "./components/ToolsSheet.svelte";
+  import UpdateSheet from "./components/UpdateSheet.svelte";
   import Toasts from "./components/Toasts.svelte";
   import { onFileDrop } from "./lib/bridge";
   import { t } from "./lib/i18n.svelte";
@@ -54,7 +56,9 @@
     {:else if app.sheet.type === "import"}<ImportSheet link={app.sheet.source} title={app.sheet.source.title} onclose={close} />
     {:else if app.sheet.type === "files"}<ImportSheet files={app.sheet.files} title={app.sheet.title} onclose={close} />
     {:else if app.sheet.type === "collection"}<CollectionSheet collection={app.sheet.collection} adding={app.sheet.adding} onclose={close} />
-    {:else if app.sheet.type === "add"}<AddSheet onclose={close} />{/if}
+    {:else if app.sheet.type === "add"}<AddSheet onclose={close} />
+    {:else if app.sheet.type === "tools"}<ToolsSheet retry={app.sheet.retry} onclose={close} />
+    {:else if app.sheet.type === "update"}<UpdateSheet onclose={close} />{/if}
   {/key}
 {/if}
 

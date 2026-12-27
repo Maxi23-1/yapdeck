@@ -68,12 +68,6 @@ pub async fn add_draft(handle: AppHandle, id: Id, options: AddOptions) -> Result
 }
 
 #[command]
-pub async fn add_hit(handle: AppHandle, hit: SoundHit, options: AddOptions) -> Result<Sound> {
-    let arrival = drafts::download(&handle, &hit).await?;
-    imports::finish(&handle, arrival, options).await
-}
-
-#[command]
 pub async fn resolve_link(handle: AppHandle, url: String) -> Result<LinkImport> {
     Ok(sources_of(&handle).resolve(&url, |_| ()).await?)
 }

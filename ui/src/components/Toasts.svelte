@@ -1,8 +1,15 @@
 <script lang="ts">
   import { dismiss, toasts } from "../lib/state.svelte";
+
+  /** Shown again with every message, which puts it on top of a dialog that opened meanwhile. */
+  function onTop(node: HTMLElement) {
+    if (toasts.length === 0) return;
+    node.showPopover();
+    return () => node.hidePopover();
+  }
 </script>
 
-<div class="toasts" role="status" aria-live="polite">
+<div class="toasts" popover="manual" {@attach onTop} role="status" aria-live="polite">
   {#each toasts as toast (toast.id)}
     <div class={{ bad: toast.tone === "bad" }}>
       <span>{toast.text}</span>
@@ -22,12 +29,20 @@
   .toasts {
     position: fixed;
     inset-inline: 0;
+    top: auto;
     bottom: 96px;
-    z-index: 80;
-    display: grid;
+    width: auto;
+    margin: 0;
+    padding: 0 0 12px;
+    border: 0;
+    background: none;
+    overflow: visible;
     justify-items: center;
     gap: 8px;
     pointer-events: none;
+  }
+  .toasts:popover-open {
+    display: grid;
   }
   div > div {
     display: flex;

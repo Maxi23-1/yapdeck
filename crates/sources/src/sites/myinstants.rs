@@ -17,7 +17,6 @@ impl Site for MyInstants {
         SourceInfo {
             id: SourceId::MyInstants,
             name: NAME,
-            needs_tools: false,
             has_trending: true,
         }
     }

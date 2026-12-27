@@ -7,12 +7,11 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "lowercase")]
 pub enum SourceId {
     YouTube,
+    YouTubeMusic,
     SoundCloud,
+    Deezer,
     MyInstants,
     Voicemod,
-    Archive,
-    Wikimedia,
-    Bbc,
     Link,
 }
 
@@ -21,8 +20,6 @@ pub enum SourceId {
 pub struct SourceInfo {
     pub id: SourceId,
     pub name: &'static str,
-    /// Needs yt-dlp, see `Sources::install_tools`.
-    pub needs_tools: bool,
     pub has_trending: bool,
 }
 

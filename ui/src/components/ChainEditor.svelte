@@ -14,6 +14,7 @@
     onchange,
     onparam,
     ontoggle,
+    inviting = false,
   }: {
     chain: EffectConfig[];
     /** Effects were added, removed or moved. */
@@ -21,6 +22,8 @@
     /** `done` is false while a slider is still being dragged. */
     onparam: (effect: number, param: string, value: number, done: boolean) => void;
     ontoggle: (effect: number, on: boolean) => void;
+    /** Lays all effects out while there is none yet, for whoever has never made a voice. */
+    inviting?: boolean;
   } = $props();
 
   const GROUPS: Record<string, IconName> = {
@@ -51,8 +54,8 @@
     onchange([...chain, { kind, enabled: true, params }]);
   }
 
-  function addMenu(): MenuItem[] {
-    return Object.entries(GROUPS)
+  const groups = $derived(
+    Object.entries(GROUPS)
       .map(([group, icon]) => ({
         label: maybe(`group.${group}`, group),
         icon,
@@ -60,8 +63,9 @@
           .filter((effect) => effect.group === group)
           .map((effect) => ({ label: effectName(effect.kind), run: () => add(effect.kind) })),
       }))
-      .filter((group) => group.items.length);
-  }
+      .filter((group) => group.items.length),
+  );
+  const addMenu = (): MenuItem[] => groups;
 
   function move(from: number, to: number) {
     if (to < 0 || to >= chain.length || from === to) return;
@@ -94,60 +98,101 @@
   }
 </script>
 
-<div class="chain">
-  {#each chain as effect, index (index)}
-    {const info = $derived(spec(effect.kind))}
-    <article class={{ off: !effect.enabled, dragged: dragged === index }} data-effect={index}>
-      <header>
-        <button
-          class="grip"
-          aria-label={t("chain.move", { name: effectName(effect.kind) })}
-          onpointerdown={(event) => grab(index, event)}
-          onkeydown={(event) => {
-            if (event.key === "ArrowLeft" || event.key === "ArrowUp") move(index, index - 1);
-            if (event.key === "ArrowRight" || event.key === "ArrowDown") move(index, index + 1);
-          }}><Icon name="grip" size={17} /></button
-        >
-        <h3 class="grow clip" title={info?.about}>{effectName(effect.kind)}</h3>
-        <button class="remove" aria-label={t("chain.remove", { name: effectName(effect.kind) })} onclick={() => onchange(chain.filter((_, at) => at !== index))}>
-          <Icon name="close" size={15} />
-        </button>
-        <Toggle on={effect.enabled} label={effectName(effect.kind)} onchange={(on) => ontoggle(index, on)} />
-      </header>
-      {#each info?.params ?? [] as param (param.id)}
-        {const value = $derived(read(effect, param))}
-        <div class="param">
-          {#if param.choices.length}
-            <span class="name">{paramName(param)}</span>
-            <Select
-              label={paramName(param)}
-              value={Math.round(value)}
-              options={param.choices.map((choice, at) => ({ value: at, label: maybe(`choice.${choice}`, choice) }))}
-              onchange={(next) => onparam(index, param.id, next, true)}
-            />
-          {:else}
-            <span class="name">{paramName(param)}<b class="num">{show(param, value)}</b></span>
-            <Slider
-              label={paramName(param)}
-              text={show(param, value)}
-              {value}
-              min={param.min}
-              max={param.max}
-              step={param.step}
-              log={param.scale === "log"}
-              reset={param.default}
-              oninput={(next) => onparam(index, param.id, next, false)}
-              onchange={(next) => onparam(index, param.id, next, true)}
-            />
-          {/if}
-        </div>
-      {/each}
-    </article>
-  {/each}
-  <button class="add" onclick={(event) => openMenu(event, addMenu)}><Icon name="plus" size={22} />{t("chain.add")}</button>
-</div>
+{#if inviting && !chain.length}
+  <div class="all">
+    {#each groups as group (group.icon)}
+      <div>
+        <h3><Icon name={group.icon} size={17} />{group.label}</h3>
+        {#each group.items as effect, at (at)}<button class="chip" onclick={effect.run}><Icon name="plus" size={14} />{effect.label}</button>{/each}
+      </div>
+    {/each}
+  </div>
+{:else}
+  <div class="chain">
+    {#each chain as effect, index (index)}
+      {const info = $derived(spec(effect.kind))}
+      <article class={{ off: !effect.enabled, dragged: dragged === index }} data-effect={index}>
+        <header>
+          <button
+            class="grip"
+            aria-label={t("chain.move", { name: effectName(effect.kind) })}
+            onpointerdown={(event) => grab(index, event)}
+            onkeydown={(event) => {
+              if (event.key === "ArrowLeft" || event.key === "ArrowUp") move(index, index - 1);
+              if (event.key === "ArrowRight" || event.key === "ArrowDown") move(index, index + 1);
+            }}><Icon name="grip" size={17} /></button
+          >
+          <h3 class="grow clip" title={info?.about}>{effectName(effect.kind)}</h3>
+          <button class="remove" aria-label={t("chain.remove", { name: effectName(effect.kind) })} onclick={() => onchange(chain.filter((_, at) => at !== index))}>
+            <Icon name="close" size={15} />
+          </button>
+          <Toggle on={effect.enabled} label={effectName(effect.kind)} onchange={(on) => ontoggle(index, on)} />
+        </header>
+        {#each info?.params ?? [] as param (param.id)}
+          {const value = $derived(read(effect, param))}
+          <div class="param">
+            {#if param.choices.length}
+              <span class="name">{paramName(param)}</span>
+              <Select
+                label={paramName(param)}
+                value={Math.round(value)}
+                options={param.choices.map((choice, at) => ({ value: at, label: maybe(`choice.${choice}`, choice) }))}
+                onchange={(next) => onparam(index, param.id, next, true)}
+              />
+            {:else}
+              <span class="name">{paramName(param)}<b class="num">{show(param, value)}</b></span>
+              <Slider
+                label={paramName(param)}
+                text={show(param, value)}
+                {value}
+                min={param.min}
+                max={param.max}
+                step={param.step}
+                log={param.scale === "log"}
+                reset={param.default}
+                oninput={(next) => onparam(index, param.id, next, false)}
+                onchange={(next) => onparam(index, param.id, next, true)}
+              />
+            {/if}
+          </div>
+        {/each}
+      </article>
+    {/each}
+    <button class="add" onclick={(event) => openMenu(event, addMenu)}><Icon name="plus" size={22} />{t("chain.add")}</button>
+  </div>
+{/if}
 
 <style>
+  .all {
+    columns: 250px;
+    column-gap: 12px;
+  }
+  .all div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    break-inside: avoid;
+    margin-bottom: 12px;
+    padding: 14px 16px 16px;
+    border-radius: 18px;
+    background: var(--card, var(--raised));
+  }
+  .all h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    margin-bottom: 4px;
+  }
+  .all .chip {
+    gap: 6px;
+    padding: 0 12px 0 9px;
+    background: var(--hover);
+  }
+  .all .chip:hover {
+    background: var(--solid);
+    color: var(--on-solid);
+  }
   .chain {
     columns: 250px;
     column-gap: 12px;

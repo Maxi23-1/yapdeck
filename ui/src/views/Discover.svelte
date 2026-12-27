@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import type { AppError, SoundHit, SourceId, SourceInfo } from "../lib/api";
+  import type { AppError, Draft, SoundHit, SourceId, SourceInfo } from "../lib/api";
   import { call } from "../lib/bridge";
   import { clock, t } from "../lib/i18n.svelte";
   import { PALETTE, hashColor } from "../lib/palette";
@@ -9,7 +9,7 @@
   import ToolsCard from "../components/ToolsCard.svelte";
 
   const COLORS: Record<SourceId, number> = {
-    youtube: 0, soundcloud: 1, myinstants: 2, voicemod: 6, archive: 11, wikimedia: 7, bbc: 9, link: 3,
+    youtube: 0, soundcloud: 1, myinstants: 2, voicemod: 6, youtubemusic: 9, deezer: 7, link: 3,
   };
 
   let sources = $state.raw<SourceInfo[]>([]);
@@ -24,6 +24,8 @@
   let resolving = $state(false);
   let busy = $state<Record<string, "try" | "edit" | "add" | "done">>({});
   let request = 0;
+  /** Sounds that were tried out, so that adding one does not download it again. */
+  const tried = new Map<string, Draft>();
 
   const info = $derived(sources.find((item) => item.id === source));
   const isLink = $derived(/^(https?:\/\/|www\.)\S+$/i.test(query.trim()) || /^[\w-]+\.(com|be|link)\/\S+$/i.test(query.trim()));
@@ -75,7 +77,7 @@
   async function openLink() {
     if (resolving) return;
     resolving = true;
-    const found = await attempt(call("resolve_link", { url: query.trim() }));
+    const found = await attempt(orTools(call("resolve_link", { url: query.trim() }), openLink));
     resolving = false;
     if (!found) return;
     query = "";
@@ -84,29 +86,57 @@
     else app.sheet = { type: "import", source: found };
   }
 
+  /** Offers the missing download instead of only saying that there is one, and then goes on. */
+  async function orTools<T>(work: Promise<T>, retry: () => void): Promise<T> {
+    try {
+      return await work;
+    } catch (error) {
+      if ((error as AppError)?.kind !== "needsTools") throw error;
+      app.sheet = { type: "tools", retry };
+      throw { kind: "declined" } satisfies AppError;
+    }
+  }
+
+  async function fetchDraft(hit: SoundHit): Promise<Draft> {
+    const known = tried.get(keyOf(hit));
+    if (known) return known;
+    const draft = await call("draft_from_hit", { hit });
+    tried.set(keyOf(hit), draft);
+    return draft;
+  }
+
+  /** The editor and the library take a draft over, so it cannot be used again. */
+  async function takeDraft(hit: SoundHit): Promise<Draft> {
+    const draft = await fetchDraft(hit);
+    tried.delete(keyOf(hit));
+    return draft;
+  }
+
   async function run(hit: SoundHit, step: "try" | "edit" | "add", work: () => Promise<unknown>) {
     const key = keyOf(hit);
     if (busy[key] && busy[key] !== "done") return;
     busy[key] = step;
-    const result = await attempt(work().then(() => true));
+    const again = () => void run(hit, step, work);
+    const result = await attempt(orTools(work().then(() => true), again));
     if (result && step === "add") busy[key] = "done";
     else delete busy[key];
   }
 
   const tryOnce = (hit: SoundHit) =>
     run(hit, "try", async () => {
-      const draft = await call("draft_from_hit", { hit });
+      const draft = await fetchDraft(hit);
       await call("play_draft", { id: draft.id, toOthers: app.settings.route !== "off" });
     });
 
   const edit = (hit: SoundHit) =>
     run(hit, "edit", async () => {
-      app.sheet = { type: "draft", draft: await call("draft_from_hit", { hit }) };
+      app.sheet = { type: "draft", draft: await takeDraft(hit) };
     });
 
   const add = (hit: SoundHit) =>
     run(hit, "add", async () => {
-      const sound = await call("add_hit", { hit, options: {} });
+      const { id } = await takeDraft(hit);
+      const sound = await call("add_draft", { id, options: {} });
       toast(t("sounds.added", { title: sound.title }));
     });
 

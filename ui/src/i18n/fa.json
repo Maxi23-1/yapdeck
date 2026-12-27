@@ -7,6 +7,11 @@
   "window.maximize": "بزرگ کردن",
   "window.close": "بستن",
   "update.ready": "به‌روزرسانی آماده است",
+  "update.title": "Yapdeck {version} منتشر شد",
+  "update.about": "چند ثانیه طول می‌کشد. صداها و تنظیماتتان سر جای خود می‌مانند.",
+  "update.working": "در حال به‌روزرسانی. Yapdeck خودش بسته و دوباره باز می‌شود.",
+  "update.now": "هم‌اکنون به‌روزرسانی",
+  "update.later": "بعداً",
 
   "action.back": "برگشت",
   "action.cancel": "لغو",
@@ -107,6 +112,7 @@
   "collection.random": "پخش یکی به تصادف",
   "collection.hotkey": "کلید میانبر برای یک صدای تصادفی",
   "collection.delete": "حذف مجموعه",
+  "collection.remove": "حذف از {name}",
 
   "dock.more_one": "و {count} مورد دیگر",
   "dock.more_other": "و {count} مورد دیگر",
@@ -175,7 +181,7 @@
   "discover.added": "در صداهایت است",
 
   "tools.title": "یک دانلود لازم است",
-  "tools.about": "YouTube، SoundCloud و فهرست‌های پخش به yt-dlp نیاز دارند، یک دانلودکننده رایگان و متن‌باز. Yapdeck آن را یک بار از سایت رسمی‌اش می‌گیرد و به‌روز نگه می‌دارد.",
+  "tools.about": "yt-dlp لازم است، یک دانلودکننده رایگان و متن‌باز. Yapdeck آن را یک بار از صفحه رسمی‌اش می‌گیرد و به‌روز نگه می‌دارد.",
   "tools.install": "دانلودش کن",
 
   "add.title": "افزودن صدا",

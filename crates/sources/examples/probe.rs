@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! cargo run -p yapdeck-sources --example probe -- search youtube air horn
-//! cargo run -p yapdeck-sources --example probe -- fetch bbc thunder
+//! cargo run -p yapdeck-sources --example probe -- fetch soundcloud thunder
 //! cargo run -p yapdeck-sources --example probe -- resolve https://...
 //! ```
 //!

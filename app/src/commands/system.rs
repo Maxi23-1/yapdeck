@@ -31,6 +31,7 @@ pub struct Boot {
     devices: DeviceList,
     mic: MicStatus,
     voice: VoiceState,
+    update: Option<Available>,
 }
 
 #[command]
@@ -53,6 +54,7 @@ pub async fn boot(handle: AppHandle) -> Result<Boot> {
             devices: app.mic.devices(),
             mic: app.mic_status(),
             voice: app.voice_state(),
+            update: app.updates.found(),
         })
     })
     .await

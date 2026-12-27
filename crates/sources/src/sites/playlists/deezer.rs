@@ -1,19 +1,87 @@
+//! Charts, search and playlists. Its audio is encrypted, so songs are taken from elsewhere.
+
 use reqwest::Url;
 use serde_json::Value;
 
 use super::super::{
-    host_is, list_at, number_at, text_at, with_query, Context, Counter, LinkReader, Task,
+    find_song, host_is, list_at, locate, number_at, text_at, with_query, Audio, Context, Counter,
+    LinkReader, Site, Task,
 };
 use super::kind_and_id;
-use crate::{ImportTrack, LinkImport, SourceError};
+use crate::{ImportTrack, LinkImport, SearchPage, SoundHit, SourceError, SourceId, SourceInfo};
 
 const NAME: &str = "Deezer";
 const API: &str = "https://api.deezer.com";
 const KINDS: [&str; 3] = ["playlist", "album", "track"];
 const PAGE_SIZE: usize = 100;
 const MAX_TRACKS: usize = 2000;
+const RESULTS: usize = 40;
 
 pub(in super::super) struct Deezer;
+
+impl Site for Deezer {
+    fn info(&self) -> SourceInfo {
+        SourceInfo {
+            id: SourceId::Deezer,
+            name: NAME,
+            has_trending: true,
+        }
+    }
+
+    fn search<'a>(&'a self, ctx: &'a Context, query: &'a str, page: u32) -> Task<'a, SearchPage> {
+        Box::pin(songs(ctx, "search", Some(query), page))
+    }
+
+    fn trending<'a>(&'a self, ctx: &'a Context, page: u32) -> Task<'a, SearchPage> {
+        Box::pin(songs(ctx, "chart/0/tracks", None, page))
+    }
+
+    fn locate<'a>(&'a self, ctx: &'a Context, hit: &'a SoundHit) -> Task<'a, Audio> {
+        Box::pin(async move {
+            let track = ImportTrack {
+                hit: None,
+                ..hit.clone().into()
+            };
+            let found = find_song(ctx, &track).await?.into_iter().next();
+            let found = found.ok_or(SourceError::NotFound)?;
+            locate(ctx, &found.hit).await
+        })
+    }
+}
+
+async fn songs(
+    ctx: &Context,
+    path: &str,
+    search: Option<&str>,
+    page: u32,
+) -> Result<SearchPage, SourceError> {
+    let index = ((page as usize - 1) * RESULTS).to_string();
+    let limit = RESULTS.to_string();
+    let mut query = vec![("index", index.as_str()), ("limit", limit.as_str())];
+    query.extend(search.map(|text| ("q", text)));
+    let answer = call(ctx, path, &query).await?;
+    let hits: Vec<_> = list_at(&answer, "/data")
+        .iter()
+        .filter_map(parse_hit)
+        .collect();
+    let next = (!hits.is_empty() && answer["next"].is_string()).then_some(page + 1);
+    Ok(SearchPage { hits, next })
+}
+
+fn parse_hit(song: &Value) -> Option<SoundHit> {
+    let track = parse_track(song, None)?;
+    Some(SoundHit {
+        source: SourceId::Deezer,
+        id: song["id"].as_u64()?.to_string(),
+        title: track.title,
+        author: track.artist,
+        duration: track.duration,
+        page_url: text_at(song, "/link")?,
+        audio_url: None,
+        thumbnail: track.thumbnail,
+        license: None,
+    })
+}
 
 impl LinkReader for Deezer {
     fn accepts(&self, url: &Url) -> bool {
@@ -114,6 +182,10 @@ mod tests {
         let track = json!({ "title": "Song", "artist": { "name": "A" }, "duration": 180 });
         let track = parse_track(&track, Some("cover")).unwrap();
         assert_eq!(track.duration, Some(180.0));
+        let song = json!({ "id": 7, "title": "Song", "artist": { "name": "A" }, "duration": 180,
+                           "link": "https://www.deezer.com/track/7" });
+        let hit = parse_hit(&song).unwrap();
+        assert_eq!((hit.id.as_str(), hit.author.as_deref()), ("7", Some("A")));
         assert_eq!(track.thumbnail.as_deref(), Some("cover"));
         assert_eq!(
             check(json!({ "error": { "code": 4 } })),

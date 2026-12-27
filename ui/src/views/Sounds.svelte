@@ -129,6 +129,14 @@
     ];
   }
 
+  /** Takes sounds out of the collection on screen, or out of the only one they are in. */
+  function removalItems(sounds: Sound[]): MenuItem[] {
+    const only = sounds.length === 1 && sounds[0].collections.length === 1 ? app.collectionById.get(sounds[0].collections[0]) : null;
+    const from = collection ?? only;
+    if (!from || !sounds.some((sound) => sound.collections.includes(from.id))) return [];
+    return [{ label: t("collection.remove", { name: from.name }), icon: "folderOut", run: () => assign(sounds.map((sound) => sound.id), from, false) }];
+  }
+
   const MODES: [PlayMode, Key][] = [
     ["restart", "mode.restart"],
     ["toggle", "mode.toggle"],
@@ -148,7 +156,8 @@
         icon: now.favorite ? "heartFull" : "heart",
         run: () => patchSound(sound.id, { favorite: !now.favorite }),
       },
-      { label: t("sound.collections"), icon: "folder", items: collectionItems([sound.id]) },
+      { label: t("sound.collections"), icon: "folder", items: () => collectionItems([sound.id]) },
+      ...removalItems([now]),
       {
         label: t("sound.mode"),
         icon: "loop",
@@ -167,7 +176,8 @@
   function selectionMenu(): MenuItem[] {
     const ids = [...selected];
     return [
-      { label: t("sound.collections"), icon: "folder", items: collectionItems(ids) },
+      { label: t("sound.collections"), icon: "folder", items: () => collectionItems(ids) },
+      ...removalItems(ids.map((id) => app.byId.get(id)).filter((sound) => !!sound)),
       { label: t("sound.favorite"), icon: "heart", run: () => attempt(call("update_sounds", { ids, patch: { favorite: true } })) },
       { label: t("action.export"), icon: "upload", run: () => exportSounds(ids) },
       { label: t("action.delete"), icon: "trash", danger: true, divided: true, run: () => removal(ids) },

@@ -1,21 +1,32 @@
 use crate::{
     app::{self, App},
     error::{AppError, Result},
+    util::lock,
 };
 use serde::Serialize;
-use std::time::Duration;
+use std::{sync::Mutex, time::Duration};
 use tauri::AppHandle;
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 /// Stands in `tauri.conf.json` until releases are signed.
 const NO_KEY: &str = "REPLACE_WITH_UPDATER_PUBLIC_KEY";
 const FIRST_LOOK: Duration = Duration::from_secs(20);
-const EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Available {
     version: String,
     notes: String,
+}
+
+/// What the last look found. Kept because the window is closed most of the time.
+#[derive(Default)]
+pub struct Updates(Mutex<Option<Available>>);
+
+impl Updates {
+    pub fn found(&self) -> Option<Available> {
+        lock(&self.0).clone()
+    }
 }
 
 impl From<&Update> for Available {
@@ -49,19 +60,32 @@ async fn find(handle: &AppHandle) -> Result<Option<Update>> {
 }
 
 pub async fn check(handle: &AppHandle) -> Result<Option<Available>> {
-    Ok(find(handle).await?.as_ref().map(Available::from))
+    let found = find(handle).await?.as_ref().map(Available::from);
+    app::with(handle, |app| {
+        *lock(&app.updates.0) = found.clone();
+        app.announce_update();
+    });
+    Ok(found)
 }
 
 pub async fn install(handle: &AppHandle) -> Result<()> {
     let update = find(handle).await?.ok_or_else(AppError::not_found)?;
+    let mut done = 0;
+    let progress = |more: usize, total: Option<u64>| {
+        done += more as u64;
+        if let Some(total) = total.filter(|total| *total > 0) {
+            let fraction = done as f32 / total as f32;
+            app::with(handle, |app| app.announce_updating(fraction));
+        }
+    };
     update
-        .download_and_install(|_, _| (), || ())
+        .download_and_install(progress, || ())
         .await
         .map_err(AppError::other)?;
     handle.restart()
 }
 
-/// Looks once a day while the user wants that.
+/// Looks a few times a day while the user wants that.
 pub fn watch(handle: AppHandle) {
     if !is_configured(&handle) {
         return;
@@ -70,9 +94,9 @@ pub fn watch(handle: AppHandle) {
         tokio::time::sleep(FIRST_LOOK).await;
         loop {
             let wanted = app::with(&handle, |app| app.settings().check_updates);
-            // Without a connection there will be another chance tomorrow.
-            if let (true, Ok(Some(update))) = (wanted, check(&handle).await) {
-                app::with(&handle, |app| app.announce_update(update));
+            // Without a connection there will be another chance later.
+            if wanted {
+                let _ = check(&handle).await;
             }
             tokio::time::sleep(EVERY).await;
         }

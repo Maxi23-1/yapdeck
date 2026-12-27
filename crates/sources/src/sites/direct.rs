@@ -16,7 +16,10 @@ const EXTENSIONS: [&str; 10] = [
 pub(super) fn locate(hit: &SoundHit) -> Result<Audio, SourceError> {
     match &hit.audio_url {
         Some(link) => Ok(Audio::Http(parse_public(link)?)),
-        None => Ok(Audio::YtDlp(parse_public(&hit.page_url)?)),
+        None => Ok(Audio::YtDlp {
+            page: parse_public(&hit.page_url)?,
+            because: None,
+        }),
     }
 }
 
@@ -83,7 +86,7 @@ fn file(url: &Url) -> SoundHit {
     }
 }
 
-async fn with_ytdlp(
+pub(super) async fn with_ytdlp(
     ctx: &Context,
     url: &Url,
     found: Counter<'_>,

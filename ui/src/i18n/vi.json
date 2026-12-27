@@ -7,6 +7,11 @@
   "window.maximize": "Phóng to",
   "window.close": "Đóng",
   "update.ready": "Đã có bản cập nhật",
+  "update.title": "Yapdeck {version} đã có",
+  "update.about": "Chỉ mất vài giây. Âm thanh và cài đặt của bạn vẫn giữ nguyên.",
+  "update.working": "Đang cập nhật. Yapdeck sẽ tự đóng và mở lại.",
+  "update.now": "Cập nhật ngay",
+  "update.later": "Để sau",
 
   "action.back": "Quay lại",
   "action.cancel": "Hủy",
@@ -103,6 +108,7 @@
   "collection.random": "Phát một cái ngẫu nhiên",
   "collection.hotkey": "Phím tắt cho âm thanh ngẫu nhiên",
   "collection.delete": "Xóa bộ sưu tập",
+  "collection.remove": "Gỡ khỏi {name}",
 
   "dock.more_other": "và {count} cái nữa",
   "volume.me": "Âm thanh, cho bạn",
@@ -169,7 +175,7 @@
   "discover.added": "Đã có trong âm thanh của bạn",
 
   "tools.title": "Cần tải thêm một tệp",
-  "tools.about": "YouTube, SoundCloud và danh sách phát cần yt-dlp, một công cụ tải miễn phí và mã nguồn mở. Yapdeck sẽ tải nó một lần từ trang chính thức và giữ nó luôn cập nhật.",
+  "tools.about": "Cần yt-dlp, một công cụ tải miễn phí và mã nguồn mở. Yapdeck sẽ tải nó một lần từ trang chính thức và giữ nó luôn cập nhật.",
   "tools.install": "Tải về",
 
   "add.title": "Thêm âm thanh",

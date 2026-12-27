@@ -7,6 +7,11 @@
   "window.maximize": "最大化",
   "window.close": "閉じる",
   "update.ready": "アップデートの準備ができました",
+  "update.title": "Yapdeck {version} が登場しました",
+  "update.about": "数秒で終わります。サウンドと設定はそのまま残ります。",
+  "update.working": "アップデート中です。Yapdeckは自動で閉じて、再び開きます。",
+  "update.now": "今すぐアップデート",
+  "update.later": "あとで",
 
   "action.back": "戻る",
   "action.cancel": "キャンセル",
@@ -103,6 +108,7 @@
   "collection.random": "ランダムに1つ再生",
   "collection.hotkey": "ランダム再生のホットキー",
   "collection.delete": "コレクションを削除",
+  "collection.remove": "{name} から外す",
 
   "dock.more_other": "ほか{count}件",
   "volume.me": "サウンド（自分に）",
@@ -169,7 +175,7 @@
   "discover.added": "サウンドに追加済み",
 
   "tools.title": "ダウンロードが1つ必要です",
-  "tools.about": "YouTube、SoundCloud、プレイリストには、無料のオープンソースのダウンローダー yt-dlp が必要です。Yapdeckは公式サイトから一度だけ取得し、最新の状態に保ちます。",
+  "tools.about": "yt-dlp が必要です。無料のオープンソースのダウンローダーです。Yapdeckは公式サイトから一度だけ取得し、最新の状態に保ちます。",
   "tools.install": "ダウンロード",
 
   "add.title": "サウンドを追加",

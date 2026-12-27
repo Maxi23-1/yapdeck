@@ -7,6 +7,11 @@
   "window.maximize": "बड़ा करें",
   "window.close": "बंद करें",
   "update.ready": "अपडेट तैयार है",
+  "update.title": "Yapdeck {version} आ गया है",
+  "update.about": "इसमें कुछ सेकंड लगते हैं। आपकी आवाज़ें और सेटिंग्स जैसी हैं, वैसी ही रहेंगी।",
+  "update.working": "अपडेट हो रहा है। Yapdeck अपने-आप बंद होकर फिर से खुल जाएगा।",
+  "update.now": "अभी अपडेट करें",
+  "update.later": "बाद में",
 
   "action.back": "वापस",
   "action.cancel": "रद्द करें",
@@ -107,6 +112,7 @@
   "collection.random": "कोई एक बजाएँ",
   "collection.hotkey": "किसी यादृच्छिक आवाज़ की शॉर्टकट कुंजी",
   "collection.delete": "संग्रह हटाएँ",
+  "collection.remove": "{name} से हटाएँ",
 
   "dock.more_one": "और {count} और",
   "dock.more_other": "और {count} और",
@@ -175,7 +181,7 @@
   "discover.added": "तुम्हारी आवाज़ों में है",
 
   "tools.title": "एक डाउनलोड चाहिए",
-  "tools.about": "YouTube, SoundCloud और प्लेलिस्ट के लिए yt-dlp चाहिए, जो एक मुफ़्त और खुला स्रोत डाउनलोडर है। Yapdeck उसे एक बार उसकी आधिकारिक साइट से लेगा और अपडेट रखेगा।",
+  "tools.about": "इसके लिए yt-dlp चाहिए, जो एक मुफ़्त और खुला स्रोत डाउनलोडर है। Yapdeck उसे एक बार उसकी आधिकारिक साइट से लेगा और अपडेट रखेगा।",
   "tools.install": "डाउनलोड करें",
 
   "add.title": "आवाज़ें जोड़ें",

@@ -4,6 +4,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use futures_util::{stream, StreamExt, TryStreamExt};
 use reqwest::header::{ACCEPT_LANGUAGE, CONTENT_TYPE};
 use reqwest::{redirect, Client, RequestBuilder, Url};
 use serde_json::Value;
@@ -25,7 +26,7 @@ const READ_TIMEOUT: Duration = Duration::from_secs(20);
 /// Page and API requests; downloads are only bound by `READ_TIMEOUT`.
 const PAGE_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_PAGE_BYTES: u64 = 16 * 1024 * 1024;
-const MAX_REQUESTS_PER_HOST: usize = 4;
+const MAX_REQUESTS_PER_HOST: usize = 6;
 const RETRY_DELAYS: [Duration; 2] = [Duration::from_millis(400), Duration::from_millis(1200)];
 
 pub(crate) struct Http {
@@ -86,10 +87,10 @@ impl Response {
             .collect())
     }
 
-    async fn bytes(mut self) -> Result<Vec<u8>, SourceError> {
+    async fn bytes(mut self, limit: u64) -> Result<Vec<u8>, SourceError> {
         let mut body = Vec::new();
         while let Some(chunk) = self.inner.chunk().await.map_err(classify)? {
-            if (body.len() + chunk.len()) as u64 > MAX_PAGE_BYTES {
+            if (body.len() + chunk.len()) as u64 > limit {
                 return Err(SourceError::Changed(self.host()));
             }
             body.extend_from_slice(&chunk);
@@ -157,12 +158,49 @@ impl Http {
         parse(url, &body)
     }
 
+    /// Downloads several addresses at once and writes them to `file` one after another.
+    pub async fn save_pieces(
+        &self,
+        urls: &[Url],
+        file: &Path,
+        limit: u64,
+        progress: &(dyn Fn(f32) + Send + Sync),
+    ) -> Result<(), SourceError> {
+        if let [only] = urls {
+            let answer = self.open(only).await?;
+            return answer.save(file, limit, progress).await.map(drop);
+        }
+        let mut output = tokio::io::BufWriter::new(tokio::fs::File::create(file).await?);
+        let pieces: Vec<_> = urls.iter().map(|url| self.piece(url, limit)).collect();
+        let mut pieces = stream::iter(pieces).buffered(MAX_REQUESTS_PER_HOST);
+        let (mut written, mut done) = (0, 0);
+        while let Some(piece) = pieces.try_next().await? {
+            written += piece.len() as u64;
+            if written > limit {
+                return Err(too_large(limit));
+            }
+            output.write_all(&piece).await?;
+            done += 1;
+            progress(done as f32 / urls.len() as f32);
+        }
+        Ok(output.flush().await?)
+    }
+
+    /// Many pieces mean many chances for a dropped connection, so each gets a second try.
+    async fn piece(&self, url: &Url, limit: u64) -> Result<Vec<u8>, SourceError> {
+        let load = || async { self.open(url).await?.bytes(limit).await };
+        match load().await {
+            Err(SourceError::Timeout | SourceError::Other(_)) => load().await,
+            result => result,
+        }
+    }
+
     async fn read(
         &self,
         url: &Url,
         request: impl Fn(&Client) -> RequestBuilder,
     ) -> Result<Vec<u8>, SourceError> {
-        let answer = async { self.send(url, request).await?.bytes().await };
+        let answer = async { self.send(url, request).await?.bytes(MAX_PAGE_BYTES).await };
         tokio::time::timeout(PAGE_TIMEOUT, answer)
             .await
             .map_err(|_| SourceError::Timeout)?

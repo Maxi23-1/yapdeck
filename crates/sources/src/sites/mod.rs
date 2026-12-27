@@ -1,15 +1,13 @@
 //! One module per site. Nothing here is shared between sites except HTTP access and yt-dlp, so
 //! one that changes its layout only breaks itself.
 
-mod archive;
-mod bbc;
 mod direct;
 mod myinstants;
 mod playlists;
 mod soundcloud;
 mod voicemod;
-mod wikimedia;
-mod youtube;
+pub(crate) mod youtube;
+mod youtube_music;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -18,11 +16,13 @@ use std::time::Duration;
 use reqwest::Url;
 use serde_json::Value;
 
+use crate::matching;
 use crate::net::{has_suffix, Cache, Http};
 use crate::tools::Tools;
 use crate::ytdlp::YtDlp;
 use crate::{
-    ImportTrack, LinkImport, LinkKind, SearchPage, SoundHit, SourceError, SourceId, SourceInfo,
+    ImportTrack, LinkImport, LinkKind, Match, SearchPage, SoundHit, SourceError, SourceId,
+    SourceInfo,
 };
 
 pub(crate) type Task<'a, T> = Pin<Box<dyn Future<Output = Result<T, SourceError>> + Send + 'a>>;
@@ -35,11 +35,15 @@ pub(crate) struct Context {
     pub ytdlp: YtDlp,
     /// YouTube only hands out the address of a results page together with the previous page.
     pub continuations: Cache<(String, u32), String>,
+    pub youtube_visitor: youtube::Visitor,
+    pub soundcloud: soundcloud::Session,
 }
 
 impl Context {
     pub fn new(tools: Tools) -> Self {
         Self {
+            youtube_visitor: Default::default(),
+            soundcloud: soundcloud::Session::new(tools.cache_dir()),
             http: Http::new(),
             ytdlp: YtDlp::new(tools),
             continuations: Cache::new(64, Duration::from_secs(900)),
@@ -50,7 +54,18 @@ impl Context {
 /// Where the audio of a hit can be had.
 pub(crate) enum Audio {
     Http(Url),
-    YtDlp(Url),
+    /// The site's own files, to be joined in this order. yt-dlp gets `page` if that fails.
+    Pieces {
+        urls: Vec<Url>,
+        page: Url,
+        /// Who YouTube gave them to, see `youtube::audio_for_another`.
+        visitor: Option<String>,
+    },
+    /// `because` is why the site could not be asked directly.
+    YtDlp {
+        page: Url,
+        because: Option<SourceError>,
+    },
 }
 
 /// A place that can be searched.
@@ -83,24 +98,23 @@ pub(crate) trait LinkReader: Send + Sync {
     ) -> Task<'a, LinkImport>;
 }
 
-const SITES: [&dyn Site; 7] = [
+/// Confidence that makes looking for a better match unnecessary.
+const SURE: f32 = 0.6;
+
+const SITES: [&dyn Site; 6] = [
     &youtube::YouTube,
+    &youtube_music::YouTubeMusic,
     &myinstants::MyInstants,
-    &voicemod::Voicemod,
     &soundcloud::SoundCloud,
-    &bbc::Bbc,
-    &wikimedia::Wikimedia,
-    &archive::Archive,
+    &playlists::Deezer,
+    &voicemod::Voicemod,
 ];
 
-const LINK_READERS: [&dyn LinkReader; 11] = [
+const LINK_READERS: [&dyn LinkReader; 8] = [
     &youtube::YouTube,
     &soundcloud::SoundCloud,
     &myinstants::MyInstants,
     &voicemod::Voicemod,
-    &bbc::Bbc,
-    &wikimedia::Wikimedia,
-    &archive::Archive,
     &playlists::Spotify,
     &playlists::Deezer,
     &playlists::AppleMusic,
@@ -119,6 +133,32 @@ pub(crate) async fn locate(ctx: &Context, hit: &SoundHit) -> Result<Audio, Sourc
     match site(hit.source) {
         Some(site) => site.locate(ctx, hit).await,
         None => direct::locate(hit),
+    }
+}
+
+async fn rank_on(
+    site: &dyn Site,
+    ctx: &Context,
+    track: &ImportTrack,
+) -> Result<Vec<Match>, SourceError> {
+    let query = matching::search_query(track);
+    let found = site.search(ctx, &query, 1).await?;
+    Ok(matching::rank(track, found.hits))
+}
+
+/// Audio for a song known only by name, best first.
+pub(crate) async fn find_song(
+    ctx: &Context,
+    track: &ImportTrack,
+) -> Result<Vec<Match>, SourceError> {
+    match rank_on(&youtube_music::YouTubeMusic, ctx, track).await {
+        Ok(songs) if songs.first().is_some_and(|it| it.confidence >= SURE) => Ok(songs),
+        Err(SourceError::Offline) => Err(SourceError::Offline),
+        // Remixes, covers and sound effects are often only there as videos.
+        songs => match rank_on(&youtube::YouTube, ctx, track).await {
+            Ok(videos) if !videos.is_empty() => Ok(videos),
+            videos => songs.or(videos),
+        },
     }
 }
 
@@ -178,6 +218,12 @@ fn with_query(base: &str, query: &[(&str, &str)]) -> Url {
 /// True when the link belongs to `domain` or one of its subdomains.
 fn host_is(url: &Url, domain: &str) -> bool {
     has_suffix(url.host_str().unwrap_or_default(), domain)
+}
+
+/// True when another way of asking the same site cannot help.
+fn is_final(error: &SourceError) -> bool {
+    use SourceError::*;
+    matches!(error, Offline | Timeout | NotFound | Unsupported(_))
 }
 
 /// Path parts without empty ones, so trailing slashes do not matter.

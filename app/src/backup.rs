@@ -136,7 +136,6 @@ impl App {
         lock(&self.voices).merge(voices);
         self.library_changed();
         self.voices_changed();
-        self.announce_library();
         self.remote.mark(crate::remote::Topic::Everything);
         Ok(())
     }

@@ -14,7 +14,7 @@ use crate::{
     store::{self, Document, Saver},
     talk,
     tray::Tray,
-    updates,
+    updates::{self, Updates},
     util::{lock, Id},
     voices::LiveVoice,
     window::{self, WindowState},
@@ -56,6 +56,7 @@ pub struct App {
     pub remote: Remote,
     pub tray: Tray,
     pub window: WindowState,
+    pub updates: Updates,
     sources: OnceLock<Sources>,
 }
 
@@ -107,6 +108,7 @@ impl App {
             remote: Remote::default(),
             tray: Tray::default(),
             window: WindowState::default(),
+            updates: Updates::default(),
             sources: OnceLock::new(),
         })
     }

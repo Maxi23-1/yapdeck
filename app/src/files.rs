@@ -132,12 +132,20 @@ impl App {
             sound.collections.retain(|id| known.contains(id));
             library.sounds.push(sound.clone());
         }
-        self.library_changed();
+        // Only the new sound: an import adds hundreds.
+        self.library_touched();
+        self.announce_sound(&sound);
         Ok(sound)
     }
 
-    /// Call after changing the library. The window is told separately, if it does not know yet.
+    /// Call after changing the library.
     pub fn library_changed(&self) {
+        self.library_touched();
+        self.announce_library();
+    }
+
+    /// The same for changes that the window hears of in another way.
+    fn library_touched(&self) {
         self.saver.mark(Document::Library);
         self.refresh_hotkeys();
         self.remote.mark(Topic::Library);
@@ -177,7 +185,10 @@ impl App {
                     .set_sound_gain(&sound.id, sound_gain(sound, &settings));
             }
         }
-        self.library_changed();
+        self.library_touched();
+        for sound in &changed {
+            self.announce_sound(sound);
+        }
         Ok(changed)
     }
 
@@ -242,7 +253,8 @@ impl App {
             sound.edit = edit;
             sound.clone()
         };
-        self.library_changed();
+        self.library_touched();
+        self.announce_sound(&changed);
         Ok(changed)
     }
 
@@ -287,7 +299,6 @@ impl App {
             }
         }
         self.library_changed();
-        self.announce_library();
     }
 
     fn move_files(&self, sound: &Sound, from: &Path, to: &Path) {

@@ -38,7 +38,6 @@ impl App {
         }
     }
 
-    /// The library changed without the window asking for it.
     pub fn announce_library(&self) {
         self.tell_window("library", || {
             let library = lock(&self.library);
@@ -86,7 +85,11 @@ impl App {
         self.tell_window("tools", || progress);
     }
 
-    pub fn announce_update(&self, update: crate::updates::Available) {
-        self.tell_window("update", || update);
+    pub fn announce_update(&self) {
+        self.tell_window("update", || self.updates.found());
+    }
+
+    pub fn announce_updating(&self, progress: f32) {
+        self.tell_window("updating", || progress);
     }
 }

@@ -7,6 +7,11 @@
   "window.maximize": "Розгорнути",
   "window.close": "Закрити",
   "update.ready": "Оновлення готове",
+  "update.title": "Вийшла Yapdeck {version}",
+  "update.about": "Це займе кілька секунд. Ваші звуки й налаштування залишаться без змін.",
+  "update.working": "Оновлення. Yapdeck сам закриється і знову відкриється.",
+  "update.now": "Оновити зараз",
+  "update.later": "Пізніше",
 
   "action.back": "Назад",
   "action.cancel": "Скасувати",
@@ -115,6 +120,7 @@
   "collection.random": "Відтворити випадкову",
   "collection.hotkey": "Гаряча клавіша для випадкового звуку",
   "collection.delete": "Видалити підбірку",
+  "collection.remove": "Прибрати з «{name}»",
 
   "dock.more_one": "і ще {count}",
   "dock.more_few": "і ще {count}",
@@ -187,7 +193,7 @@
   "discover.added": "Уже у твоїх звуках",
 
   "tools.title": "Потрібне одне завантаження",
-  "tools.about": "Для YouTube, SoundCloud і плейлистів потрібен yt-dlp, безкоштовний завантажувач з відкритим кодом. Yapdeck завантажить його один раз з офіційного сайту і оновлюватиме.",
+  "tools.about": "Потрібен yt-dlp, безкоштовний завантажувач з відкритим кодом. Yapdeck завантажить його один раз з офіційного сайту і оновлюватиме.",
   "tools.install": "Завантажити",
 
   "add.title": "Додати звуки",

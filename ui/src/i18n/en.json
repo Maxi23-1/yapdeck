@@ -7,6 +7,11 @@
   "window.maximize": "Maximize",
   "window.close": "Close",
   "update.ready": "Update ready",
+  "update.title": "Yapdeck {version} is here",
+  "update.about": "It takes a few seconds. Your sounds and settings stay as they are.",
+  "update.working": "Updating. Yapdeck closes and opens again by itself.",
+  "update.now": "Update now",
+  "update.later": "Later",
 
   "action.back": "Back",
   "action.cancel": "Cancel",
@@ -107,6 +112,7 @@
   "collection.random": "Play a random one",
   "collection.hotkey": "Hotkey for a random sound",
   "collection.delete": "Delete collection",
+  "collection.remove": "Remove from {name}",
 
   "dock.more_one": "and {count} more",
   "dock.more_other": "and {count} more",
@@ -175,7 +181,7 @@
   "discover.added": "In your sounds",
 
   "tools.title": "One download needed",
-  "tools.about": "YouTube, SoundCloud and playlists need yt-dlp, a free open-source downloader. Yapdeck fetches it once from its official page and keeps it up to date.",
+  "tools.about": "This needs yt-dlp, a free open-source downloader. Yapdeck fetches it once from its official page and keeps it up to date.",
   "tools.install": "Download it",
 
   "add.title": "Add sounds",

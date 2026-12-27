@@ -287,7 +287,7 @@
             <button class="btn" onclick={() => call("open_url", { url: "https://github.com/Maxi23-1/yapdeck" })}><Icon name="external" />GitHub</button>
             <button class="btn" onclick={() => call("open_url", { url: "https://github.com/Maxi23-1/yapdeck/issues/new/choose" })}><Icon name="warning" />{t("about.report")}</button>
             {#if app.update}
-              <button class="btn main" onclick={() => attempt(call("install_update"))}><Icon name="download" />{t("about.install", { version: app.update.version })}</button>
+              <button class="btn main" onclick={() => (app.sheet = { type: "update" })}><Icon name="download" />{t("about.install", { version: app.update.version })}</button>
             {:else}
               <button class="btn" disabled={checked} onclick={checkUpdate}><Icon name="reset" />{checked ? t("about.latest") : t("about.check")}</button>
             {/if}

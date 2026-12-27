@@ -7,6 +7,11 @@
   "window.maximize": "تكبير",
   "window.close": "إغلاق",
   "update.ready": "التحديث جاهز",
+  "update.title": "أصبح Yapdeck {version} متاحًا",
+  "update.about": "يستغرق ذلك بضع ثوانٍ. تبقى أصواتك وإعداداتك كما هي.",
+  "update.working": "جارٍ التحديث. يُغلق Yapdeck ويُعاد فتحه تلقائيًا.",
+  "update.now": "حدّث الآن",
+  "update.later": "لاحقًا",
 
   "action.back": "رجوع",
   "action.cancel": "إلغاء",
@@ -123,6 +128,7 @@
   "collection.random": "شغّل صوتًا عشوائيًا",
   "collection.hotkey": "اختصار لصوت عشوائي",
   "collection.delete": "حذف المجموعة",
+  "collection.remove": "إزالة من {name}",
 
   "dock.more_zero": "و{count} أخرى",
   "dock.more_one": "و{count} أخرى",
@@ -199,7 +205,7 @@
   "discover.added": "موجود في أصواتك",
 
   "tools.title": "مطلوب تنزيل إضافي واحد",
-  "tools.about": "تحتاج YouTube وSoundCloud وقوائم التشغيل إلى yt-dlp، وهو أداة تنزيل مجانية مفتوحة المصدر. سيُنزّلها Yapdeck مرة واحدة من موقعها الرسمي ويحدّثها باستمرار.",
+  "tools.about": "يحتاج yt-dlp، وهو أداة تنزيل مجانية مفتوحة المصدر. يجلبها Yapdeck مرة واحدة من موقعها الرسمي ويبقيها محدّثة.",
   "tools.install": "نزّلها",
 
   "add.title": "أضف أصواتًا",

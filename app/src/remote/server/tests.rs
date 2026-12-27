@@ -73,11 +73,17 @@ fn start() -> Setup {
     let hub = Arc::new(Hub::default());
     hub.set_key("secret");
     let deck = Arc::new(FakeDeck::default());
-    // Asks the system for a free port, then uses it.
-    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = free.local_addr().unwrap();
-    drop(free);
-    let server = Server::start(address, hub.clone(), deck.clone()).unwrap();
+    // Asks the system for a free port, which another program may take before we do.
+    let attempts = std::iter::repeat_with(|| {
+        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = free.local_addr().unwrap();
+        drop(free);
+        Some((
+            address,
+            Server::start(address, hub.clone(), deck.clone()).ok()?,
+        ))
+    });
+    let (address, server) = attempts.take(10).flatten().next().expect("a free port");
     Setup {
         address,
         hub,

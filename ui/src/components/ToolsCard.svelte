@@ -5,7 +5,7 @@
   import { attempt } from "../lib/state.svelte";
   import Icon from "./Icon.svelte";
 
-  let { onready }: { onready: () => void } = $props();
+  let { onready, bare = false }: { onready: () => void; bare?: boolean } = $props();
   let progress = $state<number | null>(null);
 
   onMount(() => {
@@ -21,8 +21,8 @@
   }
 </script>
 
-<div class="card">
-  <h2>{t("tools.title")}</h2>
+<div class={["card", { bare }]}>
+  {#if !bare}<h2>{t("tools.title")}</h2>{/if}
   <p class="dim">{t("tools.about")}</p>
   {#if progress === null}
     <button class="btn main" onclick={install}><Icon name="download" />{t("tools.install")}</button>
@@ -42,6 +42,10 @@
     padding: 24px;
     border-radius: 22px;
     background: var(--pane);
+  }
+  .bare {
+    padding: 0 0 6px;
+    background: none;
   }
   .btn {
     margin-top: 6px;
