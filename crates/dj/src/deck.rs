@@ -215,8 +215,12 @@ impl Deck {
 
     /// Lets what plays now fade out while something else begins.
     fn leave(&mut self) {
-        let left = self.reader.take().filter(|_| self.sounding);
-        if let Some(reader) = left {
+        let Some(reader) = self.reader.take() else { return };
+        if !reader.heard {
+            // Replaced before it began. What fades out goes on doing so.
+            return self.keep(reader);
+        }
+        if self.sounding {
             // Two in a row happen when somebody taps quickly. The older one has faded enough.
             if let Some((old, ..)) = self.leaving.replace((reader, 0, self.speed)) {
                 self.keep(old);

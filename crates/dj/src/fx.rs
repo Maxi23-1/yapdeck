@@ -37,7 +37,8 @@ struct Echo {
     delay: f32,
     low: Frame,
     high: Frame,
-    level: f32,
+    /// Frames since something went round that can be heard.
+    quiet: usize,
 }
 
 impl Echo {
@@ -48,16 +49,15 @@ impl Echo {
             delay: RATE / 2.0,
             low: [0.0; 2],
             high: [0.0; 2],
-            level: 0.0,
+            quiet: LONGEST_ECHO,
         }
     }
 
     fn process(&mut self, input: &[Frame], out: &mut [Frame], delay: f32, feedback: f32) {
         let delay = delay.clamp(64.0, LONGEST_ECHO as f32 - 4.0);
-        if self.level < FLOOR {
+        if self.is_silent() {
             self.delay = delay;
         }
-        let mut most = 0.0f32;
         for (input, out) in input.iter().zip(out) {
             self.delay += (delay - self.delay) * 0.0004;
             let whole = self.delay as usize;
@@ -73,21 +73,19 @@ impl Echo {
             // Every repeat changes sides a little.
             let [left, right] = heard;
             let back = [left * 0.35 + right * 0.65, right * 0.35 + left * 0.65];
-            self.line[self.at] = [0, 1].map(|side| soft(input[side] + back[side] * feedback));
+            let next = [0, 1].map(|side| soft(input[side] + back[side] * feedback));
+            let audible = next[0].abs().max(next[1].abs()) > FLOOR;
+            self.quiet = if audible { 0 } else { self.quiet + 1 };
+            self.line[self.at] = next;
             self.at = (self.at + 1) % LONGEST_ECHO;
             out[0] += heard[0];
             out[1] += heard[1];
-            most = most.max(heard[0].abs()).max(heard[1].abs());
-        }
-        // The line may hold something that has not come round yet.
-        self.level = most.max(self.level * 0.9997f32.powi(input.len() as i32));
-        if input.iter().any(|frame| frame[0].abs() > FLOOR) {
-            self.level = self.level.max(0.5);
         }
     }
 
     fn is_silent(&self) -> bool {
-        self.level < FLOOR
+        // What is still in the line may not have come round yet.
+        self.quiet > self.delay as usize + 64
     }
 }
 

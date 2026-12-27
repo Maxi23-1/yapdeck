@@ -22,6 +22,8 @@ pub struct Reader {
     mode: Mode,
     /// Frame that is heard next.
     pub at: f64,
+    /// Something of it was heard already.
+    pub heard: bool,
     input: Vec<Frame>,
 }
 
@@ -31,6 +33,7 @@ impl Reader {
             tape,
             mode: Mode::Record(Vinyl::default()),
             at,
+            heard: false,
             input: Vec::new(),
         }
     }
@@ -58,6 +61,7 @@ impl Reader {
                 fed: looped.map_or(fed, |looped| looped.wrap(fed)),
             },
             at,
+            heard: false,
             input,
         }
     }
@@ -96,6 +100,7 @@ impl Reader {
     }
 
     pub fn render(&mut self, first: f64, last: f64, looped: Option<Loop>, out: &mut [Frame]) {
+        self.heard = true;
         match &mut self.mode {
             Mode::Record(vinyl) => {
                 self.at = vinyl.render(&mut self.tape, self.at, first, last, looped, out);
