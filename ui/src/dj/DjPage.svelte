@@ -35,21 +35,21 @@
     };
   });
 
-  const state = $derived(decks.state);
+  const mix = $derived(decks.state);
   const unheard = $derived(app.settings.route === "off" || (app.settings.route === "direct" && !app.mic.attached));
 
   async function others() {
-    if (!state.toOthers && unheard) {
+    if (!mix.toOthers && unheard) {
       app.settingsSection = "audio";
       app.page = "settings";
       return;
     }
-    await attempt(call("dj_to_others", { on: !state.toOthers }));
-    if (!state.toOthers) toast(t("dj.othersHear"));
+    await attempt(call("dj_to_others", { on: !mix.toOthers }));
+    if (!mix.toOthers) toast(t("dj.othersHear"));
   }
 
   async function record() {
-    if (state.recording === null) return void attempt(call("dj_record"));
+    if (mix.recording === null) return void attempt(call("dj_record"));
     const length = await attempt(call("dj_stop_recording"));
     if (length) taped = length;
   }
@@ -85,16 +85,16 @@
     </div>
     <span class="grow"></span>
     <button class="btn small bare" aria-pressed={areKeysShown()} title={t("dj.keysAbout")} onclick={() => showKeys(!areKeysShown())}><Icon name="keyboard" />{t("dj.keys")}</button>
-    <button class={["btn small", { rec: state.recording !== null }]} aria-pressed={state.recording !== null} onclick={record}>
-      <Icon name={state.recording === null ? "record" : "stop"} size={16} />{state.recording === null ? t("dj.record") : clock(state.recording)}
+    <button class={["btn small", { rec: mix.recording !== null }]} aria-pressed={mix.recording !== null} onclick={record}>
+      <Icon name={mix.recording === null ? "record" : "stop"} size={16} />{mix.recording === null ? t("dj.record") : clock(mix.recording)}
     </button>
-    <button class={["btn small", { live: state.toOthers && !unheard && !state.muted }]} aria-pressed={state.toOthers} title={t("dj.othersAbout")} onclick={others}>
-      <Icon name="people" size={17} />{state.toOthers && !unheard && !state.muted ? t("dj.othersOn") : t("dj.others")}
+    <button class={["btn small", { live: mix.toOthers && !unheard && !mix.muted }]} aria-pressed={mix.toOthers} title={t("dj.othersAbout")} onclick={others}>
+      <Icon name="people" size={17} />{mix.toOthers && !unheard && !mix.muted ? t("dj.othersOn") : t("dj.others")}
     </button>
     <label class="master" title={t("dj.master")}>
       <Icon name="speaker" size={18} />
-      <span><i style:transform="scaleX({Math.min(1, state.level)})"></i>
-      <input type="range" min="0" max="1.4" step="0.01" value={state.master} aria-label={t("dj.master")} oninput={(event) => act({ do: "master", value: event.currentTarget.valueAsNumber })} ondblclick={() => act({ do: "master", value: 1 })} /></span>
+      <span><i style:transform="scaleX({Math.min(1, mix.level)})"></i>
+      <input type="range" min="0" max="1.4" step="0.01" value={mix.master} aria-label={t("dj.master")} oninput={(event) => act({ do: "master", value: event.currentTarget.valueAsNumber })} ondblclick={() => act({ do: "master", value: 1 })} /></span>
     </label>
   </div>
 
@@ -106,7 +106,7 @@
     <Deck side={1} />
   </div>
 
-  <div class="below">
+  <div class="below" data-tour="dj.songs">
     <nav>
       <button class="chip" aria-pressed={below === "songs"} onclick={() => (below = "songs")}>{t("dj.songs")}</button>
       <button class="chip" aria-pressed={below === "pads"} onclick={() => (below = "pads")}>{t("tab.sounds")}</button>

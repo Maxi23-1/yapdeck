@@ -62,7 +62,7 @@
     <button aria-label={t("dj.onlyDeck", { deck: LETTERS[1] })} title={t("dj.onlyDeck", { deck: LETTERS[1] })} style:background={COLORS[1]} style:opacity={0.35 + 0.65 * share(1)} onclick={() => act({ do: "fader", value: 1 })}>B</button>
   </div>
 
-  <div class="mix">
+  <div class="mix" data-tour="dj.mix">
     <button
       class={["go", { going: blend && blend.wait <= 0, waiting: blend && blend.wait > 0 }]}
       disabled={!canMix}
@@ -84,6 +84,7 @@
   </div>
 
   <button
+    data-tour="dj.drop"
     class={["drop", { held: state.tension !== null }]}
     disabled={!decks.playing || !!blend}
     style:--at={state.tension ?? 0}

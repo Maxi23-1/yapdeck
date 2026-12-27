@@ -3,6 +3,7 @@
 import type { Boot, Collection, Commands, EffectSpec, Events, Levels, MixerProgram, Playing, Settings, Sound, Voice } from "./api";
 import presets from "../../../crates/dsp/presets/voices.json";
 import clips from "../../../crates/dsp/presets/clips.json";
+import { djTable } from "./mockDj";
 import { studioTable } from "./mockStudio";
 
 const params = new URLSearchParams(location.search);
@@ -134,6 +135,7 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
     playing = [...playing.filter((item) => item.sound !== sound), { id: nextId++, sound, position: 0, duration: found.duration, paused: false, looping: false, at: now() }];
     emit("playing", advance());
   },
+  ...djTable(emit),
   ...studioTable((duration, position) => {
     playing = [...playing.filter((item) => item.sound !== "studio"), { id: nextId++, sound: "studio", position, duration, paused: false, looping: false, at: now() - position }];
     emit("playing", advance());

@@ -14,6 +14,7 @@
     ["voices", "tab.voices", "face"],
     ["mixer", "tab.mixer", "faders"],
     ["discover", "tab.discover", "compass"],
+    ["dj", "tab.dj", "dj"],
   ];
 
   const alert = $derived(app.mixer.micMuted ? "var(--bad)" : app.mixer.sharing.length ? "var(--good)" : null);

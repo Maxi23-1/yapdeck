@@ -1,5 +1,7 @@
 // The whole contract between the window and the Rust side. Every command and event is listed here.
 
+import type { DjCommands, DjEvents } from "../dj/api";
+
 export type Id = string;
 
 export type PlayMode = "restart" | "toggle" | "overlap" | "hold" | "loop";
@@ -524,7 +526,7 @@ export type Tool =
   | { type: "singer"; strength: number };
 
 /** Command name: [arguments, result]. Argument names are exactly the ones Tauri receives. */
-export interface Commands {
+export interface Commands extends DjCommands {
   boot: [{}, Boot];
   /** For measuring the start. `at` is in milliseconds since 1970. */
   mark_time: [{ step: string; at: number }, void];
@@ -705,7 +707,7 @@ export interface Commands {
 }
 
 /** Event name: payload. */
-export interface Events {
+export interface Events extends DjEvents {
   /** Sounds or collections were added, removed, moved or changed. */
   library: { sounds: Sound[]; collections: Collection[] };
   /** One sound changed or is new. Cheaper than a whole library. */

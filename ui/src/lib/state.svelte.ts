@@ -16,7 +16,7 @@ import { call, listen, type FileDrop } from "./bridge";
 import { hurryLanguage, setLanguage, t, type Key } from "./i18n.svelte";
 import { PALETTE, hashColor, paint } from "./palette";
 
-export type Page = "sounds" | "editor" | "voices" | "mixer" | "discover" | "settings";
+export type Page = "sounds" | "editor" | "voices" | "mixer" | "discover" | "dj" | "settings";
 
 /** What playback calls the project in the sound editor. */
 export const STUDIO = "studio";

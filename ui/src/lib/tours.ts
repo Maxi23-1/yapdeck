@@ -45,4 +45,13 @@ export const TOURS: Partial<Record<string, Tour>> = {
       { at: "discover.add", text: "tour.discoverAdd" },
     ],
   },
+  dj: {
+    color: 1,
+    look: { body: "round", eyes: "visor", mouth: "smile", top: "antenna" },
+    steps: [
+      { at: "dj.songs", text: "tour.djSongs" },
+      { at: "dj.mix", text: "tour.djMix" },
+      { at: "dj.drop", text: "tour.djDrop" },
+    ],
+  },
 };

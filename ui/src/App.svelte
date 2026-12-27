@@ -16,6 +16,7 @@
   // Everything but the sounds is loaded when it is opened.
   const PAGES = {
     editor: () => import("./studio/StudioPage.svelte"),
+    dj: () => import("./dj/DjPage.svelte"),
     voices: () => import("./views/Voices.svelte"),
     mixer: () => import("./views/Mixer.svelte"),
     discover: () => import("./views/Discover.svelte"),

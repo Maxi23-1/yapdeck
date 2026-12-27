@@ -10,13 +10,13 @@
   import { Finder, keyOf, orTools } from "../lib/finder.svelte";
   import { clock, t, tn } from "../lib/i18n.svelte";
   import { PALETTE, hashColor } from "../lib/palette";
-  import { app, attempt, describe, toast } from "../lib/state.svelte";
+  import { attempt, describe, toast } from "../lib/state.svelte";
   import { added, decks, freeSide, load } from "./decks.svelte";
 
   let { onclose }: { onclose: () => void } = $props();
 
   /** Those that have whole songs. */
-  const MUSIC: SourceId[] = ["youtube", "deezer"];
+  const MUSIC: SourceId[] = ["youtubemusic", "youtube", "soundcloud"];
   const finder = new Finder();
   let resolving = $state(false);
   const owned = $derived(new Set(decks.songs.map((song) => song.source?.url).filter(Boolean)));

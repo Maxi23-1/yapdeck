@@ -1,0 +1,202 @@
+// The decks' part of the stand-in for the Rust side. It moves, but it makes no sound.
+
+import { EFFECTS, STYLES, type Action, type DeckState, type DjSong, type DjState, type Section, type Sheet, type Side } from "../dj/api";
+import type { Commands, Events } from "./api";
+
+const params = new URLSearchParams(location.search);
+type Emit = <K extends keyof Events>(event: K, payload: Events[K]) => void;
+
+const SONGS: [string, string, number, number, number, boolean][] = [
+  ["Midnight Pretenders", "Tomoko", 252, 112, 9, true], ["Neon Rush", "Kid Circuit", 214, 124, 0, false], ["Paper Planes at Dawn", "Lola Vega", 198, 126, 7, false],
+  ["Gasolina de Noche", "Los del Patio", 187, 96, 2, true], ["Glasshouse", "Mira & The Moth", 241, 122, 4, true], ["Warehouse 9", "Dekko", 366, 128, 5, true],
+  ["Verano en Loop", "Sol Naranja", 205, 100, 11, false], ["Half Moon Bay", "Oceans Apart", 224, 87, 6, true], ["Static Love", "Kid Circuit", 233, 125, 7, true],
+  ["Tambores", "Colectivo Raíz", 276, 118, 9, true], ["Ultraviolet (Extended Mix)", "Nova Kane", 398, 130, 2, false], ["Late Checkout", "The Lobby", 191, 104, 4, false],
+  ["Rooftop Weather", "June Park", 219, 120, 0, false], ["Basement Tape 04", "Dekko", 305, 132, 10, true],
+];
+
+const songs: DjSong[] = params.has("empty") ? [] : SONGS.map(([title, artist, duration, bpm, tonic, minor], at) => ({
+  id: `song${at}`, title, artist, place: { type: "own", ext: "mp3" }, source: null, duration, added: 1000 - at, heard: at === 13 ? 0 : 1, bpm, key: { tonic, minor },
+  sure: at === 7 ? 0.2 : 0.9, energy: 0.6 + (at % 4) / 10, cues: at ? [] : [16, 48.4, null, null], split: at % 5 === 0, broken: false,
+}));
+let queue = params.has("empty") ? [] : ["song4", "song8", "song2"];
+
+const LABELS: [Section["label"], number, number][] = [["intro", 8, 0.3], ["verse", 16, 0.55], ["build", 8, 0.7], ["peak", 16, 1], ["break", 8, 0.35], ["verse", 16, 0.6], ["build", 8, 0.75], ["peak", 16, 0.98], ["outro", 99, 0.3]];
+
+function sheetOf(id: string): Sheet {
+  const song = songs.find((song) => song.id === id)!;
+  const beat = 60 / song.bpm;
+  const sections: Section[] = [];
+  let from = 0.4;
+  for (const [label, bars, energy] of LABELS) {
+    const to = Math.min(song.duration, from + bars * 4 * beat);
+    if (to > from) sections.push({ from, to, energy, voice: 0.4, label });
+    from = to;
+  }
+  return {
+    id, duration: song.duration, bpm: song.bpm, beats: Array.from({ length: Math.floor((song.duration - 0.4) / beat) }, (_, at) => 0.4 + at * beat), downbeat: 0,
+    sure: song.sure, start: 0.4, end: song.duration, sections, columns: 150,
+  };
+}
+
+function waveOf(id: string): ArrayBuffer {
+  const sheet = sheetOf(id);
+  const beat = 60 / sheet.bpm;
+  const seed = Number(id.slice(4)) * 1.7;
+  const bytes = new Uint8Array(Math.floor(sheet.duration * 150) * 3);
+  let part = 0;
+  for (let at = 0; at < bytes.length / 3; at++) {
+    const time = at / 150;
+    while (part < sheet.sections.length - 1 && time >= sheet.sections[part].to) part++;
+    const { energy } = sheet.sections[part];
+    const since = (time - 0.4) / beat;
+    const phase = ((since % 1) + 1) % 1;
+    const wobble = Math.abs(Math.sin(at * 12.9898 + seed) * 43758.5453) % 1;
+    const kick = energy > 0.4 ? Math.exp(-phase * 5) : 0;
+    const bass = energy * 0.5 * (0.6 + 0.4 * Math.sin(since * 1.57 + seed));
+    const snare = Math.floor(since) % 2 && energy > 0.5 ? Math.exp(-phase * 7) : 0;
+    const hat = energy * Math.exp(-((phase * 2 + 1) % 1) * 6) * 0.6;
+    bytes[at * 3] = 235 * Math.min(1, Math.max(kick, bass));
+    bytes[at * 3 + 1] = 235 * Math.min(1, energy * (0.35 + 0.4 * Math.abs(Math.sin(since * 0.8 + seed))) * (0.7 + 0.3 * wobble) + snare * 0.4);
+    bytes[at * 3 + 2] = 235 * Math.min(1, hat * (0.7 + 0.3 * wobble) + snare * 0.7 + 0.06 * energy);
+  }
+  return bytes.buffer;
+}
+
+const deck = (id: string | null, at: number, playing: boolean): DeckState => {
+  const song = songs.find((song) => song.id === id);
+  return {
+    track: song?.id ?? null, at, ghost: null, playing: playing && !!song, touched: false, speed: 1, tempo: 1, bpm: song?.bpm ?? 0, beat: 0, sync: true, lock: true, semitones: 0,
+    cue: 0.4, cues: [...(song?.cues ?? []), ...Array(8).fill(null)].slice(0, 8), looped: null, loopBeats: 4, volume: 1, bands: [1, 1, 1], sweep: 0, parts: [1, 1, 1, 1], trim: 1, preview: false,
+    effects: EFFECTS.map(() => [false, 0.5]), effectBeats: 1, level: 0, split: song?.split ?? false, grid: 1,
+  };
+};
+
+const fresh = params.has("fresh") || params.has("empty");
+const state: DjState = {
+  decks: [deck(fresh ? null : "song5", 118, true), deck(fresh ? null : "song0", 29.6, params.has("both"))], late: 0, fader: params.has("both") ? 0.4 : 0, sharp: false, master: 1, level: 0, quantize: true, blend: null,
+  auto: { on: params.has("auto"), highlights: false, style: null, wants: null, leaves: params.has("auto") ? 190 : null }, tension: null, pads: [], toOthers: false, muted: false, recording: null,
+};
+let time = performance.now();
+let taped = 0;
+
+/** Lets the time pass that has gone by since the last look. */
+function move() {
+  const now = performance.now();
+  const seconds = (now - time) / 1000;
+  time = now;
+  for (const deck of state.decks) {
+    if (!deck.playing) {
+      deck.level = 0;
+      continue;
+    }
+    deck.at += seconds * deck.tempo;
+    if (deck.looped && deck.at > deck.looped[1]) deck.at -= deck.looped[1] - deck.looped[0];
+    deck.speed = deck.tempo;
+    const phase = ((deck.at - 0.4) * deck.bpm) / 60;
+    deck.level = 0.35 + 0.5 * Math.exp(-(phase % 1) * 5);
+  }
+  state.level = Math.max(...state.decks.map((deck) => deck.level));
+  if (state.tension !== null) state.tension = Math.min(1, state.tension + seconds / 4);
+  if (state.recording !== null) state.recording += seconds;
+  const { blend } = state;
+  if (blend) {
+    const beats = (seconds * state.decks[blend.from].bpm) / 60;
+    if (blend.wait > 0) blend.wait = Math.max(0, blend.wait - beats);
+    else {
+      const other = state.decks[1 - blend.from];
+      if (!other.playing) Object.assign(other, { playing: true, tempo: state.decks[blend.from].bpm / other.bpm });
+      blend.at = Math.min(1, blend.at + beats / blend.beats);
+      state.fader = blend.from ? 1 - blend.at : blend.at;
+      state.decks[blend.from].bands[0] = blend.at > 0.5 ? 0 : 1;
+      other.bands[0] = blend.at > 0.5 ? 1 : 0;
+      if (blend.at === 1) {
+        Object.assign(state.decks[blend.from], { playing: false, bands: [1, 1, 1] });
+        state.blend = null;
+      }
+    }
+  }
+}
+
+function act(action: Action) {
+  move();
+  const on = "deck" in action ? state.decks[action.deck] : state.decks[0];
+  switch (action.do) {
+    case "play": case "toggle": on.playing = !on.playing && !!on.track; break;
+    case "pause": on.playing = false; break;
+    case "seek": on.at = action.at; break;
+    case "drag": on.at += action.by; break;
+    case "touch": on.touched = true; break;
+    case "letGo": on.touched = false; break;
+    case "skip": on.at += (action.beats * 60) / on.bpm; break;
+    case "sync": on.sync = action.on; break;
+    case "lock": on.lock = action.on; break;
+    case "preview": on.preview = action.on; break;
+    case "tempo": Object.assign(on, { tempo: action.value, sync: false }); break;
+    case "volume": on.volume = action.value; break;
+    case "sweep": on.sweep = action.value; break;
+    case "pitch": on.semitones = action.semitones; break;
+    case "band": on.bands[action.band] = action.value; break;
+    case "part": on.parts[action.part] = action.value; break;
+    case "loop": case "roll": on.looped = action.beats ? [on.at, on.at + (action.beats * 60) / on.bpm] : null; break;
+    case "loopSize": on.loopBeats = action.beats; break;
+    case "hot": on.cues[action.index] === null ? (on.cues[action.index] = on.at) : (on.at = on.cues[action.index]!); break;
+    case "clearHot": on.cues[action.index] = null; break;
+    case "effect": on.effects[EFFECTS.indexOf(action.effect)] = [action.on ?? on.effects[EFFECTS.indexOf(action.effect)][0], action.amount ?? 0.5]; break;
+    case "unload": state.decks[action.deck] = deck(null, 0, false); break;
+    case "fader": state.fader = action.value; break;
+    case "master": state.master = action.value; break;
+    case "auto": state.auto = { ...state.auto, on: action.on, leaves: action.on ? on.at + 40 : null }; break;
+    case "highlights": state.auto.highlights = action.on; break;
+    case "drop": state.tension = action.down ? 0 : null; break;
+    case "mix": {
+      const from: Side = state.decks[0].playing ? 0 : 1;
+      state.blend ??= { style: action.style ?? STYLES[Math.floor(Math.random() * STYLES.length)], from, at: 0, wait: 4, beats: 16 };
+      break;
+    }
+    case "cancelMix": state.blend = null; break;
+    case "stopPads": state.pads = []; break;
+  }
+}
+
+export const djTable = (emit: Emit): { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } => ({
+  dj_crate: () => ({ songs, queue, endless: false, toOthers: false }),
+  dj_state: () => (move(), state),
+  dj: ({ action }) => act(action),
+  dj_set_queue: (args) => void (queue = args.queue),
+  dj_arrange: ({ ids }) => [...ids].reverse(),
+  dj_sheet: ({ id }) => sheetOf(id),
+  dj_wave: ({ id }) => waveOf(id),
+  dj_load: async ({ deck: side, id }) => {
+    await new Promise((done) => setTimeout(done, 500));
+    move();
+    state.decks[side] = deck(id, 0.4, false);
+  },
+  dj_add_hit: ({ hit }) => ({ ...songs[0], id: `got${hit.id}`, title: hit.title, artist: hit.author, source: { id: hit.source, url: hit.pageUrl, author: hit.author } }),
+  dj_pad: ({ id }) => {
+    state.pads = [...state.pads, id];
+    setTimeout(() => (state.pads = state.pads.filter((other) => other !== id)), 900);
+  },
+  dj_to_others: ({ on }) => void (state.toOthers = on),
+  dj_record: () => void (state.recording = 0),
+  dj_stop_recording: () => {
+    taped = state.recording ?? 0;
+    state.recording = null;
+    return taped + 0.1;
+  },
+  dj_draft: ({ title }) => ({ id: "draft", title, duration: taped, bars: [], source: null }),
+  dj_stems_ready: () => params.has("stems"),
+  dj_install_stems: async () => {
+    for (let at = 0; at <= 1; at += 0.1) {
+      emit("djStems", at);
+      await new Promise((done) => setTimeout(done, 120));
+    }
+  },
+  dj_split: async ({ id }) => {
+    for (let at = 0; at <= 1; at += 0.05) {
+      emit("djSplit", { id, progress: at });
+      await new Promise((done) => setTimeout(done, 150));
+    }
+    for (const deck of state.decks) if (deck.track === id) deck.split = true;
+    return true;
+  },
+});
