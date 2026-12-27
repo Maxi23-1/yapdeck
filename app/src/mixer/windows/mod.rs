@@ -42,7 +42,9 @@ use windows::{
             IAudioSessionControl2, IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator,
             ISimpleAudioVolume, MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
         },
-        System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED},
+        System::Com::{
+            CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED,
+        },
     },
 };
 use yapdeck_dsp::{Chain, EffectConfig};
@@ -206,6 +208,8 @@ struct Session {
     /// Path of the program in lower case, or [`SYSTEM`].
     program: String,
     process: u32,
+    /// Where it plays, as Windows calls the device. Many programs have a setting of their own.
+    device: String,
     control: IAudioSessionControl2,
     volume: ISimpleAudioVolume,
     meter: IAudioMeterInformation,
@@ -615,7 +619,6 @@ impl Worker {
             own: tap.own,
             effect: tap.effect.clone(),
         };
-        let mut processes: Vec<(u32, u32)> = Vec::new();
         let known = |process: u32| tap.copies.contains_key(&process);
         // Only needed for a process that has not been seen, and it looks at every one there is.
         let is_new = self.sessions_of(id).any(|session| !known(session.process));
@@ -624,28 +627,30 @@ impl Worker {
         } else {
             HashMap::new()
         };
+        // Each running copy, and the device it plays on. A session in use says more than an old one.
+        let mut copies: HashMap<u32, (bool, &str)> = HashMap::new();
         for session in self.sessions_of(id) {
             let head = *heads.get(&session.process).unwrap_or(&session.process);
-            if !processes.iter().any(|(known, _)| *known == head) {
-                processes.push((head, session.process));
+            let (active, ..) = unsafe { session.state() };
+            let place = copies.entry(head).or_insert((active, &session.device));
+            if active && !place.0 {
+                *place = (active, &session.device);
             }
         }
-        let outputs: Vec<Option<String>> = processes
-            .iter()
-            .map(|(_, process)| {
-                let output = self.policy.as_ref()?.get(*process)?;
-                let devices = app::with(&wanted.handle, |app| app.mic.devices());
-                let known = devices.outputs.iter().find(|it| it.id.ends_with(&output));
-                known.map(|device| device.id.clone())
+        let devices = app::with(&wanted.handle, |app| app.mic.devices());
+        let copies: HashMap<u32, Option<String>> = copies
+            .into_iter()
+            .map(|(head, (_, device))| {
+                let known = devices.outputs.iter().find(|it| it.id.ends_with(device));
+                (head, known.map(|device| device.id.clone()))
             })
             .collect();
         let Some(tap) = self.taps.get_mut(id) else {
             return Ok(());
         };
-        tap.copies.retain(|process, copy| {
-            processes.iter().any(|(head, _)| head == process) && copy.capture.is_running()
-        });
-        for ((head, _), output) in processes.iter().zip(&outputs) {
+        tap.copies
+            .retain(|process, copy| copies.contains_key(process) && copy.capture.is_running());
+        for (head, output) in &copies {
             if !tap.copies.contains_key(head) {
                 let copy = Instance {
                     capture: Capture::start(*head)?,
@@ -699,6 +704,10 @@ unsafe fn find_sessions(devices: &IMMDeviceEnumerator) -> WinResult<Vec<Session>
 
 unsafe fn add_sessions(device: &IMMDevice, found: &mut Vec<Session>) -> WinResult<()> {
     let manager: IAudioSessionManager2 = device.Activate(CLSCTX_ALL, None)?;
+    let id = device.GetId()?;
+    let device = id.to_string();
+    CoTaskMemFree(Some(id.0 as *const _));
+    let device = device.unwrap_or_default();
     let sessions = manager.GetSessionEnumerator()?;
     for at in 0..sessions.GetCount()? {
         let Ok(control) = sessions
@@ -720,6 +729,7 @@ unsafe fn add_sessions(device: &IMMDevice, found: &mut Vec<Session>) -> WinResul
             found.push(Session {
                 program,
                 process,
+                device: device.clone(),
                 volume: control.cast()?,
                 meter: control.cast()?,
                 control,
