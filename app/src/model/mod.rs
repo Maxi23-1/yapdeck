@@ -5,5 +5,5 @@ mod settings;
 mod voices;
 
 pub use library::{AddOptions, Collection, Library, Origin, PlayMode, Sound, Target};
-pub use settings::{Profile, Route, Settings, SettingsFile, Theme};
+pub use settings::{NoiseFilter, Profile, Route, Settings, SettingsFile, Theme};
 pub use voices::{Voice, VoiceBook, VoiceFile};

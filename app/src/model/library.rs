@@ -135,6 +135,8 @@ pub struct AddOptions {
     pub hotkey: Option<String>,
     pub volume: Option<f32>,
     pub mode: Option<PlayMode>,
+    pub solo: bool,
+    pub target: Option<Target>,
     pub edit: Option<ClipEdit>,
 }
 
@@ -208,8 +210,13 @@ impl Library {
         self.collections.iter_mut().find(|c| c.id == id)
     }
 
+    pub fn in_collection<'a>(&'a self, id: &'a str) -> impl Iterator<Item = &'a Sound> {
+        let inside = move |sound: &&Sound| sound.collections.iter().any(|c| c == id);
+        self.sounds.iter().filter(inside)
+    }
+
     /// The first collection called `name`, created if there is none.
-    pub fn collection_named(&mut self, name: &str, color: u8, emoji: &str) -> Id {
+    pub fn collection_named(&mut self, name: &str, color: u8, emoji: Option<&str>) -> Id {
         if let Some(known) = self.collections.iter().find(|c| c.name == name) {
             return known.id.clone();
         }
@@ -218,7 +225,7 @@ impl Library {
             id: id.clone(),
             name: name.to_owned(),
             color,
-            emoji: Some(emoji.to_owned()),
+            emoji: emoji.map(str::to_owned),
             ..Collection::default()
         });
         id
@@ -327,8 +334,8 @@ mod tests {
     #[test]
     fn collections_are_removed_from_sounds() {
         let mut library = library(&["a", "b"]);
-        let memes = library.collection_named("Memes", 3, "😂");
-        assert_eq!(library.collection_named("Memes", 5, "😂"), memes);
+        let memes = library.collection_named("Memes", 3, Some("😂"));
+        assert_eq!(library.collection_named("Memes", 5, None), memes);
         library.assign(&ids(&["a", "b"]), &memes, true);
         library.assign(&ids(&["a"]), &memes, true);
         assert_eq!(library.sounds[0].collections, std::slice::from_ref(&memes));

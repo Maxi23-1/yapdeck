@@ -81,6 +81,10 @@ impl App {
         self.tell_window("mixer", || self.mixer_state());
     }
 
+    pub fn announce_opened(&self) {
+        self.tell_window("opened", || ());
+    }
+
     pub fn announce_import(&self, progress: &ImportProgress) {
         self.tell_window("import", || progress.clone());
     }

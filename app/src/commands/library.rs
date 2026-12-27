@@ -3,6 +3,7 @@ use crate::{
     audio,
     error::{AppError, Result},
     model::{Collection, Sound},
+    packs::{AddedPack, PackInfo},
     patch::{patched, Patch},
     util::{lock, new_id, Id},
 };
@@ -136,6 +137,29 @@ pub async fn apply_edit(handle: AppHandle, id: Id, edit: Option<ClipEdit>) -> Re
 #[command]
 pub async fn export_sounds(handle: AppHandle, ids: Vec<Id>, path: PathBuf) -> Result<()> {
     slowly(handle, move |app| app.export_sounds(&ids, &path)).await
+}
+
+#[command]
+pub async fn share_sounds(
+    handle: AppHandle,
+    ids: Vec<Id>,
+    collection: Option<Id>,
+    path: PathBuf,
+) -> Result<()> {
+    slowly(handle, move |app| {
+        app.share_sounds(&ids, collection.as_deref(), &path)
+    })
+    .await
+}
+
+#[command]
+pub async fn read_pack(handle: AppHandle, path: PathBuf) -> Result<PackInfo> {
+    slowly(handle, move |_| PackInfo::read(&path)).await
+}
+
+#[command]
+pub async fn add_pack(handle: AppHandle, path: PathBuf) -> Result<AddedPack> {
+    slowly(handle, move |app| app.add_pack(&path)).await
 }
 
 #[command]

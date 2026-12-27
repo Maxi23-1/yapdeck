@@ -32,7 +32,7 @@ pub fn zip_files(to: &Path, files: impl Iterator<Item = (PathBuf, String)>) -> R
     Ok(())
 }
 
-fn add_files<W: Write + io::Seek>(
+pub fn add_files<W: Write + io::Seek>(
     zip: &mut ZipWriter<W>,
     files: impl Iterator<Item = (PathBuf, String)>,
 ) -> Result<()> {
@@ -44,7 +44,7 @@ fn add_files<W: Write + io::Seek>(
     Ok(())
 }
 
-fn add_json<W: Write + io::Seek, T: Serialize>(
+pub fn add_json<W: Write + io::Seek, T: Serialize>(
     zip: &mut ZipWriter<W>,
     name: &str,
     value: &T,
@@ -54,13 +54,19 @@ fn add_json<W: Write + io::Seek, T: Serialize>(
     Ok(())
 }
 
-fn read_json<T: DeserializeOwned>(zip: &mut ZipArchive<BufReader<File>>, name: &str) -> Result<T> {
+pub type Archive = ZipArchive<BufReader<File>>;
+
+pub fn open_archive(path: &Path) -> Result<Archive> {
+    Ok(ZipArchive::new(BufReader::new(File::open(path)?))?)
+}
+
+pub fn read_json<T: DeserializeOwned>(zip: &mut Archive, name: &str) -> Result<T> {
     let entry = zip.by_name(name)?;
     Ok(serde_json::from_reader(entry.take(MOST_BYTES))?)
 }
 
 /// Extracts one file. False if the archive does not have it.
-fn extract(zip: &mut ZipArchive<BufReader<File>>, name: &str, to: &Path) -> Result<bool> {
+pub fn extract(zip: &mut Archive, name: &str, to: &Path) -> Result<bool> {
     let entry = match zip.by_name(name) {
         Ok(entry) => entry,
         Err(zip::result::ZipError::FileNotFound) => return Ok(false),
@@ -102,7 +108,7 @@ impl App {
 
     /// Adds what the backup has and the library lacks. Nothing existing is touched.
     pub fn import_backup(&self, path: &Path) -> Result<()> {
-        let mut zip = ZipArchive::new(BufReader::new(File::open(path)?))?;
+        let mut zip = open_archive(path)?;
         let backup: Library = read_json(&mut zip, LIBRARY)?;
         let voices: VoiceFile = match read_json(&mut zip, VOICES) {
             Ok(voices) => voices,

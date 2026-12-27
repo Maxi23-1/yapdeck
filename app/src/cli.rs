@@ -1,7 +1,8 @@
 //! The command line, which a second launch forwards to the running app. On Wayland this is how
 //! desktop shortcuts reach Yapdeck.
 
-use crate::{app::App, playback::Press};
+use crate::{app::App, packs::FILE as PACK, playback::Press};
+use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Request {
@@ -9,6 +10,8 @@ pub struct Request {
     /// Started by the system at sign-in.
     pub autostart: bool,
     pub actions: Vec<CliAction>,
+    /// Shared collections and voices that were double-clicked.
+    pub files: Vec<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -22,9 +25,20 @@ pub enum CliAction {
 
 pub const AUTOSTART: &str = "--autostart";
 
+/// Whether double-clicking this file opens Yapdeck.
+pub fn opens(path: &Path) -> bool {
+    let extension = path.extension().and_then(|extension| extension.to_str());
+    extension.is_some_and(|known| {
+        [PACK, "yapvoice"]
+            .iter()
+            .any(|ours| ours.eq_ignore_ascii_case(known))
+    })
+}
+
 impl Request {
     /// Unknown arguments are ignored, so a shortcut made for a newer version still opens the app.
-    pub fn parse<S: AsRef<str>>(arguments: &[S]) -> Self {
+    /// Files are looked for in `folder`.
+    pub fn parse<S: AsRef<str>>(arguments: &[S], folder: &Path) -> Self {
         let mut request = Self::default();
         let mut arguments = arguments.iter().map(AsRef::as_ref);
         while let Some(argument) = arguments.next() {
@@ -40,6 +54,7 @@ impl Request {
                         .next()
                         .map(|voice| CliAction::Voice((voice != "off").then(|| voice.to_owned()))),
                 ),
+                file if opens(Path::new(file)) => request.files.push(folder.join(file)),
                 _ => {}
             }
         }
@@ -48,7 +63,7 @@ impl Request {
 
     /// A launch that only asks for something to happen leaves the window alone.
     pub fn wants_window(&self) -> bool {
-        !self.hidden && self.actions.is_empty()
+        !self.files.is_empty() || (!self.hidden && self.actions.is_empty())
     }
 }
 
@@ -79,9 +94,13 @@ impl App {
 mod tests {
     use super::*;
 
+    fn parse(arguments: &[&str]) -> Request {
+        Request::parse(arguments, Path::new("folder"))
+    }
+
     #[test]
     fn reads_every_option() {
-        let request = Request::parse(&["--play", "Air horn", "--stop", "--voice", "robot"]);
+        let request = parse(&["--play", "Air horn", "--stop", "--voice", "robot"]);
         assert_eq!(
             request.actions,
             [
@@ -95,15 +114,26 @@ mod tests {
 
     #[test]
     fn plain_launch_opens_the_window() {
-        assert!(Request::parse::<&str>(&[]).wants_window());
-        assert!(Request::parse(&["--future-option"]).wants_window());
-        assert!(!Request::parse(&["--hidden"]).wants_window());
+        assert!(parse(&[]).wants_window());
+        assert!(parse(&["--future-option"]).wants_window());
+        assert!(!parse(&["--hidden"]).wants_window());
     }
 
     #[test]
     fn voice_off_and_missing_values() {
-        let off = Request::parse(&["--voice", "off"]);
+        let off = parse(&["--voice", "off"]);
         assert_eq!(off.actions, [CliAction::Voice(None)]);
-        assert!(Request::parse(&["--play"]).actions.is_empty());
+        assert!(parse(&["--play"]).actions.is_empty());
+    }
+
+    #[test]
+    fn opens_double_clicked_files() {
+        let request = parse(&["Memes.YAPPACK", "robot.yapvoice", "horn.mp3"]);
+        let folder = Path::new("folder");
+        assert_eq!(
+            request.files,
+            [folder.join("Memes.YAPPACK"), folder.join("robot.yapvoice")]
+        );
+        assert!(request.wants_window());
     }
 }

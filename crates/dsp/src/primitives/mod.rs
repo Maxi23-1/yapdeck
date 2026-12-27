@@ -10,7 +10,7 @@ mod oversample;
 mod resample;
 
 pub(crate) use delay::DelayLine;
-pub(crate) use denormals::flush_denormals;
+pub use denormals::flush_denormals;
 pub(crate) use dynamics::{Envelope, Limiter};
 pub(crate) use filter::{Allpass, DcBlock, Filter, OnePole, Shape, Svf};
 pub(crate) use modulation::{Lfo, Noise, Ramp};

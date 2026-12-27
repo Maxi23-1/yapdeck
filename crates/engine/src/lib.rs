@@ -8,12 +8,14 @@ mod devices;
 mod limiter;
 mod mic;
 mod monitor;
+mod noise;
 mod outlet;
 mod player;
 mod resample;
 
 pub use decode::{analyse, bars, decode_all, write_wav, Analysis, Decoder};
 pub use devices::{list as list_devices, raw_id, DeviceInfo, DeviceList, Direction};
+pub use noise::{NoiseFilter, NoiseMode, NoiseSettings};
 
 use limiter::Limiter;
 use mic::{MicMessage, MicSettings, MicThread};
@@ -57,6 +59,7 @@ pub struct Settings {
     pub mute_voice_while_playing: bool,
     /// Level sounds drop to while you talk. 1.0 leaves them alone.
     pub duck: f32,
+    pub noise: NoiseSettings,
 }
 
 impl Default for Settings {
@@ -70,6 +73,7 @@ impl Default for Settings {
             voice_volume: 1.0,
             mute_voice_while_playing: false,
             duck: 1.0,
+            noise: NoiseSettings::default(),
         }
     }
 }
@@ -125,7 +129,7 @@ pub struct Levels {
     pub voice: f32,
     pub sounds: f32,
     pub monitor: f32,
-    /// Seconds the effect chain adds to your voice.
+    /// Seconds that effects and noise suppression add to your voice.
     pub effect_delay: f32,
     /// Microphone audio is flowing right now.
     pub capturing: bool,
@@ -199,7 +203,22 @@ impl Engine {
         if mic_settings(&current) != mic_settings(&settings) {
             self.tell_mic(MicMessage::Settings(mic_settings(&settings)));
         }
+        if current.noise.mode != settings.noise.mode {
+            if let Some(mode) = settings.noise.mode {
+                self.load_noise_filter(mode);
+            }
+        }
         *current = settings;
+    }
+
+    /// Your voice stays as it is until the filter is ready.
+    fn load_noise_filter(&self, mode: NoiseMode) {
+        let mic = self.mic.clone();
+        let load = move || {
+            let _ = mic.send(MicMessage::Noise(Box::new(NoiseFilter::new(mode))));
+        };
+        let thread = thread::Builder::new().name("noise filter".into());
+        thread.spawn(load).expect("the system can start a thread");
     }
 
     pub fn play(&self, play: Play) -> u64 {
@@ -353,6 +372,7 @@ fn mic_settings(settings: &Settings) -> MicSettings {
         voice_gain: settings.voice_volume,
         mute_while_playing: settings.mute_voice_while_playing,
         duck: settings.duck,
+        noise: settings.noise,
     }
 }
 

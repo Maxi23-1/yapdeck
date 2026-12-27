@@ -36,6 +36,15 @@ pub enum PadStyle {
     List,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NoiseFilter {
+    Off,
+    Light,
+    Balanced,
+    Strong,
+}
+
 /// Changes made while one program is in front.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -65,6 +74,9 @@ pub struct Settings {
     pub target_loudness: f32,
     pub mute_voice_while_playing: bool,
     pub duck_sounds: f32,
+    pub noise_filter: NoiseFilter,
+    pub noise_strength: f32,
+    pub noise_silence: bool,
     pub stop_fade: f32,
     pub default_mode: PlayMode,
     pub solo_by_default: bool,
@@ -116,6 +128,9 @@ impl Default for Settings {
             target_loudness: -16.0,
             mute_voice_while_playing: false,
             duck_sounds: 0.0,
+            noise_filter: NoiseFilter::Off,
+            noise_strength: 1.0,
+            noise_silence: false,
             stop_fade: 120.0,
             default_mode: PlayMode::Restart,
             solo_by_default: false,
@@ -165,6 +180,7 @@ impl Settings {
         limit(&mut self.voice_volume, 0.0, 4.0, 1.0);
         limit(&mut self.target_loudness, -40.0, -6.0, -16.0);
         limit(&mut self.duck_sounds, 0.0, 30.0, 0.0);
+        limit(&mut self.noise_strength, 0.0, 1.0, 1.0);
         limit(&mut self.stop_fade, 0.0, 5000.0, 120.0);
         self.remote_port = self.remote_port.max(1024);
         self

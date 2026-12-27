@@ -22,7 +22,7 @@ use crate::{
 };
 use std::{
     collections::HashMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock},
 };
 use tauri::{AppHandle, Manager, RunEvent};
@@ -58,6 +58,8 @@ pub struct App {
     pub remote: Remote,
     pub tray: Tray,
     pub window: WindowState,
+    /// Files that were double-clicked, until the window asks for them.
+    pub opened: Mutex<Vec<PathBuf>>,
     pub updates: Updates,
     sources: OnceLock<Sources>,
 }
@@ -111,6 +113,7 @@ impl App {
             remote: Remote::default(),
             tray: Tray::default(),
             window: WindowState::default(),
+            opened: Mutex::default(),
             updates: Updates::default(),
             sources: OnceLock::new(),
         })
@@ -159,6 +162,14 @@ impl App {
         updates::watch(self.handle.clone());
     }
 
+    /// The window may not be there yet, so it comes for the files itself.
+    fn open_files(&self, files: Vec<PathBuf>) {
+        if !files.is_empty() {
+            lock(&self.opened).extend(files);
+            self.announce_opened();
+        }
+    }
+
     /// Leaves nothing behind: no key held down, no unsaved change, no temporary file.
     pub fn shut_down(&self) {
         self.engine.stop_all(0.0);
@@ -194,10 +205,12 @@ pub fn run(request: Request) {
     let mut builder = tauri::Builder::default()
         // Must be the first plugin, so that a second launch ends before anything else happens.
         .plugin(tauri_plugin_single_instance::init(
-            |handle, arguments, _| {
-                let request = Request::parse(arguments.get(1..).unwrap_or_default());
+            |handle, arguments, folder| {
+                let arguments = arguments.get(1..).unwrap_or_default();
+                let request = Request::parse(arguments, Path::new(&folder));
                 if let Some(app) = handle.try_state::<App>() {
                     app.perform(&request.actions);
+                    app.open_files(request.files.clone());
                     if request.wants_window() {
                         app.show_window();
                     }
@@ -225,6 +238,7 @@ pub fn run(request: Request) {
             with(tauri.handle(), |app| {
                 app.begin();
                 app.perform(&request.actions);
+                app.open_files(request.files.clone());
                 let stay_hidden = request.autostart && app.settings().start_hidden;
                 if request.wants_window() && !stay_hidden {
                     app.show_window();
@@ -243,6 +257,13 @@ pub fn run(request: Request) {
         RunEvent::Exit => with(handle, App::shut_down),
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => window::show(handle),
+        #[cfg(target_os = "macos")]
+        RunEvent::Opened { urls } => {
+            let files = urls.iter().filter_map(|url| url.to_file_path().ok());
+            let files = files.filter(|file| crate::cli::opens(file)).collect();
+            with(handle, |app| app.open_files(files));
+            window::show(handle);
+        }
         _ => {}
     });
 }

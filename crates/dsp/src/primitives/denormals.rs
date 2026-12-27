@@ -2,13 +2,13 @@
 ///
 /// Decaying filters otherwise reach denormals in silence, which some processors handle a hundred
 /// times slower than normal numbers.
-pub(crate) fn flush_denormals() -> Guard {
+pub fn flush_denormals() -> Guard {
     let saved = read_control();
     write_control(saved | FLUSH_BITS);
     Guard { saved }
 }
 
-pub(crate) struct Guard {
+pub struct Guard {
     saved: Control,
 }
 

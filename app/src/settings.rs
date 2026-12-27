@@ -4,7 +4,7 @@ use crate::{
     app::App,
     error::{AppError, Result},
     gain,
-    model::{Route, Settings},
+    model::{NoiseFilter, Route, Settings},
     patch::{patched, Patch},
     playback::sound_gain,
     remote::Topic,
@@ -13,6 +13,7 @@ use crate::{
     util::lock,
 };
 use tauri_plugin_autostart::ManagerExt;
+use yapdeck_engine::{NoiseMode, NoiseSettings};
 
 fn hotkeys(settings: &Settings) -> (bool, [&Option<String>; 9]) {
     (
@@ -141,6 +142,16 @@ impl App {
             },
             mute_voice_while_playing: settings.mute_voice_while_playing,
             duck: gain::from_db(-settings.duck_sounds),
+            noise: NoiseSettings {
+                mode: match settings.noise_filter {
+                    NoiseFilter::Off => None,
+                    NoiseFilter::Light => Some(NoiseMode::Light),
+                    NoiseFilter::Balanced => Some(NoiseMode::Balanced),
+                    NoiseFilter::Strong => Some(NoiseMode::Strong),
+                },
+                strength: settings.noise_strength,
+                quiet_pauses: settings.noise_silence,
+            },
         }
     }
 

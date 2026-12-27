@@ -103,6 +103,11 @@ pub async fn detach_mic(handle: AppHandle) -> Result<MicStatus> {
 }
 
 #[command]
+pub fn take_opened(app: Yapdeck) -> Vec<PathBuf> {
+    std::mem::take(&mut lock(&app.opened))
+}
+
+#[command]
 pub fn suspend_hotkeys(app: Yapdeck, on: bool) {
     app.suspend_hotkeys(on);
 }

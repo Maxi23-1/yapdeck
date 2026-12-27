@@ -39,7 +39,7 @@ pub fn file_name(title: &str) -> String {
     }
 }
 
-fn extension(path: &Path) -> String {
+pub fn extension(path: &Path) -> String {
     path.extension()
         .and_then(|extension| extension.to_str())
         .map(str::to_ascii_lowercase)
@@ -104,6 +104,8 @@ impl App {
             collections: options.collections.unwrap_or_default(),
             volume: options.volume.unwrap_or(1.0).clamp(0.0, 2.0),
             mode: options.mode,
+            solo: options.solo,
+            target: options.target,
             hotkey: options.hotkey,
             source: arrival.source,
             added: now_ms(),
@@ -374,7 +376,8 @@ impl App {
                 "Games" => (7, "🎮"),
                 _ => (8, "👻"),
             };
-            let collection = lock(&self.library).collection_named(starter.category, color, emoji);
+            let collection =
+                lock(&self.library).collection_named(starter.category, color, Some(emoji));
             self.add_sound(
                 Arrival {
                     path,

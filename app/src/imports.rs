@@ -6,6 +6,7 @@ use crate::{
     error::{AppError, Result},
     files::Arrival,
     model::{AddOptions, Sound},
+    packs::Packed,
     util::{lock, new_id, Id},
 };
 use serde::{Deserialize, Serialize};
@@ -44,6 +45,9 @@ pub enum ImportItem {
         path: PathBuf,
         options: AddOptions,
     },
+    /// Out of a shared collection. Only the app itself asks for these.
+    #[serde(skip)]
+    Packed(Packed),
 }
 
 impl ImportItem {
@@ -55,6 +59,7 @@ impl ImportItem {
                 let title = options.title.clone();
                 title.unwrap_or_else(|| crate::files::title_of(path))
             }
+            Self::Packed(packed) => packed.title().to_owned(),
         }
     }
 }
@@ -88,6 +93,11 @@ struct Job {
 /// Starts the job and returns its id at once.
 pub fn start(app: &App, items: Vec<ImportItem>) -> Id {
     let id = new_id();
+    // A shared collection keeps its order.
+    let packed = items
+        .iter()
+        .any(|item| matches!(item, ImportItem::Packed(_)));
+    let at_once = if packed { 1 } else { AT_ONCE };
     let job = Arc::new(Job {
         handle: app.handle.clone(),
         progress: Mutex::new(ImportProgress {
@@ -106,7 +116,7 @@ pub fn start(app: &App, items: Vec<ImportItem>) -> Id {
     let mut jobs = lock(&app.jobs);
     let work = job.clone();
     let task = tauri::async_runtime::spawn(async move {
-        let workers = (0..AT_ONCE).map(|_| tauri::async_runtime::spawn(work.clone().work()));
+        let workers = (0..at_once).map(|_| tauri::async_runtime::spawn(work.clone().work()));
         let workers = Workers(workers.collect());
         workers.finish().await;
         work.end();
@@ -211,6 +221,7 @@ impl Job {
         let handle = &self.handle;
         let (arrival, options) = match item {
             ImportItem::File { path, options } => (drafts::read_file(handle, path).await?, options),
+            ImportItem::Packed(packed) => packed.unpack(handle).await?,
             ImportItem::Hit { hit, options } => {
                 let track = ImportTrack {
                     title: hit.title.clone(),

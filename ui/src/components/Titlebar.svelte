@@ -36,7 +36,7 @@
       </button>
     {/if}
     <button class={["tool", { on: app.page === "settings" }]} aria-current={app.page === "settings" ? "page" : undefined} onclick={() => (app.page = "settings")}>
-      <Icon name="gear" size={19} />{t("tab.settings")}
+      <Icon name="sliders" size={19} />{t("tab.settings")}
     </button>
   {/if}
   {#if app.platform !== "macos"}

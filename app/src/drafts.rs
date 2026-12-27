@@ -54,7 +54,7 @@ pub async fn read_file(handle: &AppHandle, path: PathBuf) -> Result<Arrival> {
 }
 
 /// One file at a time: a long one takes hundreds of megabytes while it is being measured.
-async fn examine(
+pub async fn examine(
     handle: &AppHandle,
     path: PathBuf,
     title: String,

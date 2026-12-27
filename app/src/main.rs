@@ -20,6 +20,7 @@ mod imports;
 mod mic;
 mod mixer;
 mod model;
+mod packs;
 mod patch;
 mod paths;
 mod playback;
@@ -41,5 +42,7 @@ fn main() {
     if let Some(code) = yapdeck_mic_setup::run_from_args(&arguments) {
         std::process::exit(code);
     }
-    app::run(cli::Request::parse(arguments.get(1..).unwrap_or_default()));
+    let folder = std::env::current_dir().unwrap_or_default();
+    let arguments = arguments.get(1..).unwrap_or_default();
+    app::run(cli::Request::parse(arguments, &folder));
 }

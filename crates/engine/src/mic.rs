@@ -1,10 +1,11 @@
-//! What other people hear: your voice through the effect chain, plus the sounds you play.
+//! What other people hear: your voice without noise and through the effect chain, plus the sounds you play.
 //!
 //! One thread does this whatever the route. It sleeps until there is something to do, then follows
 //! the microphone's own clock: for every block of microphone audio it produces one block back.
 
 use crate::{
     devices::{self, Direction, OpenStream},
+    noise::{NoiseFilter, NoiseSettings},
     outlet::{AtomicF32, LiveFeed, Outlet, Voice},
     resample::Resampler,
     soft_clip, Limiter, Meters, Route, RATE,
@@ -31,6 +32,8 @@ pub enum MicMessage {
     SetParam(usize, String, f32),
     SetEffectEnabled(usize, bool),
     Settings(MicSettings),
+    /// A filter for the mode in the settings, ready to be used.
+    Noise(Box<NoiseFilter>),
     /// Where to send a copy of the finished voice, for "hear myself".
     HearSelf(bool),
     /// Keep the microphone open just to show its level.
@@ -53,6 +56,7 @@ pub struct MicSettings {
     pub mute_while_playing: bool,
     /// How far sounds drop while you talk, as a linear gain. 1.0 leaves them alone.
     pub duck: f32,
+    pub noise: NoiseSettings,
 }
 
 /// Announces the ring that carries your own voice to the monitor.
@@ -142,10 +146,16 @@ impl State {
                 let reopen = (&settings.input, &settings.route)
                     != (&self.settings.input, &self.settings.route);
                 self.settings = settings;
+                self.mixer.keep_noise_filter(&self.settings.noise);
                 if reopen {
                     self.close();
                     self.port_failed = None;
                 }
+            }
+            MicMessage::Noise(filter) => {
+                self.mixer.set_noise_filter(filter);
+                // Another mode may have been picked while this one was loading.
+                self.mixer.keep_noise_filter(&self.settings.noise);
             }
             MicMessage::HearSelf(on) => {
                 self.hear_self = on;
@@ -182,6 +192,7 @@ impl State {
 
     fn is_needed(&self) -> bool {
         self.mixer.effects.is_some()
+            || self.mixer.noise.is_some()
             || !self.mixer.outlet.is_silent()
             || !self.mixer.shared.is_empty()
             || self.listens()
@@ -279,6 +290,7 @@ struct Shared {
 struct Mixer {
     outlet: Outlet,
     shared: Vec<Shared>,
+    noise: Option<Box<NoiseFilter>>,
     limiter: Limiter,
     effects: Option<Vec<EffectConfig>>,
     chain: Option<Chain>,
@@ -303,6 +315,7 @@ impl Mixer {
         Self {
             outlet: Outlet::new(),
             shared: Vec::new(),
+            noise: None,
             limiter: Limiter::new(RATE),
             effects: None,
             chain: None,
@@ -331,9 +344,36 @@ impl Mixer {
         for shared in &mut self.shared {
             shared.feed.set_rates(RATE, rate);
         }
+        if let Some(noise) = &mut self.noise {
+            noise.set_rate(rate);
+        }
         self.resampler = (rate != RATE).then(|| Resampler::new(RATE as f64, rate as f64));
         self.old_chain = None;
         self.chain = self.build();
+        self.measure_delay();
+    }
+
+    fn set_noise_filter(&mut self, mut filter: Box<NoiseFilter>) {
+        filter.set_rate(self.rate);
+        self.noise = Some(filter);
+        self.measure_delay();
+    }
+
+    /// Drops the filter, and the memory it takes, if it is not the one in the settings.
+    fn keep_noise_filter(&mut self, settings: &NoiseSettings) {
+        let wrong = |filter: &Box<NoiseFilter>| settings.mode != Some(filter.mode());
+        if self.noise.as_ref().is_some_and(wrong) {
+            self.noise = None;
+            self.measure_delay();
+        }
+    }
+
+    fn measure_delay(&self) {
+        let effects = self.chain.as_ref().map_or(0, Chain::latency);
+        let noise = self.noise.as_ref().map_or(0, |filter| filter.latency());
+        self.meters
+            .effect_delay
+            .set((effects + noise) as f32 / self.rate as f32);
     }
 
     fn build(&self) -> Option<Chain> {
@@ -346,10 +386,7 @@ impl Mixer {
         self.old_chain = self.chain.take();
         self.chain = self.build();
         self.crossfade = 0.0;
-        let delay = self.chain.as_ref().map_or(0, Chain::latency);
-        self.meters
-            .effect_delay
-            .set(delay as f32 / self.rate as f32);
+        self.measure_delay();
     }
 
     fn set_param(&mut self, effect: usize, param: &str, value: f32) {
@@ -373,8 +410,11 @@ impl Mixer {
     /// `voice` holds the microphone and is overwritten. `out` receives what to send.
     fn process(&mut self, voice: &mut [f32], out: &mut [f32], settings: &MicSettings) -> Output {
         let count = voice.len();
+        self.meters.mic.raise(peak(voice));
+        if let Some(noise) = &mut self.noise {
+            noise.process(voice, &settings.noise);
+        }
         let level = peak(voice);
-        self.meters.mic.raise(level);
         // Falls slowly, so short pauses between words do not let the sounds jump back up.
         self.speech = level.max(self.speech * (1.0 - count as f32 / self.rate as f32 / 0.4));
 
@@ -390,7 +430,7 @@ impl Mixer {
             1.0
         };
         let glide = crate::outlet::glide_for(0.08);
-        let replace = self.effects.is_some();
+        let replace = self.effects.is_some() || self.noise.is_some();
         let mut shared = [0.0; MAX_BLOCK];
         for source in &mut self.shared {
             let gain = source.gain.get();

@@ -68,6 +68,22 @@
     "category": "Music",
     "shortDescription": "Free soundboard and real-time voice changer",
     "longDescription": "Plays sounds and changes your voice in games and calls, straight into your microphone.",
+    "fileAssociations": [
+      {
+        "ext": ["yappack"],
+        "name": "Yapdeck collection",
+        "description": "Yapdeck collection",
+        "mimeType": "application/x-yapdeck-collection",
+        "role": "Viewer"
+      },
+      {
+        "ext": ["yapvoice"],
+        "name": "Yapdeck voice",
+        "description": "Yapdeck voice",
+        "mimeType": "application/x-yapdeck-voice",
+        "role": "Viewer"
+      }
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -87,12 +103,14 @@
     "linux": {
       "deb": {
         "desktopTemplate": "linux/yapdeck.desktop",
+        "files": { "/usr/share/mime/packages/yapdeck.xml": "linux/yapdeck-mime.xml" },
         "recommends": [
           "pulseaudio-utils"
         ]
       },
       "rpm": {
         "desktopTemplate": "linux/yapdeck.desktop",
+        "files": { "/usr/share/mime/packages/yapdeck.xml": "linux/yapdeck-mime.xml" },
         "recommends": [
           "pulseaudio-utils"
         ]
