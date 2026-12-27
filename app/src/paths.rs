@@ -80,12 +80,26 @@ impl Paths {
         self.root.join("cache")
     }
 
+    /// Decoded audio of the sound editor, the one thing in the cache that outlives the app. The
+    /// number goes up when the files change, and with it the old ones go.
+    pub fn decoded(&self) -> PathBuf {
+        self.cache().join("editor-2")
+    }
+
     /// Runs on start as well as on exit, in case the last run ended badly.
     pub fn empty_temporary(&self) -> io::Result<()> {
         for folder in [self.cache(), self.bin()] {
-            match fs::remove_dir_all(&folder) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-                _ => fs::create_dir_all(&folder)?,
+            fs::create_dir_all(&folder)?;
+            for entry in fs::read_dir(&folder)? {
+                let path = entry?.path();
+                if path == self.decoded() {
+                    continue;
+                }
+                if path.is_dir() {
+                    fs::remove_dir_all(path)?;
+                } else {
+                    fs::remove_file(path)?;
+                }
             }
         }
         Ok(())
@@ -105,4 +119,26 @@ pub fn folder_size(folder: &Path) -> u64 {
             Err(_) => 0,
         })
         .sum()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_decoded_audio_outlives_the_app() {
+        let root = std::env::temp_dir().join(format!("yapdeck-test-{}", crate::util::new_id()));
+        let paths = Paths {
+            root: root.clone(),
+            browser: None,
+        };
+        fs::create_dir_all(paths.decoded()).unwrap();
+        fs::create_dir_all(paths.cache().join("share")).unwrap();
+        fs::write(paths.decoded().join("a.pcm"), "x").unwrap();
+        fs::write(paths.cache().join("draft.mp3"), "x").unwrap();
+        paths.empty_temporary().unwrap();
+        assert!(paths.decoded().join("a.pcm").exists() && paths.bin().exists());
+        assert_eq!(fs::read_dir(paths.cache()).unwrap().count(), 1);
+        fs::remove_dir_all(root).unwrap();
+    }
 }

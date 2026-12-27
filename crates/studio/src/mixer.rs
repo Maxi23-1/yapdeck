@@ -8,9 +8,13 @@ use crate::{
     media::{Pcm, Store},
     Clip, Frame, Project, Track, RATE,
 };
-use std::sync::{
-    atomic::{AtomicU64, Ordering::*},
-    Arc, Mutex, PoisonError,
+use std::{
+    sync::{
+        atomic::{AtomicU64, Ordering::*},
+        mpsc::{channel, Sender},
+        Arc, Mutex, PoisonError,
+    },
+    thread,
 };
 use yapdeck_dsp::{tail_seconds, Chain, EffectConfig};
 use yapdeck_engine::Stream;
@@ -21,7 +25,9 @@ const BLEND: usize = 720;
 /// Takes the click out of a cut.
 const EDGE: f32 = 96.0;
 /// Changes are heard this much later.
-const AHEAD: f32 = 0.12;
+const AHEAD: f32 = 0.15;
+/// Seconds of recordings that are fetched from the disk before they are needed.
+const FETCHED: f64 = 4.0;
 /// Longest echo or reverb after the end.
 const LONGEST_TAIL: f64 = 12.0;
 const SILENCE: f32 = 4e-4;
@@ -30,18 +36,18 @@ const SILENCE: f32 = 4e-4;
 pub struct Live {
     project: Mutex<Arc<Project>>,
     changes: AtomicU64,
-    /// Recordings that became ready.
+    /// Recordings that can be played since.
     arrivals: AtomicU64,
-    pub store: Store,
+    pub store: Arc<Store>,
 }
 
 impl Live {
-    pub fn new(project: Project, store: Store) -> Self {
+    pub fn new(project: Project, store: impl Into<Arc<Store>>) -> Self {
         Self {
             project: Mutex::new(Arc::new(project)),
             changes: AtomicU64::new(1),
             arrivals: AtomicU64::new(1),
-            store,
+            store: store.into(),
         }
     }
 
@@ -55,7 +61,7 @@ impl Live {
         self.changes.fetch_add(1, Release);
     }
 
-    /// Call when a recording, or one at another speed, has been decoded.
+    /// Call when a recording begins to be decoded, or when one at another speed has been made.
     pub fn arrived(&self) {
         self.arrivals.fetch_add(1, Release);
     }
@@ -83,6 +89,7 @@ pub struct Mixer {
     opening: f32,
     block: Vec<Frame>,
     old: Vec<Frame>,
+    scout: Option<Scout>,
 }
 
 impl Mixer {
@@ -101,6 +108,29 @@ impl Mixer {
             opening: if from > 0.0 { 0.0 } else { 1.0 },
             block: vec![[0.0; 2]; BLOCK],
             old: vec![[0.0; 2]; BLOCK],
+            scout: None,
+        }
+    }
+
+    /// Sends the scout ahead of what is mixed.
+    fn look_ahead(&mut self) {
+        let scout = self.scout.get_or_insert_with(Scout::new);
+        let at = self.graph.at;
+        if self.graph.fetched > at + frames(FETCHED / 2.0) {
+            return;
+        }
+        let from = self.graph.fetched.max(at);
+        let to = at + frames(FETCHED);
+        self.graph.fetched = to;
+        let mut stretches = vec![(from, to)];
+        if let Some(region) = self.region.filter(|region| region.looped) {
+            if to > frames(region.to) {
+                let start = frames(region.from);
+                stretches.push((start, start + frames(FETCHED / 2.0)));
+            }
+        }
+        for (from, to) in stretches {
+            scout.fetch(&self.graph.project, &self.live.store, from, to);
         }
     }
 
@@ -189,6 +219,7 @@ impl Mixer {
 
 impl Stream for Mixer {
     fn next(&mut self, out: &mut Vec<f32>) -> bool {
+        self.look_ahead();
         match self.advance() {
             Some(block) => {
                 out.extend_from_slice(block.as_flattened());
@@ -214,6 +245,54 @@ impl Stream for Mixer {
                 (region.from + (f64::from(seconds) - region.from) % round) as f32
             }
             _ => seconds,
+        }
+    }
+}
+
+/// Reads what will be heard soon, on a thread of its own. If the disk is slow or busy it is waited
+/// for there, and the player finds everything in memory. The thread ends with the mixer.
+struct Scout {
+    wishes: Sender<(Arc<Pcm>, i64, i64)>,
+}
+
+impl Scout {
+    fn new() -> Self {
+        let (wishes, inbox) = channel::<(Arc<Pcm>, i64, i64)>();
+        let work = move || {
+            let mut scratch = Vec::new();
+            for (pcm, from, count) in inbox {
+                pcm.fetch(from, count, &mut scratch);
+            }
+        };
+        // Without it everything still plays.
+        let _ = thread::Builder::new().name("scout".into()).spawn(work);
+        Self { wishes }
+    }
+
+    /// Asks for what the project plays between two frames.
+    fn fetch(&self, project: &Project, store: &Store, from: i64, to: i64) {
+        let heard = project
+            .tracks
+            .iter()
+            .filter(|track| project.is_heard(track));
+        for clip in heard.flat_map(|track| &track.clips) {
+            let start = frames(clip.start);
+            let length = frames(clip.end()) - start;
+            let (first, last) = ((from - start).max(0), (to - start).min(length));
+            if first >= last {
+                continue;
+            }
+            let inside = if clip.reverse { length - last } else { first };
+            let wish = match Source::of(clip, store) {
+                Source::Ready(pcm) => (pcm, frames(clip.from / clip.speed) + inside, last - first),
+                Source::Rough(pcm) => (
+                    pcm,
+                    frames(clip.from) + (inside as f64 * clip.speed) as i64,
+                    ((last - first) as f64 * clip.speed) as i64 + 2,
+                ),
+                Source::Missing => continue,
+            };
+            let _ = self.wishes.send(wish);
         }
     }
 }
@@ -249,6 +328,8 @@ struct Graph {
     effects: Effects,
     volume: f32,
     tail: f64,
+    /// Up to where the recordings were asked for.
+    fetched: i64,
 }
 
 impl Graph {
@@ -266,6 +347,7 @@ impl Graph {
             effects: Effects::new(&project.effects),
             volume: project.volume,
             tail: longest_tail(&project),
+            fetched: at,
             project,
         };
         for track in &mut graph.tracks {
@@ -473,6 +555,22 @@ enum Source {
     Missing,
 }
 
+impl Source {
+    fn of(clip: &Clip, store: &Store) -> Self {
+        let name = Store::variant(&clip.media, clip.speed, clip.pitch);
+        let plain = || store.begun(&clip.media);
+        let ready = if name == clip.media {
+            plain()
+        } else {
+            store.get(&name)
+        };
+        match ready {
+            Some(pcm) => Source::Ready(pcm),
+            None => plain().map_or(Source::Missing, Source::Rough),
+        }
+    }
+}
+
 struct ClipNode {
     index: usize,
     source: Source,
@@ -490,12 +588,6 @@ struct ClipNode {
 impl ClipNode {
     fn new(index: usize, track: &Track, store: &Store, cursor: i64) -> Self {
         let clip = &track.clips[index];
-        let source = match store.get(&Store::variant(&clip.media, clip.speed, clip.pitch)) {
-            Some(pcm) => Source::Ready(pcm),
-            None => store
-                .get(&clip.media)
-                .map_or(Source::Missing, Source::Rough),
-        };
         let others = || track.clips.iter();
         let edges = (
             !others().any(|other| other.runs_into(clip)),
@@ -511,7 +603,7 @@ impl ClipNode {
         };
         let mut node = Self {
             index,
-            source,
+            source: Source::of(clip, store),
             effects,
             start,
             length,

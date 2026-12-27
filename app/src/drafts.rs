@@ -42,6 +42,10 @@ impl Draft {
     pub fn title(&self) -> &str {
         &self.title
     }
+
+    pub fn duration(&self) -> f32 {
+        self.analysis.duration
+    }
 }
 
 /// Downloads a search result into the cache and checks that it can be played.

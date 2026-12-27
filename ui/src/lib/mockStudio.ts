@@ -37,7 +37,18 @@ function example(): Project {
   };
 }
 
-let project: Project | null = params.has("project") ? example() : null;
+/** As much as somebody makes in an evening. */
+function big(): Project {
+  const project = example();
+  const [voice, first, second] = [make("Long recording", 460), make("A song from beginning to end", 213), make("Another song", 198)];
+  project.media = [voice, first, second];
+  project.tracks[0].clips = Array.from({ length: 64 }, (_, at) => clip(voice, at * 4.7, at * 7.05, 4.7, { speed: 1.5 }));
+  project.tracks[1].clips = [0, 30, 55, 90, 130, 170].map((from, at) => clip(first, from + at * 4, from, [30, 25, 35, 40, 40, 43][at]));
+  project.tracks[2].clips = [clip(second, 12, 0, 198)];
+  return project;
+}
+
+let project: Project | null = params.has("project") ? (params.get("project") === "big" ? big() : example()) : null;
 
 export const studioTable = (play: (length: number, at: number) => void): { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } => ({
   studio_current: () => project,
