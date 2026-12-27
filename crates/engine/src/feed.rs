@@ -66,6 +66,8 @@ impl Drop for Feed {
         self.0.closed.store(true, Release);
         let mut side = self.0.lock();
         side.control.stop(0.02);
+        // Nothing more comes, so it is over once the ring is empty, however loud it still is.
+        side.control.complete.store(true, Release);
         side.ring = None;
     }
 }
