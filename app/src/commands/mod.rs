@@ -4,6 +4,7 @@ mod finding;
 mod library;
 mod mixer;
 mod playing;
+mod queue;
 mod studio;
 mod system;
 mod voice;
@@ -36,6 +37,23 @@ pub fn register(builder: Builder<Wry>) -> Builder<Wry> {
         playing::pause,
         playing::seek,
         playing::set_loop,
+        queue::queue_add,
+        queue::queue_play,
+        queue::queue_replace,
+        queue::queue_pause,
+        queue::queue_next,
+        queue::queue_previous,
+        queue::queue_move,
+        queue::queue_remove,
+        queue::queue_clear,
+        queue::queue_undo,
+        queue::queue_options,
+        queue::create_playlist,
+        queue::update_playlist,
+        queue::delete_playlist,
+        queue::restore_playlist,
+        queue::reorder_playlists,
+        queue::play_playlist,
         library::update_sound,
         library::update_sounds,
         library::assign,

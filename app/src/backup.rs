@@ -140,7 +140,14 @@ impl App {
                 }
             }
             library.sounds.extend(restored);
+            for playlist in backup.playlists {
+                if library.playlist_mut(&playlist.id).is_none() {
+                    library.playlists.push(playlist);
+                }
+            }
+            library.tidy_playlists();
         }
+        self.announce_playlists();
         lock(&self.voices).merge(voices);
         self.library_changed();
         self.voices_changed();

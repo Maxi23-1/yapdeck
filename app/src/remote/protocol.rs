@@ -189,10 +189,26 @@ pub enum Command {
         monitor: Option<f32>,
         mic: Option<f32>,
     },
+    /// Adds a sound to the queue.
+    Queue {
+        sound: Id,
+        #[serde(default)]
+        next: bool,
+    },
+    Playlist {
+        /// Its name or id.
+        playlist: String,
+        shuffle: Option<bool>,
+    },
+    Next,
+    Previous,
+    Pause {
+        paused: Option<bool>,
+    },
 }
 
 impl Command {
-    pub const NAMES: [&str; 8] = [
+    pub const NAMES: [&str; 13] = [
         "play",
         "release",
         "stop",
@@ -201,6 +217,11 @@ impl Command {
         "voice-on",
         "hear-self",
         "volume",
+        "queue",
+        "playlist",
+        "next",
+        "previous",
+        "pause",
     ];
 
     /// `POST /api/<name>` with a body is the same as a message of that type.
@@ -232,6 +253,13 @@ mod tests {
             id: Some(4),
         };
         assert_eq!(read("stop", r#"{"id":4}"#), stop);
+        assert_eq!(read("next", ""), Command::Next);
+        assert_eq!(read("pause", ""), Command::Pause { paused: None });
+        let queue = Command::Queue {
+            sound: "a".into(),
+            next: false,
+        };
+        assert_eq!(read("queue", r#"{"sound":"a"}"#), queue);
         assert!(Command::from_request("play", b"{}").is_err());
         assert!(Command::from_request("format-disk", b"{}").is_err());
         assert!(Command::from_request("play", b"[]").is_err());

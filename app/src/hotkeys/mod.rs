@@ -37,6 +37,9 @@ pub enum Action {
     MuteSounds,
     MuteMic,
     Show,
+    QueueNext,
+    QueuePrevious,
+    QueuePause,
 }
 
 #[derive(Default)]
@@ -86,6 +89,9 @@ impl App {
         bind(&settings.mute_sounds_key, Action::MuteSounds);
         bind(&settings.mute_mic_key, Action::MuteMic);
         bind(&settings.show_key, Action::Show);
+        bind(&settings.queue_next_key, Action::QueueNext);
+        bind(&settings.queue_previous_key, Action::QueuePrevious);
+        bind(&settings.queue_pause_key, Action::QueuePause);
         {
             let library = lock(&self.library);
             for sound in &library.sounds {
@@ -164,6 +170,18 @@ impl App {
             }
             Action::Show => {
                 self.show_window();
+                Ok(())
+            }
+            Action::QueueNext => {
+                self.queue_next();
+                Ok(())
+            }
+            Action::QueuePrevious => {
+                self.queue_previous();
+                Ok(())
+            }
+            Action::QueuePause => {
+                self.queue_toggle();
                 Ok(())
             }
         };
