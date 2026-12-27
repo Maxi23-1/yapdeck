@@ -7232,6 +7232,7 @@ dependencies = [
  "yapdeck-dj",
  "yapdeck-dsp",
  "yapdeck-engine",
+ "yapdeck-mashup",
  "yapdeck-mic-setup",
  "yapdeck-sources",
  "yapdeck-stems",

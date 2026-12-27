@@ -224,7 +224,8 @@ pub fn lay(
     for clip in &lane.clips {
         let (at, sound) = cut(pcm, view, clip, lane.stem, pitch, beat);
         // What is before this clip will not change any more.
-        if !hand_over(&mut waiting, &mut done, at.clamp(done, frames.max(done)))? {
+        let until = at.clamp(done, frames.max(done));
+        if !hand_over(&mut waiting, &mut done, until)? {
             return Ok(false);
         }
         let skip = (done - at).max(0) as usize;
