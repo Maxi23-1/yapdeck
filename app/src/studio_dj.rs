@@ -32,10 +32,13 @@ const SHORTEST: f64 = 4.0;
 /// A part whose loudest moment is below this is silent.
 const SILENT: f32 = 0.01;
 
+/// Filled once somebody has listened. `None` if there was nothing to listen to.
+type Slot = Arc<OnceLock<Option<Arc<Song>>>>;
+
 /// What was found out about the recordings of a project. Whoever asks for one that somebody listens
 /// to already waits for them.
 #[derive(Default)]
-pub struct Heard(Mutex<HashMap<Id, Arc<OnceLock<Option<Arc<Song>>>>>>);
+pub struct Heard(Mutex<HashMap<Id, Slot>>);
 
 #[derive(Clone, Debug, Serialize)]
 pub struct MixDone {
