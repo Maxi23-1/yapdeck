@@ -4,6 +4,7 @@ use crate::{
     app::App,
     dj::{DjSong, Listening},
     imports::ImportProgress,
+    mashup::Step,
     model::Sound,
     remote::{Message, Topic},
     studio::MediaNews,
@@ -127,6 +128,10 @@ impl App {
 
     pub fn announce_dj_playing(&self, playing: bool) {
         self.tell_window("djPlaying", || playing);
+    }
+
+    pub fn announce_mashup(&self, step: Step, progress: f32) {
+        self.tell_window("djMashup", || json!({ "step": step, "progress": progress }));
     }
 
     /// How far a song was taken apart, or `None` when that is over.

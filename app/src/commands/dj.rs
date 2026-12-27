@@ -3,6 +3,7 @@ use crate::{
     dj::{self as decks, Crate, DjSong, DjState, Sheet},
     drafts::DraftInfo,
     error::Result,
+    mashup::{Mashup, Names, Wish},
     stems,
     util::Id,
 };
@@ -10,6 +11,7 @@ use std::path::PathBuf;
 use tauri::{command, ipc::Response, AppHandle};
 use yapdeck_dj::{Action, Side};
 use yapdeck_sources::SoundHit;
+use yapdeck_studio::Project;
 
 /// The songs, and the queue. Songs that are new are listened to from now on.
 #[command]
@@ -137,4 +139,45 @@ pub async fn dj_split(handle: AppHandle, id: Id) -> Result<bool> {
 #[command]
 pub fn dj_cancel_split(app: Yapdeck, id: Id) {
     app.cancel_split(&id);
+}
+
+/// Two songs become one. `None` if it was cancelled.
+#[command]
+pub async fn dj_mashup(
+    handle: AppHandle,
+    songs: [Id; 2],
+    wish: Wish,
+    split: bool,
+) -> Result<Option<Mashup>> {
+    slowly(handle, move |app| app.dj_mashup(songs, wish, split)).await
+}
+
+#[command]
+pub fn dj_cancel_mashup(app: Yapdeck) {
+    app.cancel_mashup();
+}
+
+#[command]
+pub fn dj_play_mashup(app: Yapdeck, at: f64, to_others: bool) -> Result<()> {
+    app.play_mashup(at, to_others)
+}
+
+#[command]
+pub async fn dj_edit_mashup(handle: AppHandle, names: Names) -> Result<Project> {
+    slowly(handle, move |app| app.edit_mashup(names)).await
+}
+
+#[command]
+pub async fn dj_export_mashup(handle: AppHandle, path: PathBuf) -> Result<()> {
+    slowly(handle, move |app| app.export_mashup(&path)).await
+}
+
+#[command]
+pub async fn dj_keep_mashup(handle: AppHandle, title: String) -> Result<DjSong> {
+    slowly(handle, move |app| app.keep_mashup(title)).await
+}
+
+#[command]
+pub async fn dj_draft_mashup(handle: AppHandle, title: String) -> Result<DraftInfo> {
+    slowly(handle, move |app| app.draft_mashup(title)).await
 }

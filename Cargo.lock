@@ -7227,11 +7227,14 @@ dependencies = [
  "windows 0.62.2",
  "windows-core 0.62.2",
  "windows-sys 0.61.2",
+ "yapdeck-beat",
  "yapdeck-bus",
+ "yapdeck-dj",
  "yapdeck-dsp",
  "yapdeck-engine",
  "yapdeck-mic-setup",
  "yapdeck-sources",
+ "yapdeck-stems",
  "yapdeck-studio",
  "zip",
 ]
@@ -7245,10 +7248,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "yapdeck-beat"
+version = "0.3.0"
+dependencies = [
+ "realfft",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "yapdeck-bus"
 version = "0.3.0"
 dependencies = [
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "yapdeck-dj"
+version = "0.3.0"
+dependencies = [
+ "rtrb",
+ "serde",
+ "yapdeck-beat",
+ "yapdeck-dsp",
+ "yapdeck-engine",
+ "yapdeck-stretch",
+ "yapdeck-studio",
 ]
 
 [[package]]
@@ -7280,6 +7305,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "yapdeck-mashup"
+version = "0.3.0"
+dependencies = [
+ "realfft",
+ "serde",
+ "serde_json",
+ "yapdeck-beat",
+ "yapdeck-dsp",
+ "yapdeck-stretch",
+ "yapdeck-studio",
+]
+
+[[package]]
 name = "yapdeck-mic-setup"
 version = "0.3.0"
 dependencies = [
@@ -7303,6 +7341,22 @@ dependencies = [
  "tokio",
  "windows-sys 0.61.2",
  "zip",
+]
+
+[[package]]
+name = "yapdeck-stems"
+version = "0.3.0"
+dependencies = [
+ "libloading",
+ "realfft",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "yapdeck-stretch"
+version = "0.3.0"
+dependencies = [
+ "cc",
 ]
 
 [[package]]

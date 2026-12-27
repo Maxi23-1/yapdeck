@@ -66,25 +66,21 @@ impl Response {
             return Err(too_large(limit));
         }
         let mut output = tokio::io::BufWriter::new(tokio::fs::File::create(file).await?);
-        let mut hash = Sha256::new();
+        let mut hasher = Sha256::new();
         let mut written = 0u64;
         while let Some(chunk) = self.inner.chunk().await.map_err(classify)? {
             written += chunk.len() as u64;
             if written > limit {
                 return Err(too_large(limit));
             }
-            hash.update(&chunk);
+            hasher.update(&chunk);
             output.write_all(&chunk).await?;
             if let Some(total) = total.filter(|total| *total > 0) {
                 progress((written as f32 / total as f32).min(1.0));
             }
         }
         output.flush().await?;
-        Ok(hash
-            .finalize()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect())
+        Ok(hex(&hasher.finalize()))
     }
 
     async fn bytes(mut self, limit: u64) -> Result<Vec<u8>, SourceError> {
@@ -101,6 +97,15 @@ impl Response {
     fn host(&self) -> String {
         self.url().host_str().unwrap_or("the site").to_owned()
     }
+}
+
+/// SHA-256 in hex.
+pub(crate) fn hash(bytes: &[u8]) -> String {
+    hex(&Sha256::digest(bytes))
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 pub(crate) fn too_large(limit: u64) -> SourceError {

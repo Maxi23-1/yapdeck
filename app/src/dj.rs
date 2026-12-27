@@ -9,6 +9,7 @@ use crate::{
     drafts::{self, DraftInfo},
     error::{AppError, Result},
     files::{extension, title_of, Arrival},
+    mashup,
     model::Origin,
     stems::Parts,
     store::{self, Document},
@@ -222,6 +223,9 @@ impl App {
             return Ok(store);
         }
         let store = Store::new(self.paths.decks())?;
+        // Only songs are of use a second time.
+        let passing = ["take-", "pad-", mashup::PREFIX];
+        store.forget_all(|name| passing.iter().any(|kind| name.starts_with(kind)));
         Ok(self.dj.store.get_or_init(|| store))
     }
 
@@ -560,6 +564,7 @@ impl App {
             *lock(&self.dj.loaded) = [None, None];
             lock(&self.dj.pads).clear();
             lock(&self.dj.taped).take();
+            self.close_lab();
             store.prune(ROOM_AFTER);
         }
     }
@@ -899,19 +904,24 @@ impl App {
     /// Slow: the last recording as a sound that can be tried, added or edited.
     pub fn dj_draft(&self, title: String) -> Result<DraftInfo> {
         let pcm = self.last_take()?;
+        Ok(self.keep_draft(self.arrival_of(&pcm, title)?))
+    }
+
+    /// Slow: a recording as a file that something can be done with.
+    pub fn arrival_of(&self, pcm: &Pcm, title: String) -> Result<Arrival> {
         if pcm.duration() > f64::from(audio::LONGEST) {
             return Err(AppError::unsupported("longer than 30 minutes"));
         }
         let path = self.paths.cache().join(format!("mix-{}.mp3", new_id()));
-        yapdeck_studio::save(&pcm, &path)?;
+        yapdeck_studio::save(pcm, &path)?;
         let analysis = audio::examine(&path)?;
-        Ok(self.keep_draft(Arrival {
+        Ok(Arrival {
             path,
             keep_file: false,
             title,
             source: None,
             analysis,
-        }))
+        })
     }
 }
 

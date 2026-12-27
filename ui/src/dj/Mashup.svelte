@@ -6,7 +6,7 @@
   import { call, pickSavePath } from "../lib/bridge";
   import { clock, number, t, type Key } from "../lib/i18n.svelte";
   import { app, attempt, pauseSound, stopSound, toast } from "../lib/state.svelte";
-  import type { Mashup, Side } from "./api";
+  import { PARTS, type Mashup, type MashupNames, type MashupNote, type Side } from "./api";
   import { COLORS, SIDES, added, decks } from "./decks.svelte";
   import { MASHUP, make, mash, play, silly, swap } from "./maker.svelte";
   import { installStems, stems } from "./split.svelte";
@@ -15,7 +15,7 @@
   const made = $derived(mash.made);
   /** The songs of what is on screen, which may not be those that are chosen now. */
   const pair = $derived(made?.songs.map((id) => decks.byId.get(id)) ?? []);
-  const name = $derived(made ? made.name || (pair[0] && pair[1] ? silly(pair[0], pair[1]) : t("dj.mashup")) : "");
+  const name = $derived(made ? (pair[0] && pair[1] ? silly(pair[0], pair[1]) : t("dj.mashup")) : "");
   const current = $derived(!!made && made.songs.every((id, side) => id === mash.songs[side]));
   const playing = $derived(app.playing.find((item) => item.sound === MASHUP));
   const at = $derived(playing?.position ?? 0);
@@ -24,11 +24,21 @@
   const done = $derived(mash.working ? (STEPS.indexOf(mash.working.step) + mash.working.progress) / STEPS.length : 0);
   const verdict = (made: Mashup): Key => (made.verdict > 0.7 ? "dj.mash.great" : made.verdict > 0.45 ? "dj.mash.good" : "dj.mash.odd");
 
+  const KINDS = ["intro", "tease", "verse", "build", "drop", "break", "final", "outro"] as const;
+  /** Others only matter to whoever makes it. */
+  const SAID = ["noParts", "unsureBeat", "farTempo", "keysClash", "keysFit", "keysTuned", "tempoClose", "tempoDouble", "bothSing"] as const satisfies MashupNote[];
+  const notes = $derived(made ? SAID.filter((note) => made.notes.includes(note)).slice(0, 3) : []);
+  const names = (): MashupNames => ({
+    title: name,
+    parts: [...PARTS.map((part) => t(`dj.stem.${part}`)), t("dj.wholeSong"), t("dj.effects")],
+    kinds: Object.fromEntries(KINDS.map((kind) => [kind, t(`dj.mash.part.${kind}`)])),
+  });
+
   const toggle = () => (playing ? pauseSound(MASHUP, !playing.paused) : play(0));
 
   async function edit() {
     stopSound(MASHUP);
-    if ((await attempt(call("dj_edit_mashup").then(() => true))) === true) app.page = "editor";
+    if ((await attempt(call("dj_edit_mashup", { names: names() }).then(() => true))) === true) app.page = "editor";
   }
 
   async function save() {
@@ -37,14 +47,14 @@
   }
 
   async function keep() {
-    const song = await attempt(call("dj_keep_mashup"));
+    const song = await attempt(call("dj_keep_mashup", { title: name }));
     if (!song) return;
     added([song]);
     toast(t("dj.mash.kept"));
   }
 
   async function draft() {
-    const draft = await attempt(call("dj_draft_mashup"));
+    const draft = await attempt(call("dj_draft_mashup", { title: name }));
     if (draft) app.sheet = { type: "draft", draft };
   }
 
@@ -101,6 +111,7 @@
         <div class="grow">
           <h1 class="clip" dir="auto">{name}</h1>
           <p class="dim num">{t(verdict(made))}  ·  {number(made.bpm)} BPM  ·  {clock(playing ? at : made.duration)}</p>
+          {#if notes.length}<p class="dim small-text">{notes.map((note) => t(`dj.mash.note.${note}`)).join("  ·  ")}</p>{/if}
         </div>
         <button class="btn" onclick={() => make()}><Icon name="shuffle" />{t("dj.mash.again")}</button>
         <button class="btn" onclick={swap}><Icon name="mic" />{t("dj.mash.swap")}</button>

@@ -19,6 +19,7 @@ mod filter;
 mod gain;
 mod hotkeys;
 mod imports;
+mod mashup;
 mod mic;
 mod mixer;
 mod model;

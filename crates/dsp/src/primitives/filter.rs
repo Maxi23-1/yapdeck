@@ -1,7 +1,7 @@
 use std::f32::consts::{FRAC_1_SQRT_2, PI};
 
 #[derive(Clone, Copy, PartialEq)]
-pub(crate) enum Shape {
+pub enum Shape {
     LowPass,
     HighPass,
     Peak,
@@ -12,7 +12,7 @@ pub(crate) enum Shape {
 /// Second-order filter with a fixed response, built as a state-variable filter (Simper) because
 /// its state survives sweeping the frequency or gain without bumps.
 #[derive(Clone, Copy)]
-pub(crate) struct Filter {
+pub struct Filter {
     a: [f32; 3],
     /// How much of the input, band and low signals make up the output.
     mix: [f32; 3],

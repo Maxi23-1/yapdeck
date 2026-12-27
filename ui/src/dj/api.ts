@@ -152,7 +152,7 @@ export interface Wish {
 }
 
 export interface MashupPart {
-  kind: "intro" | "verse" | "build" | "drop" | "break" | "final" | "outro";
+  kind: "intro" | "tease" | "verse" | "build" | "drop" | "break" | "final" | "outro";
   /** Seconds. */
   from: number;
   to: number;
@@ -163,16 +163,27 @@ export interface MashupPart {
 
 export interface Mashup {
   id: Id;
-  name: string;
   songs: [Id, Id];
   duration: number;
   bpm: number;
   /** How well the songs go together, 0 to 1. */
   verdict: number;
-  /** Why, and what to know about it, as codes. */
-  notes: string[];
+  /** Why, and what to know about it. */
+  notes: MashupNote[];
   parts: MashupPart[];
   wish: Wish;
+}
+
+export type MashupNote =
+  | "tempoClose" | "tempoDouble" | "tempoFar" | "keysFit" | "keysTuned" | "keysClash" | "bothSing" | "oneSings" | "nobodySings"
+  | "noParts" | "unsureBeat" | "shortSong" | "leftOut" | "farTempo";
+
+/** What things are called in the sound editor. */
+export interface MashupNames {
+  title: string;
+  /** Voice, drums, bass, the rest, the whole song, and effects. */
+  parts: string[];
+  kinds: Record<string, string>;
 }
 
 export type MashupStep = "listen" | "split" | "plan" | "render";
@@ -184,12 +195,12 @@ export interface DjCommands {
   /** Plays as the sound "mashup". */
   dj_play_mashup: [{ at: number; toOthers: boolean }, void];
   /** Opens it in the sound editor, with a track for each voice and each instrument. */
-  dj_edit_mashup: [{}, void];
+  dj_edit_mashup: [{ names: MashupNames }, unknown];
   dj_export_mashup: [{ path: string }, void];
   /** As a song for the decks. */
-  dj_keep_mashup: [{}, DjSong];
+  dj_keep_mashup: [{ title: string }, DjSong];
   /** As a sound that can be tried, added or edited. */
-  dj_draft_mashup: [{}, Draft];
+  dj_draft_mashup: [{ title: string }, Draft];
 
   /** The songs and the queue. New songs are listened to from now on. */
   dj_crate: [{}, Crate];

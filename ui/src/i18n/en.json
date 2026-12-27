@@ -1020,5 +1020,19 @@
   "dj.mash.part.drop": "Drop",
   "dj.mash.part.break": "Break",
   "dj.mash.part.final": "Finale",
-  "dj.mash.part.outro": "Ending"
+  "dj.mash.part.outro": "Ending",
+  "dj.mash.part.tease": "Teaser",
+  "dj.mash.note.noParts": "The songs take turns, because they were not split",
+  "dj.mash.note.unsureBeat": "One beat was hard to find",
+  "dj.mash.note.farTempo": "The tempos are far apart",
+  "dj.mash.note.keysClash": "The keys do not get along",
+  "dj.mash.note.keysFit": "Same mood",
+  "dj.mash.note.keysTuned": "Tuned to each other",
+  "dj.mash.note.tempoClose": "Almost the same tempo",
+  "dj.mash.note.tempoDouble": "One goes twice as fast",
+  "dj.mash.note.bothSing": "Both get to sing",
+  "dj.wholeSong": "Whole song",
+  "dj.effects": "Effects",
+  "error.noBeat": "One of the songs has no beat to follow. Try another one.",
+  "error.nothingFits": "Nothing of these two fits together. Try another pair."
 }

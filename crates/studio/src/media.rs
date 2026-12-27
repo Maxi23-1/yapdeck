@@ -434,15 +434,19 @@ impl Store {
 
     /// Deletes a recording at all its speeds.
     pub fn forget(&self, media: &str) {
-        let is_of = |name: &str| {
+        self.forget_all(|name| {
             name.strip_prefix(media)
                 .is_some_and(|rest| rest.is_empty() || rest.starts_with("-s"))
-        };
+        });
+    }
+
+    /// Deletes all recordings with such a name.
+    pub fn forget_all(&self, is_of: impl Fn(&str) -> bool) {
         lock(&self.open).retain(|name, _| !is_of(name));
         for file in fs::read_dir(&self.folder).into_iter().flatten().flatten() {
             let path = file.path();
             let name = path.file_stem().and_then(|name| name.to_str());
-            if name.is_some_and(is_of) {
+            if name.is_some_and(&is_of) {
                 let _ = fs::remove_file(path);
             }
         }

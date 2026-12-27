@@ -1649,5 +1649,19 @@
   "dj.mash.part.drop": "Drop",
   "dj.mash.part.break": "Calma",
   "dj.mash.part.final": "Gran final",
-  "dj.mash.part.outro": "Final"
+  "dj.mash.part.outro": "Final",
+  "dj.mash.part.tease": "Adelanto",
+  "dj.mash.note.noParts": "Las canciones se turnan, porque no están separadas",
+  "dj.mash.note.unsureBeat": "Costó encontrar uno de los ritmos",
+  "dj.mash.note.farTempo": "Los tempos son muy distintos",
+  "dj.mash.note.keysClash": "Las tonalidades no se llevan bien",
+  "dj.mash.note.keysFit": "El mismo ambiente",
+  "dj.mash.note.keysTuned": "Afinadas entre sí",
+  "dj.mash.note.tempoClose": "Casi el mismo tempo",
+  "dj.mash.note.tempoDouble": "Una va el doble de rápido",
+  "dj.mash.note.bothSing": "Cantan las dos",
+  "dj.wholeSong": "Canción entera",
+  "dj.effects": "Efectos",
+  "error.noBeat": "Una de las canciones no tiene un ritmo que seguir. Prueba con otra.",
+  "error.nothingFits": "Nada de estas dos encaja. Prueba con otra pareja."
 }

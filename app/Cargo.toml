@@ -14,6 +14,7 @@ yapdeck-beat = { path = "../crates/beat" }
 yapdeck-dj = { path = "../crates/dj" }
 yapdeck-dsp = { path = "../crates/dsp" }
 yapdeck-engine = { path = "../crates/engine" }
+yapdeck-mashup = { path = "../crates/mashup" }
 yapdeck-sources = { path = "../crates/sources" }
 yapdeck-stems = { path = "../crates/stems" }
 yapdeck-studio = { path = "../crates/studio" }

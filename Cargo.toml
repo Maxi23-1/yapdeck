@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/dsp", "crates/sources", "crates/bus", "crates/apo", "crates/mic-setup", "crates/engine", "crates/studio", "crates/strong", "crates/stems", "crates/stretch", "crates/beat", "crates/dj", "app"]
+members = ["crates/dsp", "crates/sources", "crates/bus", "crates/apo", "crates/mic-setup", "crates/engine", "crates/studio", "crates/strong", "crates/stems", "crates/stretch", "crates/beat", "crates/dj", "crates/mashup", "app"]
 
 [workspace.package]
 version = "0.3.0"
@@ -19,6 +19,9 @@ opt-level = 2
 opt-level = 3
 
 [profile.dev.package.yapdeck-dj]
+opt-level = 3
+
+[profile.dev.package.yapdeck-mashup]
 opt-level = 3
 
 [profile.release]

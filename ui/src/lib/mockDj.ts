@@ -193,12 +193,12 @@ export const djTable = (emit: Emit): { [K in keyof Commands]?: (args: Commands[K
     const first = wish.firstVoice ?? 1;
     const second: Side = first ? 0 : 1;
     const plan: [Mashup["parts"][number]["kind"], number, Side | null, Side | null][] = [
-      ["intro", 15, null, second], ["verse", 30, first, second], ["build", 15, first, second], ["drop", 30, first, second], ["break", 15, second, null],
+      ["intro", 15, null, second], ["tease", 8, first, null], ["verse", 30, first, second], ["build", 15, first, second], ["drop", 30, first, second], ["break", 15, second, null],
       ["verse", 30, second, first], ["build", 15, second, first], ["drop", 30, second, first], ["final", 30, first, second], ["outro", 15, null, second],
     ];
     let from = 0;
     const parts = plan.map(([kind, length, voice, music]) => ({ kind, from, to: (from += length), voice, music }));
-    return { id: `mash${wish.seed}`, name: "", songs: pair, duration: from, bpm: 126, verdict: 0.86, notes: ["keysFit", "tempoClose"], parts, wish };
+    return { id: `mash${wish.seed}`, songs: pair, duration: from, bpm: 126, verdict: 0.86, notes: ["tempoClose", "keysTuned", "bothSing"], parts, wish };
   },
   dj_draft: ({ title }) => ({ id: "draft", title, duration: taped, bars: [], source: null }),
   dj_stems_ready: () => params.has("stems"),

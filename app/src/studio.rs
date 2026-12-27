@@ -13,7 +13,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs,
     hash::{DefaultHasher, Hasher},
     path::{Path, PathBuf},
@@ -451,6 +451,24 @@ impl App {
             project.name = sound.title;
             project.sound = Some(sound.id);
         }
+        self.enter(project, folder)
+    }
+
+    /// Slow: takes in a project that was made elsewhere, together with its recordings.
+    pub fn adopt_project(
+        &self,
+        mut project: Project,
+        pcms: HashMap<String, Arc<Pcm>>,
+    ) -> Result<Project> {
+        project.id = new_id();
+        let folder = self.project_folder(&project.id)?;
+        fs::create_dir_all(&folder)?;
+        for media in &mut project.media {
+            let pcm = pcms.get(&media.id).ok_or_else(AppError::not_found)?;
+            media.ext = "wav".into();
+            yapdeck_studio::save(pcm, &folder.join(media_file(media)))?;
+        }
+        store::save(&folder.join(PROJECT), &project)?;
         self.enter(project, folder)
     }
 

@@ -1,0 +1,303 @@
+//! Brings the sum of all lanes to its loudness, without a single peak above the limit.
+
+use crate::{study::db, Frame, RATE};
+use std::f32::consts::{FRAC_1_SQRT_2, PI};
+use yapdeck_dsp::{Filter, Shape};
+
+/// Levels are kept for every thousandth of a second.
+const STEP: usize = 48;
+/// Highest that the finished mix may reach between its samples, in decibels.
+const CEILING: f32 = -1.1;
+/// Steps in which the limiter turns down before a peak.
+const AHEAD: usize = 5;
+
+/// Finds what a signal reaches between its samples (BS.1770, annex 2, with a longer filter).
+pub struct TruePeak {
+    table: [[f32; 16]; 3],
+    past: [[f32; 16]; 2],
+    at: usize,
+}
+
+impl TruePeak {
+    pub fn new() -> Self {
+        let table = [0.25f32, 0.5, 0.75].map(|off| {
+            std::array::from_fn(|tap| {
+                let x = tap as f32 - 7.0 - off;
+                let t = x / 8.0;
+                (PI * x).sin() / (PI * x) * (0.5 + 0.5 * (PI * t).cos())
+            })
+        });
+        Self {
+            table,
+            past: [[0.0; 16]; 2],
+            at: 0,
+        }
+    }
+
+    /// The highest value around the sound of 8 frames ago.
+    #[inline]
+    pub fn next(&mut self, frame: Frame) -> f32 {
+        self.at = (self.at + 1) % 16;
+        let mut most = 0.0f32;
+        for (past, x) in self.past.iter_mut().zip(frame) {
+            past[self.at] = x;
+            most = most.max(x.abs());
+            // Only near a high sample can there be something higher.
+            let near = past.iter().fold(0.0f32, |most, x| most.max(x.abs()));
+            if near < 0.05 {
+                continue;
+            }
+            for row in &self.table {
+                let sum: f32 = (0..16)
+                    .map(|tap| row[tap] * past[(self.at + 1 + tap) % 16])
+                    .sum();
+                most = most.max(sum.abs());
+            }
+        }
+        most
+    }
+}
+
+/// What happens to the sum before its level is set: the lowest rumble goes, and what is loud is
+/// held together a little.
+pub struct Glue {
+    cut: [[Filter; 2]; 2],
+    level: f32,
+    gain: f32,
+}
+
+impl Glue {
+    pub fn new() -> Self {
+        let cut = |q| Filter::new(Shape::HighPass, RATE, 25.0, q, 0.0);
+        let [a, b] = Filter::BUTTERWORTH_4;
+        Self {
+            cut: [[cut(a), cut(b)]; 2],
+            level: 0.0,
+            gain: 1.0,
+        }
+    }
+
+    pub fn process(&mut self, audio: &mut [Frame]) {
+        /// Decibels, for both sides added.
+        const EDGE: f32 = -14.0;
+        let come = 1.0 - (-1.0 / (0.03 * RATE)).exp();
+        let go = 1.0 - (-1.0 / (0.2 * RATE)).exp();
+        for piece in audio.chunks_mut(32) {
+            for frame in piece.iter_mut() {
+                for (x, cut) in frame.iter_mut().zip(&mut self.cut) {
+                    *x = cut[1].next(cut[0].next(*x));
+                }
+                let power = frame[0] * frame[0] + frame[1] * frame[1];
+                self.level += (power - self.level) * if power > self.level { come } else { go };
+            }
+            let down = ((db(self.level) - EDGE).max(0.0) / 3.0).min(3.0);
+            let to = 10f32.powf(-down / 20.0);
+            let step = (to - self.gain) / piece.len() as f32;
+            for frame in piece {
+                self.gain += step;
+                *frame = frame.map(|x| x * self.gain);
+            }
+        }
+    }
+}
+
+/// Loudness and peaks of a sum, from which the last gain is worked out.
+pub struct Meter {
+    ears: [[Filter; 2]; 2],
+    truth: TruePeak,
+    count: usize,
+    power: f32,
+    peak: f32,
+    steps: Vec<(f32, f32)>,
+}
+
+impl Meter {
+    pub fn new() -> Self {
+        let ear = [
+            Filter::new(Shape::HighShelf, RATE, 1500.0, FRAC_1_SQRT_2, 4.0),
+            Filter::new(Shape::HighPass, RATE, 38.0, 0.5, 0.0),
+        ];
+        Self {
+            ears: [ear, ear],
+            truth: TruePeak::new(),
+            count: 0,
+            power: 0.0,
+            peak: 0.0,
+            steps: Vec::new(),
+        }
+    }
+
+    pub fn push(&mut self, audio: &[Frame]) {
+        for frame in audio {
+            for (x, ear) in frame.iter().zip(&mut self.ears) {
+                let heard = ear[1].next(ear[0].next(*x));
+                self.power += heard * heard;
+            }
+            self.peak = self.peak.max(self.truth.next(*frame));
+            self.count += 1;
+            if self.count == STEP {
+                self.steps.push((self.power / STEP as f32, self.peak));
+                (self.count, self.power, self.peak) = (0, 0.0, 0.0);
+            }
+        }
+    }
+
+    /// Integrated loudness and highest peak, in LUFS and dBTP.
+    pub fn result(&self) -> (f32, f32) {
+        let power: Vec<f32> = self.steps.iter().map(|step| step.0).collect();
+        let peak = self
+            .steps
+            .iter()
+            .fold(0.0f32, |peak, step| peak.max(step.1));
+        (loudness(&power), db(peak * peak))
+    }
+
+    /// The gain that brings the mix to `wanted` LUFS, and the limiter's gain in every step.
+    pub fn level(&self, wanted: f32) -> Level {
+        let ceiling = 10f32.powf(CEILING / 20.0);
+        let mut wanted = wanted;
+        let mut level = Level {
+            gain: 1.0,
+            limit: Vec::new(),
+            most: 0.0,
+        };
+        for _ in 0..4 {
+            let mut gain = wanted - self.result().0;
+            for _ in 0..3 {
+                let limit = self.limit(10f32.powf(gain / 20.0), ceiling);
+                let power: Vec<f32> = self
+                    .steps
+                    .iter()
+                    .zip(&limit)
+                    .map(|(step, x)| step.0 * x * x)
+                    .collect();
+                let is = loudness(&power) + gain;
+                level.limit = limit;
+                level.gain = 10f32.powf(gain / 20.0);
+                if (is - wanted).abs() < 0.1 {
+                    break;
+                }
+                gain += (wanted - is).min(1.5);
+            }
+            level.limit = self.limit(level.gain, ceiling);
+            let lowest = level.limit.iter().copied().fold(1.0f32, f32::min);
+            level.most = -20.0 * lowest.log10();
+            let often = level.limit.iter().filter(|x| **x < 0.891).count() as f32;
+            // Rather a little quieter than flat.
+            if level.most <= 5.0 && often <= 0.05 * level.limit.len() as f32 {
+                break;
+            }
+            wanted -= 1.0;
+        }
+        level
+    }
+
+    fn limit(&self, gain: f32, ceiling: f32) -> Vec<f32> {
+        let count = self.steps.len();
+        // The peak of a step is known a few samples late, so the one after counts too.
+        let peak = |at: usize| self.steps.get(at).map_or(0.0, |step| step.1);
+        let back = 1.0 - (-(STEP as f32) / (0.08 * RATE)).exp();
+        let mut held = 1.0f32;
+        let needed: Vec<f32> = (0..count)
+            .map(|at| {
+                let peak = peak(at).max(peak(at + 1)) * gain;
+                let wanted = if peak > ceiling { ceiling / peak } else { 1.0 };
+                held = if wanted < held {
+                    wanted
+                } else {
+                    held + (wanted - held) * back
+                };
+                held
+            })
+            .collect();
+        let lowest: Vec<f32> = (0..count)
+            .map(|at| {
+                let near = &needed[at.saturating_sub(1)..(at + AHEAD + 2).min(count)];
+                near.iter().copied().fold(1.0, f32::min)
+            })
+            .collect();
+        (0..count)
+            .map(|at| {
+                let near = &lowest[at.saturating_sub(AHEAD)..=at];
+                near.iter().sum::<f32>() / near.len() as f32
+            })
+            .collect()
+    }
+}
+
+pub struct Level {
+    pub gain: f32,
+    limit: Vec<f32>,
+    /// Decibels that the loudest peak was turned down by.
+    pub most: f32,
+}
+
+impl Level {
+    pub fn apply(&self, audio: &mut [Frame], from: usize) {
+        for (n, frame) in audio.iter_mut().enumerate() {
+            let at = from + n;
+            let (step, t) = (at / STEP, (at % STEP) as f32 / STEP as f32);
+            let a = self.limit.get(step).copied().unwrap_or(1.0);
+            let b = self.limit.get(step + 1).copied().unwrap_or(a);
+            let gain = (a + (b - a) * t) * self.gain;
+            *frame = frame.map(|x| x * gain);
+        }
+    }
+}
+
+/// Integrated loudness (BS.1770) from the power in every step.
+fn loudness(power: &[f32]) -> f32 {
+    let tenths: Vec<f64> = power
+        .chunks(100)
+        .map(|part| part.iter().map(|x| f64::from(*x)).sum::<f64>() / part.len() as f64)
+        .collect();
+    let blocks: Vec<f64> = tenths
+        .windows(4)
+        .map(|part| part.iter().sum::<f64>() / 4.0)
+        .collect();
+    let mean = |floor: f64| {
+        let loud = blocks.iter().filter(|power| **power > floor);
+        loud.clone().sum::<f64>() / loud.count().max(1) as f64
+    };
+    let floor = 10f64.powf((-70.0 + 0.691) / 10.0);
+    let level = mean((mean(floor) * 0.1).max(floor));
+    (10.0 * level.max(1e-9).log10() - 0.691) as f32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nothing_gets_past_the_limit() {
+        let mut audio: Vec<Frame> = (0..480_000)
+            .map(|n| {
+                let t = n as f32 / RATE;
+                let hit = if n % 24_000 < 300 { 0.9 } else { 0.1 };
+                [(t * 9000.3 * PI).sin() * hit, (t * 300.0 * PI).sin() * hit]
+            })
+            .collect();
+        let mut meter = Meter::new();
+        meter.push(&audio);
+        let level = meter.level(-14.0);
+        level.apply(&mut audio, 0);
+        let mut after = Meter::new();
+        after.push(&audio);
+        let (loud, peak) = after.result();
+        assert!(peak <= -1.0, "{peak} dBTP");
+        assert!(level.most > 1.0 && loud > -20.0, "{} {loud}", level.most);
+    }
+
+    #[test]
+    fn loudness_is_that_of_the_standard() {
+        // A sine of 997 Hz at -20 dBFS in both ears is -20 LUFS.
+        let audio: Vec<Frame> = (0..480_000)
+            .map(|n| [(n as f32 / RATE * 997.0 * 2.0 * PI).sin() * 0.1; 2])
+            .collect();
+        let mut meter = Meter::new();
+        meter.push(&audio);
+        let (loud, peak) = meter.result();
+        assert!((loud + 20.0).abs() < 0.15, "{loud}");
+        assert!((peak + 20.0).abs() < 0.1, "{peak}");
+    }
+}
