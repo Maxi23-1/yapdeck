@@ -1,14 +1,17 @@
 <script lang="ts">
   import Icon from "../components/Icon.svelte";
-  import { clock, number, t, type Key } from "../lib/i18n.svelte";
+  import { clock, number, t } from "../lib/i18n.svelte";
   import { openMenu } from "../lib/menu.svelte";
-  import { EFFECTS, PARTS, type EffectName, type Side } from "./api";
-  import { COLORS, LETTERS, act, decks, keyColor, keyName, noteName, shifted } from "./decks.svelte";
+  import type { Side } from "./api";
+  import { COLORS, act, decks } from "./decks.svelte";
+  import DeckEffects from "./DeckEffects.svelte";
   import Disc from "./Disc.svelte";
-  import { hint } from "./keys.svelte";
+  import { untilUp } from "./held.svelte";
+  import { deckHint, hint } from "./keys.svelte";
   import Knob from "./Knob.svelte";
   import Overview from "./Overview.svelte";
-  import { splitSong, stems } from "./split.svelte";
+  import Rack, { ICONS, type Drawer } from "./Rack.svelte";
+  import { LETTERS, isRight, keyColor, keyName, noteName, shifted } from "./rules";
 
   let { side }: { side: Side } = $props();
 
@@ -19,40 +22,28 @@
   const key = $derived(song?.key ? shifted(song.key, deck.semitones) : null);
   const left = $derived(picture ? Math.max(0, (picture.sheet.duration - deck.at) / (deck.tempo || 1)) : 0);
   const unsure = $derived(!!song && song.heard > 0 && song.sure < 0.35);
+  /** Two on each side, so there is only half the height. */
+  const slim = $derived(decks.state.count === 4);
   /** Where the part begins that everybody waits for. */
   const best = $derived.by(() => {
     const sections = picture?.sheet.sections ?? [];
     const most = Math.max(...sections.map((section) => section.energy));
     return sections.find((section) => section.label === "peak")?.from ?? sections.find((section) => section.energy >= most * 0.86)?.from ?? null;
   });
-  const splitting = $derived(deck.track ? stems.busy[deck.track] : undefined);
 
-  let amount = $state(0.55);
-
-  /** A tap switches it, and a longer press lets it go again. */
-  function hold(start: () => void, end: () => void, was: boolean) {
-    const since = performance.now();
-    start();
-    const up = () => {
-      if (performance.now() - since > 260 || was) end();
-    };
-    addEventListener("pointerup", up, { once: true });
-  }
-
-  const effect = (name: EffectName, on: boolean) => act({ do: "effect", deck: side, effect: name, on, amount });
-
-  function setAmount(value: number) {
-    amount = value;
-    EFFECTS.forEach((name, at) => {
-      if (deck.effects[at][0]) act({ do: "effect", deck: side, effect: name, on: null, amount: value });
-    });
-  }
-
-  const loopName = (beats: number) => (beats >= 1 ? number(beats) : `1/${number(1 / beats)}`);
-  const size = (times: number) => {
-    const beats = Math.min(64, Math.max(1 / 32, deck.loopBeats * times));
-    act({ do: "loopSize", deck: side, beats });
-  };
+  const drawers = $derived<Drawer[]>(decks.full ? (slim ? ["cues", "parts", "effects", "looks", "speed", "tricks"] : ["effects", "looks", "speed", "tricks"]) : ["parts", "effects", "looks", "speed", "tricks"]);
+  let wanted = $state<Drawer>("parts");
+  const open = $derived(drawers.includes(wanted) ? wanted : drawers[0]);
+  /** Something in a drawer is not as usual, even if the drawer is closed. */
+  const touched = $derived<Record<Drawer, boolean>>({
+    cues: !!deck.looped,
+    parts: deck.parts.some((part) => part < 0.98),
+    effects: deck.effects.some(([on]) => on),
+    looks: deck.look !== null || deck.chain,
+    speed: Math.abs(deck.tempo - 1) > 0.004 || deck.semitones !== 0,
+    tricks: false,
+  });
+  let mixing = $state(false);
 
   const gridMenu = () => [
     { label: t("dj.grid.half"), run: () => act({ do: "paceGrid", deck: side, twice: false }) },
@@ -63,151 +54,203 @@
   ];
 
   const moreMenu = () => [
-    { label: t("dj.keyLock"), checked: deck.lock, stay: true, run: () => act({ do: "lock", deck: side, on: !decks.state.decks[side].lock }) },
+    { label: t("dj.moreEffects"), icon: "sliders" as const, run: () => (mixing = true) },
+    { label: t("dj.fromStart"), icon: "reset" as const, run: () => act({ do: "seek", deck: side, at: picture?.sheet.start ?? 0 }) },
+    { label: t("dj.keyLock"), checked: deck.lock, divided: true, stay: true, run: () => act({ do: "lock", deck: side, on: !decks.state.decks[side].lock }) },
     { label: t("dj.preview"), checked: deck.preview, stay: true, run: () => act({ do: "preview", deck: side, on: !decks.state.decks[side].preview }) },
-    { label: t("dj.matchKey"), divided: true, run: () => act({ do: "matchKey", deck: side }) },
-    ...[-1, 1].map((by) => ({ label: t(by < 0 ? "dj.keyDown" : "dj.keyUp"), stay: true, run: () => act({ do: "pitch", deck: side, semitones: decks.state.decks[side].semitones + by }) })),
-    { label: t("dj.keyReset"), run: () => act({ do: "pitch", deck: side, semitones: 0 }) },
+    { label: t("dj.matchKey"), run: () => act({ do: "matchKey", deck: side }) },
     { label: t("dj.unload"), divided: true, run: () => act({ do: "unload", deck: side }) },
   ];
+
+  /** The keyboard plays the deck that was touched last on each side. */
+  const touch = () => (decks.hands[side % 2] = side);
 </script>
 
-<section class={["deck", { full: decks.full, over: decks.dragged?.over === side, flip: side === 1 }]} data-deck={side} style:--color={COLORS[side]} aria-label={t("dj.deck", { deck: LETTERS[side] })}>
+{#snippet cap(key: string)}{#if key}<kbd>{key}</kbd>{/if}{/snippet}
+
+{#snippet facts()}
+  {#if song}
+    <button class={["fact num", { unsure }]} aria-haspopup="menu" aria-label="{number(bpm, 1)} BPM" title={unsure ? t("dj.unsure") : `BPM  ·  ${t("dj.grid.title")}`} onclick={(event) => openMenu(event, gridMenu)}>
+      {#if unsure}<Icon name="warning" size={14} />{/if}{number(bpm, slim ? 0 : 1)}{#if !slim}<small>BPM</small>{/if}
+    </button>
+    {#if key}<span class="fact num" title={noteName(key)}><i style:background={keyColor(key)}></i>{keyName(key)}</span>{/if}
+    {#if !slim}<span class="left num" title={t("dj.left")}>−{clock(left)}</span>{/if}
+    <button class="dots" aria-haspopup="menu" aria-label="{t('dj.more')} {LETTERS[side]}" title={t("dj.more")} onclick={(event) => openMenu(event, moreMenu)}><Icon name="more" /></button>
+  {/if}
+{/snippet}
+
+{#snippet tabs()}
+  <div class="tabs" role="tablist" aria-label={t("dj.drawers")} data-tour={side ? undefined : "decks.drawers"}>
+    {#each drawers as drawer (drawer)}
+      <button role="tab" aria-selected={open === drawer} aria-label={t(`dj.drawer.${drawer}`)} title={slim ? t(`dj.drawer.${drawer}`) : undefined} onclick={() => (wanted = drawer)}>
+        <span class="clip">{t(`dj.drawer.${drawer}`)}</span><Icon name={ICONS[drawer]} size={slim ? 17 : 16} />
+        {#if touched[drawer]}<i></i>{/if}
+      </button>
+    {/each}
+  </div>
+{/snippet}
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<section
+  class={["deck", { full: decks.full, slim, over: decks.dragged?.over === side, flip: isRight(side) }]}
+  data-deck={side}
+  style:--color={COLORS[side]}
+  aria-label={t("dj.deck", { deck: LETTERS[side] })}
+  onpointerdowncapture={touch}
+>
   <header>
-    <b class="letter">{LETTERS[side]}</b>
+    <b class="letter">{LETTERS[side]}{#if slim && decks.hands[side % 2] !== side}{@render cap(hint(`other${side % 2}`))}{/if}</b>
     <div class="grow">
       <strong class="clip" dir="auto">{song?.title ?? t("dj.empty")}</strong>
       <span class="dim small-text clip" dir="auto">{song ? (song.artist ?? " ") : t("dj.emptyHint")}</span>
     </div>
-    {#if song}
-      <button class={["fact num", { unsure }]} aria-haspopup="menu" title={unsure ? t("dj.unsure") : t("dj.grid.title")} onclick={(event) => openMenu(event, gridMenu)}>
-        {#if unsure}<Icon name="warning" size={14} />{/if}{number(bpm, 1)}<small>BPM</small>
-      </button>
-      {#if key}<span class="fact num" title={noteName(key)}><i style:background={keyColor(key)}></i>{keyName(key)}</span>{/if}
-      <span class="left num" title={t("dj.left")}>−{clock(left)}</span>
-      <button class="btn icon small bare" aria-haspopup="menu" aria-label={t("dj.more")} title={t("dj.more")} onclick={(event) => openMenu(event, moreMenu)}><Icon name="more" /></button>
-    {/if}
+    {@render facts()}
   </header>
 
-  <Overview {side} />
+  <div class="disc"><Disc {side} /></div>
 
-  <div class="transport">
-    <Disc {side} size={decks.full ? 76 : 104} />
-    <button class="play" disabled={!deck.track} aria-label={deck.playing ? t("action.pause") : t("dj.play")} onclick={() => act({ do: "toggle", deck: side })}>
-      <Icon name={deck.playing ? "pause" : "play"} size={decks.full ? 28 : 36} />{@render cap(`play${side}`)}
-    </button>
-    {#if decks.full}
-      <button class="square" disabled={!deck.track} title={t("dj.cueAbout")} onpointerdown={() => {
-        act({ do: "cue", deck: side, down: true });
-        addEventListener("pointerup", () => act({ do: "cue", deck: side, down: false }), { once: true });
-      }}>{t("dj.cue")}{@render cap(`cue${side}`)}</button>
-      <button class="square" disabled={!deck.track} aria-pressed={deck.sync} title={t("dj.syncAbout")} onclick={() => act({ do: "sync", deck: side, on: !deck.sync })}>{t("dj.sync")}{@render cap(`sync${side}`)}</button>
-      <Knob
-        value={deck.tempo}
-        min={0.84}
-        max={1.16}
-        rest={1}
-        color="var(--color)"
-        label={t("dj.tempo")}
-        name={t("dj.tempo")}
-        text={(value) => `${value >= 1 ? "+" : "−"}${number(Math.abs(value - 1) * 100, 1)}%`}
-        onsend={(value) => act({ do: "tempo", deck: side, value })}
-      />
-    {:else}
-      <div class="easy">
-        <button class="btn" disabled={!deck.track} onclick={() => act({ do: "seek", deck: side, at: picture?.sheet.start ?? 0 })}><Icon name="reset" />{t("dj.fromStart")}</button>
-        <button class="btn" disabled={best === null} onclick={() => best !== null && act({ do: "seek", deck: side, at: best })}><Icon name="bolt" />{t("dj.bestPart")}</button>
+  <div class="main">
+    <Overview {side} />
+    <div class="buttons">
+      <button class="play" disabled={!deck.track} aria-label="{deck.playing ? t('action.pause') : t('dj.play')} {LETTERS[side]}" onclick={() => act({ do: "toggle", deck: side })}>
+        <Icon name={deck.playing ? "pause" : "play"} size={slim ? 24 : decks.full ? 28 : 38} />{@render cap(deckHint("play", side))}
+      </button>
+      {#if decks.full}
+        {#if !slim}<button class="square" disabled={!deck.track} title={t("dj.cueAbout")} onpointerdown={() => {
+          act({ do: "cue", deck: side, down: true });
+          untilUp(() => act({ do: "cue", deck: side, down: false }));
+        }}>{t("dj.cue")}{@render cap(deckHint("cue", side))}</button>{/if}
+        <button class="square" disabled={!deck.track} aria-pressed={deck.sync} title={t("dj.syncAbout")} onclick={() => act({ do: "sync", deck: side, on: !deck.sync })}>{t("dj.sync")}{@render cap(deckHint("sync", side))}</button>
+        {#if !slim}<Knob
+          value={deck.tempo}
+          min={0.84}
+          max={1.16}
+          rest={1}
+          color="var(--color)"
+          label="{t('dj.tempo')} {LETTERS[side]}"
+          name={t("dj.tempo")}
+          text={(value) => `${value >= 1 ? "+" : "−"}${number(Math.abs(value - 1) * 100, 1)}%`}
+          onsend={(value) => act({ do: "tempo", deck: side, value })}
+        />{/if}
+      {:else if slim}
+        <button class="square" disabled={best === null} aria-label={t("dj.bestPart")} title={t("dj.bestPart")} onclick={() => best !== null && act({ do: "seek", deck: side, at: best })}><Icon name="bolt" size={20} /></button>
+      {:else}
+        <div class="easy">
+          <button class="btn" disabled={best === null} onclick={() => best !== null && act({ do: "seek", deck: side, at: best })}><Icon name="bolt" /><span class="clip">{t("dj.bestPart")}</span></button>
+          <button class="btn" disabled={!deck.track} onclick={() => act({ do: "seek", deck: side, at: picture?.sheet.start ?? 0 })}><Icon name="reset" /><span class="clip">{t("dj.fromStart")}</span></button>
+        </div>
+      {/if}
+      {#if slim}{@render tabs()}{/if}
+    </div>
+    {#if decks.full && !slim}
+      <div class="cues">
+        {#each { length: 4 } as _, index (index)}
+          {const cue = $derived(deck.cues[index])}
+          <button
+            class={["num", { set: cue !== null }]}
+            disabled={!deck.track}
+            aria-label="{cue === null ? t('dj.setCue') : clock(cue)} {index + 1}"
+            title={cue === null ? t("dj.setCue") : t("dj.clearCue")}
+            onclick={() => act({ do: "hot", deck: side, index })}
+            oncontextmenu={(event) => (event.preventDefault(), act({ do: "clearHot", deck: side, index }))}
+          >{cue === null ? index + 1 : clock(cue)}{@render cap(deckHint("hot", side, String(index)))}</button>
+        {/each}
       </div>
     {/if}
   </div>
 
-  {#if decks.full}
-    <div class="line cues">
-      {#each { length: 4 } as _, index (index)}
-        {const cue = $derived(deck.cues[index])}
-        <button
-          class={["pad num", { set: cue !== null }]}
-          disabled={!deck.track}
-          title={cue === null ? t("dj.setCue") : t("dj.clearCue")}
-          onclick={() => act({ do: "hot", deck: side, index })}
-          oncontextmenu={(event) => (event.preventDefault(), act({ do: "clearHot", deck: side, index }))}
-        ><b>{index + 1}</b>{#if cue !== null}{clock(cue)}{/if}{@render cap(`hot${side}${index}`)}</button>
-      {/each}
-      <button class="pad" disabled={!deck.playing} title={t("dj.brakeAbout")} onclick={() => act({ do: "brake", deck: side })}>{t("dj.style.brake")}{@render cap(`brake${side}`)}</button>
-      <button class="pad" disabled={!deck.playing} title={t("dj.spinAbout")} onclick={() => act({ do: "spin", deck: side })}>{t("dj.style.spin")}{@render cap(`spin${side}`)}</button>
-    </div>
-    <div class="line loops">
-      <button class="pad" disabled={!deck.track} aria-label={t("dj.back4")} title={t("dj.back4")} onclick={() => act({ do: "skip", deck: side, beats: -4 })}><Icon name="back" size={16} />4</button>
-      <div class="joined">
-        <button class="pad" disabled={!deck.track} aria-label={t("dj.shorter")} title={t("dj.shorter")} onclick={() => size(0.5)}>½</button>
-        <button class="pad grow num" disabled={!deck.track} aria-pressed={!!deck.looped} title={t("dj.loop")} onclick={() => act({ do: "loop", deck: side, beats: deck.looped ? null : deck.loopBeats })}><Icon name="loop" size={16} />{loopName(deck.loopBeats)}{@render cap(`loop${side}`)}</button>
-        <button class="pad" disabled={!deck.track} aria-label={t("dj.longer")} title={t("dj.longer")} onclick={() => size(2)}>2×</button>
-      </div>
-      <button class="pad ahead" disabled={!deck.track} aria-label={t("dj.ahead4")} title={t("dj.ahead4")} onclick={() => act({ do: "skip", deck: side, beats: 4 })}>4<Icon name="back" size={16} /></button>
-      {#each [0.5, 0.25] as beats (beats)}
-        <button class="pad num" disabled={!deck.track} title={t("dj.roll")} onpointerdown={() => {
-          act({ do: "roll", deck: side, beats });
-          addEventListener("pointerup", () => act({ do: "roll", deck: side, beats: null }), { once: true });
-        }}>{t("dj.rollShort")} {loopName(beats)}</button>
-      {/each}
-    </div>
-  {/if}
-
-  {#if deck.split}
-    <div class="line parts">
-      {#each PARTS as part, at (part)}
-        {const on = $derived(deck.parts[at] > 0.02)}
-        <button class={["part", { on }]} aria-pressed={on} title={t("dj.partAbout")} onclick={() => act({ do: "part", deck: side, part: at, value: on ? 0 : 1 })} ondblclick={() => PARTS.forEach((_, other) => act({ do: "part", deck: side, part: other, value: other === at ? 1 : 0 }))}>
-          {t(`dj.stem.${part}` as Key)}{#if at === 0}{@render cap(`voice${side}`)}{/if}
-        </button>
-      {/each}
-    </div>
-  {:else}
-    <button class="line split" disabled={!deck.track || splitting !== undefined} onclick={() => deck.track && splitSong(deck.track)}>
-      {#if splitting !== undefined}<i style:width="{splitting * 100}%"></i>{/if}
-      <Icon name="scissors" size={16} /><span>{splitting !== undefined ? t("dj.splitting", { percent: number(splitting * 100) }) : t("dj.split")}</span>
-    </button>
-  {/if}
-
-  {#if decks.full}
-    <div class="line pads">
-      {#each EFFECTS as name, at (name)}
-        {const on = $derived(deck.effects[at][0])}
-        <button class="pad" disabled={!deck.track} aria-pressed={on} title={t("dj.effectAbout")} onpointerdown={() => hold(() => effect(name, true), () => effect(name, false), on)} onkeydown={(event) => event.key === "Enter" && effect(name, !on)}>
-          {t(`dj.effect.${name}` as Key)}{#if name === "echo"}{@render cap(`echo${side}`)}{/if}
-        </button>
-      {/each}
-      <Knob value={amount} rest={0.55} size={34} color="var(--color)" label={t("dj.amount")} onsend={setAmount} />
-    </div>
-  {/if}
+  <div class="rows">
+    {#if decks.full && !slim}
+      <Rack {side} open="cues" onmore={() => {}} />
+      <Rack {side} open="parts" onmore={() => {}} />
+    {/if}
+    {#if !slim}{@render tabs()}{/if}
+    <Rack {side} {open} {slim} onmore={() => (mixing = true)} />
+  </div>
 </section>
 
-{#snippet cap(action: string)}{#if hint(action)}<kbd>{hint(action)}</kbd>{/if}{/snippet}
+{#if mixing}<DeckEffects {side} onclose={() => (mixing = false)} />{/if}
 
 <style>
   .deck {
-    display: flex;
-    flex-direction: column;
-    gap: 9px;
+    --disc: clamp(104px, min(19.2vh, 15vw), 330px);
+    --overview: clamp(34px, 5.2vh, 64px);
+    container: deck / inline-size;
+    position: relative;
+    display: grid;
+    grid-template: "head head" auto "disc main" auto "rows rows" auto / auto minmax(0, 1fr);
+    align-content: space-between;
+    gap: 10px 14px;
     min-width: 0;
     min-height: 0;
     padding: 12px 14px 14px;
-    border-radius: 18px;
+    border-radius: 20px;
     background: var(--pane);
-    transition: box-shadow 0.12s;
+  }
+  .flip {
+    grid-template: "head head" auto "main disc" auto "rows rows" auto / minmax(0, 1fr) auto;
   }
   .full {
-    gap: 7px;
+    --disc: clamp(104px, min(17.6vh, 15vw), 300px);
+    --overview: clamp(26px, 4vh, 54px);
+    gap: 8px 12px;
     padding: 10px 12px 12px;
+  }
+  .slim {
+    --disc: clamp(80px, min(13vh, 10.5vw), 230px);
+    --overview: clamp(18px, 3vh, 44px);
+    grid-template: "disc head" auto "disc main" minmax(0, 1fr) "rows rows" auto / auto minmax(0, 1fr);
+    gap: 5px 11px;
+    padding: 9px 11px 10px;
+    border-radius: 18px;
+  }
+  .slim.flip {
+    grid-template: "head disc" auto "main disc" minmax(0, 1fr) "rows rows" auto / minmax(0, 1fr) auto;
   }
   .over {
     box-shadow: inset 0 0 0 3px var(--color);
   }
   header {
+    grid-area: head;
     display: flex;
     align-items: center;
     gap: 9px;
+    min-width: 0;
     min-height: 36px;
+  }
+  .slim header {
+    gap: 7px;
+    min-height: 30px;
+  }
+  .disc {
+    grid-area: disc;
+    align-self: center;
+  }
+  .main {
+    grid-area: main;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    min-width: 0;
+  }
+  .full .main {
+    gap: 7px;
+  }
+  .slim .main {
+    gap: 6px;
+  }
+  .rows {
+    grid-area: rows;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+  }
+  .full:not(.slim) .rows :global(.rack) {
+    --tall: clamp(32px, 3.6vh, 48px);
+  }
+  .slim .rows {
+    margin-top: 3px;
   }
   header strong,
   header .grow span {
@@ -218,17 +261,34 @@
     font-size: 15px;
     font-weight: 660;
   }
+  .slim header strong,
+  .slim header .grow span {
+    line-height: 16px;
+  }
+  .slim header strong {
+    font-size: 14px;
+  }
+  .slim header .grow span {
+    font-size: 12.5px;
+  }
   .letter {
+    position: relative;
     display: grid;
     place-items: center;
     flex: none;
-    width: 30px;
-    height: 30px;
-    border-radius: 9px;
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
     background: var(--color);
     color: var(--ink);
-    font-size: 15px;
+    font-size: 16px;
     font-weight: 760;
+  }
+  .slim .letter {
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    font-size: 14.5px;
   }
   .fact {
     display: inline-flex;
@@ -236,9 +296,13 @@
     flex: none;
     gap: 5px;
     height: 26px;
-    padding: 0 7px;
+    padding: 0 6px;
     border-radius: 8px;
     font-weight: 660;
+  }
+  .slim .fact {
+    padding: 0 3px;
+    font-size: 13px;
   }
   button.fact:hover {
     background: var(--hover);
@@ -257,52 +321,77 @@
   }
   .left {
     flex: none;
-    min-width: 46px;
+    min-width: 44px;
     color: var(--dim);
     font-weight: 600;
     text-align: end;
   }
-  .transport {
-    display: flex;
-    align-items: center;
-    gap: 10px;
+  .dots {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    color: var(--dim);
   }
-  .flip .transport {
-    flex-direction: row-reverse;
+  .dots:hover {
+    background: var(--raised);
+    color: var(--text);
+  }
+  .buttons {
+    display: flex;
+    align-items: stretch;
+    flex: 1;
+    gap: 8px;
+    min-height: 48px;
+  }
+  .slim .buttons {
+    gap: 5px;
+    min-height: 34px;
   }
   .play {
     position: relative;
     display: grid;
     place-items: center;
-    flex: none;
-    width: 104px;
-    height: 88px;
-    border-radius: 24px;
+    flex: 1 1 64px;
+    min-width: 56px;
+    max-width: 340px;
+    border-radius: 22px;
     background: var(--color);
     color: var(--ink);
     transition: transform 0.12s var(--ease), opacity 0.12s;
   }
   .full .play {
-    width: 82px;
-    height: 64px;
-    border-radius: 18px;
+    flex: 1.5 1 60px;
+    border-radius: 17px;
+  }
+  .slim .play {
+    flex: 0 0 clamp(46px, 14cqw, 130px);
+    border-radius: 12px;
   }
   .play:hover {
-    transform: scale(1.03);
+    transform: scale(1.025);
   }
   .play:active {
     transform: scale(0.95);
   }
   .square {
     position: relative;
-    flex: 1;
-    height: 64px;
+    display: grid;
+    place-items: center;
+    flex: 1 1 44px;
     min-width: 0;
-    max-width: 96px;
-    border-radius: 18px;
+    border-radius: 17px;
     background: var(--raised);
     font-weight: 660;
-    text-align: center;
+  }
+  .slim .square {
+    flex: 0 0 auto;
+    min-width: clamp(38px, 9cqw, 84px);
+    padding: 0 8px;
+    border-radius: 12px;
+    font-size: 13px;
   }
   .square:hover {
     background: var(--hover);
@@ -321,133 +410,109 @@
   }
   .easy {
     display: grid;
-    flex: 1;
+    flex: 1 1 auto;
     gap: 8px;
     min-width: 0;
   }
   .easy .btn {
-    height: 40px;
+    height: auto;
+    min-height: 34px;
+    min-width: 0;
+    gap: 7px;
+    padding-inline: 11px;
     justify-content: flex-start;
-    overflow: hidden;
+    font-size: 13px;
   }
-  .line {
+  .cues {
     display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .pad {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     gap: 5px;
     height: 32px;
-    padding: 0 9px;
-    border-radius: 9px;
-    background: var(--raised);
-    font-size: 12.5px;
-    font-weight: 620;
-    white-space: nowrap;
   }
-  .pad:hover {
-    background: var(--hover);
-  }
-  .pad:active,
-  .pad[aria-pressed="true"] {
-    background: var(--color);
-    color: var(--ink);
-  }
-  .cues .num,
-  .loops .joined {
-    flex: 1;
-  }
-  .cues .pad b {
-    color: var(--faint);
-  }
-  .cues .set {
-    background: color-mix(in srgb, var(--color) 26%, var(--raised));
-  }
-  .cues .set b {
-    color: inherit;
-  }
-  .joined {
-    display: flex;
-    gap: 2px;
-  }
-  .joined .pad:not(:last-child) {
-    border-start-end-radius: 3px;
-    border-end-end-radius: 3px;
-  }
-  .joined .pad:not(:first-child) {
-    border-start-start-radius: 3px;
-    border-end-start-radius: 3px;
-  }
-  .ahead :global(svg) {
-    transform: scaleX(-1);
-  }
-  .pads .pad {
-    flex: 1 1 auto;
-    padding: 0 6px;
-    min-width: 0;
-  }
-  .part {
+  .cues button {
     position: relative;
     flex: 1;
-    height: 40px;
-    border-radius: 12px;
+    min-width: 0;
+    border-radius: 9px;
     background: var(--raised);
     color: var(--faint);
+    font-size: 13px;
     font-weight: 660;
     text-align: center;
-    transition: background 0.14s, color 0.14s, transform 0.12s var(--ease);
   }
-  .part.on {
+  .cues button:hover {
+    background: var(--hover);
+  }
+  .cues .set {
     background: color-mix(in srgb, var(--color) 82%, var(--pane));
     color: var(--ink);
   }
-  .part:active {
-    transform: scale(0.96);
+  .cues .set:hover {
+    background: var(--color);
   }
-  .full .part {
-    height: 32px;
-    border-radius: 9px;
-    font-size: 13px;
+
+  .tabs {
+    display: flex;
+    gap: 2px;
+    min-width: 0;
   }
-  .split {
+  /* Where the words are too long for the row, the pictures wrap out of sight. */
+  .tabs button {
     position: relative;
+    display: flex;
+    flex-flow: row-reverse wrap;
+    align-content: flex-start;
+    align-items: center;
     justify-content: center;
-    height: 40px;
-    border-radius: 12px;
-    background: var(--raised);
+    flex: 1 1 auto;
+    gap: 6px;
+    min-width: 0;
+    height: 28px;
+    padding: 0 7px;
+    border-radius: 9px;
     color: var(--dim);
+    font-size: 13px;
     font-weight: 600;
     overflow: hidden;
+    transition: background 0.12s, color 0.12s;
   }
-  .split:hover {
+  .tabs span {
+    max-width: 100%;
+    line-height: 28px;
+  }
+  .tabs button:hover {
     color: var(--text);
-    background: var(--hover);
   }
-  .full .split {
-    height: 32px;
-    border-radius: 9px;
-    font-size: 13px;
+  .tabs [aria-selected="true"] {
+    background: var(--raised);
+    color: var(--text);
   }
-  .split:disabled {
-    opacity: 1;
-  }
-  .split i {
+  .tabs i {
     position: absolute;
-    inset: 0 auto 0 0;
-    background: color-mix(in srgb, var(--color) 34%, transparent);
-    transition: width 0.4s;
+    top: 3px;
+    right: 3px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--color);
   }
-  .split span {
-    position: relative;
+  .slim .tabs span {
+    display: none;
+  }
+  .slim .tabs {
+    flex: 1;
+    align-items: center;
+    gap: 1px;
+  }
+  .slim .tabs button {
+    height: 100%;
+    max-height: 40px;
+    padding: 0;
+    flex-wrap: nowrap;
   }
   kbd {
     position: absolute;
     top: -5px;
-    inset-inline-end: -4px;
+    right: -4px;
     min-width: 19px;
     padding: 1px 5px;
     border-radius: 6px;
@@ -458,35 +523,26 @@
     text-align: center;
     z-index: 2;
   }
-  @media (max-width: 900px) {
+  .letter kbd {
+    top: auto;
+    right: -8px;
+    bottom: -9px;
+  }
+  @container deck (min-width: 720px) {
+    .slim .tabs span {
+      display: block;
+    }
+  }
+  @container deck (max-width: 372px) {
     .left {
       display: none;
     }
-    .easy .btn {
-      padding-inline: 10px;
+    .square {
       font-size: 13px;
     }
-    .deck:not(.full) .play {
-      width: 84px;
-    }
-    .line {
-      flex-wrap: wrap;
+    .easy .btn {
       gap: 5px;
-    }
-    .pad {
-      flex-grow: 1;
-      padding: 0 6px;
-      font-size: 12px;
-    }
-    .joined .grow {
-      min-width: 46px;
-    }
-    .loops .joined {
-      flex: 1 0 auto;
-    }
-    .full .part,
-    .part {
-      font-size: 12.5px;
+      padding-inline: 8px;
     }
   }
 </style>

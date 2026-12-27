@@ -105,8 +105,9 @@ export function drawBeats(ctx: CanvasRenderingContext2D, sheet: Sheet, view: Vie
   ctx.globalAlpha = 1;
 }
 
-export function drawSections(ctx: CanvasRenderingContext2D, sections: Section[], view: View, color: string, names: Record<Section["label"], string>) {
-  ctx.font = "620 11.5px 'Onest Variable', sans-serif";
+export function drawSections(ctx: CanvasRenderingContext2D, sections: Section[], view: View, color: string, names: Record<Section["label"], string>, slim = false) {
+  const tall = slim ? 14 : 17;
+  ctx.font = slim ? "640 10.5px 'Onest Variable', sans-serif" : "620 11.5px 'Onest Variable', sans-serif";
   ctx.textBaseline = "top";
   sections.forEach((section, at) => {
     const x = view.left + (section.from - view.from) / view.scale;
@@ -120,14 +121,14 @@ export function drawSections(ctx: CanvasRenderingContext2D, sections: Section[],
     const wide = ctx.measureText(name).width + 12;
     const left = Math.min(Math.max(x, view.left), end - wide);
     ctx.beginPath();
-    ctx.roundRect(left, view.top, wide, 17, [0, 0, 7, 0]);
+    ctx.roundRect(left, view.top, wide, tall, [0, 0, 7, 0]);
     ctx.fill();
     ctx.fillStyle = "#17130f";
-    ctx.fillText(name, left + 6, view.top + 3.5);
+    ctx.fillText(name, left + 6, view.top + (slim ? 2 : 3.5));
   });
 }
 
-export function lowerBound(sorted: number[], value: number): number {
+function lowerBound(sorted: number[], value: number): number {
   let [low, high] = [0, sorted.length];
   while (low < high) {
     const middle = (low + high) >> 1;

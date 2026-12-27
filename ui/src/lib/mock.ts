@@ -12,7 +12,7 @@ const params = new URLSearchParams(location.search);
 
 const settings: Settings = {
   onboarded: !params.has("welcome"),
-  seen: params.has("tips") ? [] : ["voices", "mixer", "discover", "dj"],
+  seen: params.has("tips") ? [] : ["voices", "mixer", "discover", ...(params.has("newer") ? [] : ["decks", "mashup"]), "dj"],
   language: params.get("lang") ?? "en",
   input: null, output: null, route: "direct", virtualOutput: null,
   monitorVolume: 0.7, micVolume: 1, voiceVolume: 1, matchLoudness: true, targetLoudness: -16,
@@ -155,7 +155,10 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
     playing = [...playing.filter((item) => item.sound !== sound), { id: nextId++, sound, position: 0, duration: found.duration, paused: false, looping: false, at: now() }];
     emit("playing", advance());
   },
-  ...djTable(emit),
+  ...djTable(emit, (sound, duration) => {
+    playing = [...playing.filter((item) => item.sound !== sound), { id: nextId++, sound, position: 0, duration, paused: false, looping: false, at: now() }];
+    emit("playing", advance());
+  }),
   ...studioTable((duration, position) => {
     playing = [...playing.filter((item) => item.sound !== "studio"), { id: nextId++, sound: "studio", position, duration, paused: false, looping: false, at: now() - position }];
     emit("playing", advance());

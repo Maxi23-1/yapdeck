@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import Icon from "../components/Icon.svelte";
   import Modal from "../components/Modal.svelte";
+  import Tour from "../components/Tour.svelte";
   import { call, pickSavePath } from "../lib/bridge";
   import { clock, number, t } from "../lib/i18n.svelte";
   import { app, attempt, toast } from "../lib/state.svelte";
@@ -10,7 +11,8 @@
   import { act, decks, watch } from "./decks.svelte";
   import { areKeysShown, listenToKeys, showKeys } from "./keys.svelte";
   import Mashup from "./Mashup.svelte";
-  import { share } from "./maker.svelte";
+  import { pause } from "./maker.svelte";
+  import { catchUp, news } from "./news.svelte";
   import Pads from "./Pads.svelte";
   import Songs from "./Songs.svelte";
   import { installStems, stems } from "./split.svelte";
@@ -23,8 +25,14 @@
   let taped = $state<number | null>(null);
   let saving = $state(false);
 
+  /** One thing after the other: what is newer is explained the next time the page is opened. */
+  const known = app.settings.seen.includes("dj");
+  const tour = $derived(decks.mashing ? "mashup" : known ? "decks" : "dj");
+
   onMount(() => {
     const undo = [watch(), listenToKeys()];
+    news.show(news.mashing);
+    catchUp();
     app.dropper = (event) => {
       if (event.type === "drop") {
         below = "songs";
@@ -48,7 +56,6 @@
     }
     const on = !mix.toOthers;
     await attempt(call("dj_to_others", { on }));
-    share(on);
     if (on) toast(t("dj.othersHear"));
   }
 
@@ -81,26 +88,36 @@
   }
 </script>
 
-<div class={["page", { full: decks.full, raised }]}>
+<div class={["page", { full: decks.full, raised, four: mix.count === 4 }]}>
   <div class="top">
     <div class="tabs" role="tablist">
-      <button class="chip" role="tab" aria-selected={!decks.full && !decks.mashing} title={t("dj.easyAbout")} onclick={() => ((decks.mashing = false), decks.setFull(false))}>{t("dj.easy")}</button>
-      <button class="chip" role="tab" aria-selected={decks.full && !decks.mashing} title={t("dj.fullAbout")} onclick={() => ((decks.mashing = false), decks.setFull(true))}>{t("dj.full")}</button>
-      <button class="chip" role="tab" aria-selected={decks.mashing} title={t("dj.mashupAbout")} onclick={() => (decks.mashing = true)}>{t("dj.mashup")}</button>
+      <button class="chip" role="tab" aria-selected={!decks.full && !decks.mashing} title={t("dj.easyAbout")} onclick={() => decks.setFull(false)}>{t("dj.easy")}</button>
+      <button class="chip" role="tab" aria-selected={decks.full && !decks.mashing} title={t("dj.fullAbout")} onclick={() => decks.setFull(true)}>{t("dj.full")}</button>
+      <button class="chip" role="tab" aria-selected={decks.mashing} title={t("dj.mashupAbout")} onclick={() => news.show(true)}>{t("dj.mashup")}{#if news.fresh || news.state.making}<i class={["news", { busy: news.state.making }]}></i>{/if}</button>
     </div>
+    {#if !decks.mashing}<div class="count" role="radiogroup" aria-label={t("dj.count")} title={t("dj.count")} data-tour="decks.count">
+      {#each [2, 4] as const as count (count)}
+        <button role="radio" aria-checked={mix.count === count} onclick={() => decks.setCount(count)}><span class="num">{number(count)}</span><Icon name="disc" size={16} /></button>
+      {/each}
+    </div>{/if}
     <span class="grow"></span>
-    {#if !decks.mashing || mix.recording !== null}<button class="btn small bare" aria-pressed={areKeysShown()} title={t("dj.keysAbout")} onclick={() => showKeys(!areKeysShown())}><Icon name="keyboard" /><span class="words">{t("dj.keys")}</span></button>
-    <button class={["btn small", { rec: mix.recording !== null }]} aria-pressed={mix.recording !== null} onclick={record}>
-      <Icon name={mix.recording === null ? "record" : "stop"} size={16} />{mix.recording === null ? t("dj.record") : clock(mix.recording)}
-    </button>{/if}
+    {#if !decks.mashing && mix.mashup?.playing}
+      <button class="btn small also" onclick={() => pause(true)}><Icon name="pause" size={16} />{t("dj.mashup")}</button>
+    {:else if decks.mashing && decks.playing}
+      <button class="btn small also" onclick={() => decks.sides.forEach((deck) => act({ do: "pause", deck }))}><Icon name="pause" size={16} />{t("dj.decks")}</button>
+    {/if}
+    {#if !decks.mashing}<button class="btn small bare" aria-pressed={areKeysShown()} title={t("dj.keysAbout")} onclick={() => showKeys(!areKeysShown())}><Icon name="keyboard" /><span class="words">{t("dj.keys")}</span></button>{/if}
+    <button class={["btn small", { rec: mix.recording !== null }]} aria-pressed={mix.recording !== null} title={t("dj.record")} onclick={record}>
+      <Icon name={mix.recording === null ? "record" : "stop"} size={16} />{#if mix.recording === null}<span class="record">{t("dj.record")}</span>{:else}{clock(mix.recording)}{/if}
+    </button>
     <button class={["btn small", { live: mix.toOthers && !unheard && !mix.muted }]} aria-pressed={mix.toOthers} title={t("dj.othersAbout")} onclick={others}>
       <Icon name="people" size={17} />{mix.toOthers && !unheard && !mix.muted ? t("dj.othersOn") : t("dj.others")}
     </button>
-    {#if !decks.mashing}<label class="master" title={t("dj.master")}>
+    <label class="master" title={t("dj.master")}>
       <Icon name="speaker" size={18} />
       <span><i style:transform="scaleX({Math.min(1, mix.level)})"></i>
       <input type="range" min="0" max="1.4" step="0.01" value={mix.master} aria-label={t("dj.master")} oninput={(event) => act({ do: "master", value: event.currentTarget.valueAsNumber })} ondblclick={() => act({ do: "master", value: 1 })} /></span>
-    </label>{/if}
+    </label>
   </div>
 
   {#if decks.mashing}
@@ -109,9 +126,8 @@
     <Waves />
     <!-- A stands on the left everywhere, like on every real pair of decks. -->
     <div class="decks" dir="ltr">
-      <Deck side={0} />
+      {#each decks.sides as side (side)}<Deck {side} />{/each}
       <Center />
-      <Deck side={1} />
     </div>
   {/if}
 
@@ -123,6 +139,8 @@
     {#if below === "songs" || decks.mashing}<Songs bind:this={songs} bind:raised />{:else}<Pads />{/if}
   </div>
 </div>
+
+{#key tour}<Tour page={tour} />{/key}
 
 {#if stems.asking}
   <Modal title={t("dj.stemsTitle")} width={480} onclose={() => stems.progress === null && (stems.asking = null)}>
@@ -157,10 +175,16 @@
     min-height: 0;
     padding: 0 12px 12px;
     overflow: hidden auto;
-    --waves: clamp(120px, 23vh, 300px);
+    --waves: clamp(104px, 19vh, 340px);
   }
   .full {
-    --waves: clamp(104px, 17vh, 260px);
+    --waves: clamp(92px, 15vh, 300px);
+  }
+  .four {
+    --waves: clamp(116px, 20.5vh, 420px);
+  }
+  .four.full {
+    --waves: clamp(112px, 18vh, 400px);
   }
   .top {
     display: flex;
@@ -175,6 +199,55 @@
   .tabs .chip,
   nav .chip {
     height: 32px;
+  }
+  .news {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--good);
+  }
+  .busy {
+    background: var(--accent);
+    animation: beat 0.7s ease-in-out infinite alternate;
+  }
+  @keyframes beat {
+    to {
+      opacity: 0.35;
+      transform: scale(0.75);
+    }
+  }
+  .count {
+    display: flex;
+    gap: 2px;
+    margin-inline-start: 4px;
+    padding: 3px;
+    border-radius: 99px;
+    background: var(--pane);
+  }
+  .count button {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 9px 0 11px;
+    border-radius: 99px;
+    color: var(--dim);
+    font-weight: 680;
+    transition: background 0.12s, color 0.12s;
+  }
+  .count button:hover {
+    color: var(--text);
+  }
+  .count [aria-checked="true"] {
+    background: var(--hover);
+    color: var(--text);
+  }
+  .also {
+    background: var(--accent);
+    color: var(--ink);
+  }
+  .also:hover {
+    background: var(--accent);
   }
   .top [aria-pressed="true"].bare {
     background: var(--raised);
@@ -241,12 +314,26 @@
     gap: 10px;
     flex: none;
   }
+  .decks > :global(.center) {
+    grid-area: 1 / 2 / span 1 / 3;
+  }
+  .four .decks > :global(.center) {
+    grid-row: 1 / span 2;
+  }
+  @media (min-width: 1700px) {
+    .decks {
+      grid-template-columns: minmax(0, 1fr) minmax(360px, 24vw) minmax(0, 1fr);
+    }
+  }
   @media (max-width: 1060px) {
     .decks {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }
     .decks > :global(.center) {
       grid-area: 2 / 1 / auto / -1;
+    }
+    .four .decks > :global(.center) {
+      grid-area: 3 / 1 / auto / -1;
     }
   }
   @media (max-width: 900px) {
@@ -257,6 +344,11 @@
       width: 84px;
     }
   }
+  @media (max-width: 820px) {
+    .record {
+      display: none;
+    }
+  }
   .raised .decks {
     display: none;
   }
@@ -265,6 +357,12 @@
     gap: 8px;
     flex: 1;
     min-height: 128px;
+  }
+  /* The page scrolls then, so the list may as well be of use. */
+  @media (max-height: 700px) {
+    .below {
+      min-height: 230px;
+    }
   }
   nav {
     display: flex;
