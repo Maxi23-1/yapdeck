@@ -130,7 +130,7 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
   ...studioTable((duration, position) => {
     playing = [...playing.filter((item) => item.sound !== "studio"), { id: nextId++, sound: "studio", position, duration, paused: false, looping: false, at: now() - position }];
     emit("playing", advance());
-  }),
+  }, (news) => emit("media", news)),
   stop: ({ id }) => { playing = playing.filter((item) => item.id !== id); emit("playing", advance()); },
   pause: ({ id, paused }) => { playing = playing.map((item) => (item.id === id ? { ...item, paused } : item)); emit("playing", advance()); },
   stop_all: () => { playing = []; emit("playing", []); },

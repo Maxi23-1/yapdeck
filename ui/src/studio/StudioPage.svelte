@@ -14,8 +14,10 @@
   import Library from "./Library.svelte";
   import SaveSheet from "./SaveSheet.svelte";
   import { studio } from "./studio.svelte";
+  import Tempo from "./Tempo.svelte";
   import Timeline from "./Timeline.svelte";
 
+  let tempo = $state<ReturnType<typeof Tempo> | null>(null);
   let timeline = $state<ReturnType<typeof Timeline> | null>(null);
   let projects = $state.raw<ProjectInfo[]>([]);
   let saving = $state(false);
@@ -203,6 +205,7 @@
       KeyL: () => (studio.looping = !studio.looping),
       KeyR: () => studio.record(),
       KeyV: () => (studio.lines = !studio.lines),
+      KeyT: () => tempo?.tap(),
       KeyP: () => studio.showPanel(studio.panelOpen ? null : studio.panel),
       KeyF: () => studio.view.fit(true),
       Delete: () => studio.delete(event.shiftKey ? !studio.range : !!studio.range),
@@ -269,6 +272,8 @@
         {@render tool("line", t("studio.lines"), "V", () => (studio.lines = !studio.lines), { on: studio.lines, off: studio.empty })}
         {@render tool("people", t("studio.toOthers"), "", () => (studio.toOthers = !studio.toOthers), { on: studio.toOthers })}
       </div>
+
+      <Tempo bind:this={tempo} />
 
       <div class="group zoom">
         {@render tool("minus", t("studio.zoomOut"), "-", () => zoom(1 / 1.5))}
@@ -484,7 +489,8 @@
       order: 1;
       width: 100%;
     }
-    .group {
+    .group,
+    .bar > :global(.chip) {
       order: 2;
     }
     .zoom {

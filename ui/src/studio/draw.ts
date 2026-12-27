@@ -1,7 +1,8 @@
 // Paints the timeline. Waveforms are too many shapes for the page itself, so they go on a canvas.
 
-import type { Clip } from "../lib/api";
+import type { Clip, Tempo } from "../lib/api";
 import { envelope, lineAt, sourceAt } from "./edit";
+import { BAR, beatOf, gridStep } from "./tempo";
 import { tiles } from "./tiles";
 import { waves } from "./waves.svelte";
 
@@ -68,6 +69,26 @@ export function drawRuler(context: CanvasRenderingContext2D, theme: Theme, from:
       context.globalAlpha = 1;
       context.fillStyle = theme.dim;
       context.fillText(label(at * minor, step), x + 4, 9);
+    }
+  }
+  context.globalAlpha = 1;
+}
+
+/** Beats, and stronger the bars, over all tracks. */
+export function drawBeats(context: CanvasRenderingContext2D, theme: Theme, tempo: Tempo, from: number, scale: number, width: number, height: number) {
+  const step = gridStep(tempo, scale);
+  const length = beatOf(tempo) * step;
+  context.fillStyle = theme.text;
+  for (let line = Math.max(0, Math.ceil((from - tempo.start) / length)); ; line++) {
+    const x = Math.round((tempo.start + line * length - from) * scale);
+    if (x > width) break;
+    const isBar = (line * step) % BAR === 0;
+    const isStrong = step >= BAR ? (line * step) % (BAR * 4 * Math.max(1, step / BAR)) === 0 : isBar;
+    context.globalAlpha = isStrong ? 0.3 : 0.1;
+    context.fillRect(x, RULER, 1, height);
+    if (isStrong) {
+      context.globalAlpha = 0.9;
+      context.fillRect(x - 1, RULER - 4, 3, 4);
     }
   }
   context.globalAlpha = 1;

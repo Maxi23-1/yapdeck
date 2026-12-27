@@ -125,6 +125,7 @@ pub fn register(builder: Builder<Wry>) -> Builder<Wry> {
         studio::studio_make,
         studio::studio_silences,
         studio::studio_loudness,
+        studio::studio_beats,
         studio::studio_export,
         studio::studio_save,
         studio::studio_share,

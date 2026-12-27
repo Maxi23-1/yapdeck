@@ -150,6 +150,26 @@ pub struct Loudness {
     peak: f32,
 }
 
+/// The pulse of a recording, at its own speed.
+#[derive(Clone, Debug, Serialize)]
+pub struct Beats {
+    bpm: f32,
+    /// Moment of every beat, in seconds.
+    beats: Vec<f32>,
+    /// The first beat that begins a bar.
+    downbeat: usize,
+    key: Option<MusicKey>,
+    /// 0 to 1
+    confidence: f32,
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct MusicKey {
+    /// Semitones above C.
+    tonic: u8,
+    minor: bool,
+}
+
 /// What is on the clipboard.
 #[derive(Clone, Debug, Serialize)]
 pub struct Copied {
@@ -714,6 +734,12 @@ impl App {
         let (_, pcm) = self.recording(media)?;
         let (loudness, peak) = tools::loudness(&pcm, Stretch { from, to });
         Ok(Loudness { loudness, peak })
+    }
+
+    /// Slow: listens to a whole recording.
+    pub fn find_beats(&self, media: &str) -> Result<Beats> {
+        self.recording(media)?;
+        Err(AppError::unsupported("beats are not found yet"))
     }
 
     pub fn export_project(&self, region: Option<Region>, path: &Path) -> Result<()> {

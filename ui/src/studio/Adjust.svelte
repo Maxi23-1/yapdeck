@@ -11,7 +11,9 @@
   import Toggle from "../components/Toggle.svelte";
   import { label } from "./draw";
   import * as edit from "./edit";
+  import { SHORTEST, pulse } from "./beats.svelte";
   import { studio, type Scope } from "./studio.svelte";
+  import { fitting, noteName } from "./tempo";
 
   const SHORT = 11;
   let everything = $state(false);
@@ -53,6 +55,14 @@
   const percent = (value: number) => `${number(value * 100)}%`;
   const tone = (value: number) => t("studio.semitones", { value: `${value > 0 ? "+" : ""}${number(value, 1)}` });
   const seconds = (value: number) => t("studio.seconds", { value: number(value, 2) });
+  /** The pulse of what is chosen, once somebody looks here. */
+  $effect(() => {
+    if (scope === "clips" && clip && (studio.media.get(clip.media)?.duration ?? 0) >= SHORTEST) pulse.find(clip.media);
+  });
+  const beats = $derived(clip ? pulse.of(clip.media) : null);
+  const bpm = $derived(beats && clip ? beats.bpm * clip.speed : 0);
+  const fits = $derived(!!studio.tempo && Math.abs(fitting(bpm || 1, studio.tempo.bpm) - 1) < 0.002);
+
   const longest = $derived(clip ? Math.max(0.05, clip.length) : 1);
 
   const SCOPES = $derived<{ id: Scope; name: string }[]>([
@@ -97,6 +107,14 @@
           {@render slider(t("studio.volume"), percent(clip.gain), clip.gain, { max: 5, boost: true, reset: 1 }, (gain) => studio.change((old) => ({ ...old, gain }), false))}
           {@render slider(t("editor.speed"), `${number(clip.speed, 2)}×`, clip.speed, { min: 0.25, max: 4, step: 0.01, log: true, reset: 1 }, (speed) => studio.reshape({ speed }, false))}
           {@render slider(t("editor.pitch"), tone(clip.pitch), clip.pitch, { min: -24, max: 24, step: 0.5, reset: 0 }, (pitch) => studio.reshape({ pitch }, false))}
+          {#if beats}
+            <div class="pulse">
+              <Icon name="metronome" size={18} />
+              <span class="grow"><b class="num">{number(bpm, 1)} {t("studio.bpm")}</b>{#if beats.key}<small>{t(beats.key.minor ? "studio.minor" : "studio.major", { note: noteName(beats.key.tonic, clip.pitch, document.documentElement.lang) })}</small>{/if}</span>
+              {#if fits}<span class="fits"><Icon name="check" size={16} />{t("studio.fits")}</span>
+              {:else}<button disabled={!!studio.busy} title={t("studio.matchTempoAbout")} onclick={() => studio.matchTempo()}>{studio.tempo ? t("studio.matchTempo", { bpm: number(studio.tempo.bpm, 1) }) : t("studio.useTempo")}</button>{/if}
+            </div>
+          {/if}
           {#if clip.speed !== 1}
             {const tape = $derived(Math.round(12 * Math.log2(clip.speed) * 100) / 100)}
             <label class="switch"><span class="grow">{t("studio.likeTape")}</span><Toggle on={Math.abs(clip.pitch - tape) < 0.02} label={t("studio.likeTape")} onchange={(on) => studio.reshape({ pitch: on ? tape : 0 })} /></label>
@@ -250,6 +268,40 @@
     font-weight: 600;
     color: var(--text);
     white-space: nowrap;
+  }
+  .pulse {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 46px;
+    padding: 6px 6px 6px 12px;
+    border-radius: 13px;
+    background: var(--raised);
+  }
+  .pulse small {
+    display: block;
+    font-size: 12px;
+    color: var(--dim);
+  }
+  .pulse button {
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 10px;
+    background: var(--accent);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 640;
+  }
+  .pulse button:disabled {
+    opacity: 0.45;
+  }
+  .fits {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding-inline-end: 8px;
+    font-size: 13px;
+    color: var(--good);
   }
   .pair {
     display: grid;

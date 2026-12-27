@@ -8,11 +8,13 @@
   import { openMenu, type MenuItem } from "../lib/menu.svelte";
   import { paint } from "../lib/palette";
   import Cursor from "./Cursor.svelte";
-  import { GAP, RULER, STRIP, TOP_LEVEL, drawClip, drawRuler, forgetWidths, prepare, readTheme } from "./draw";
+  import { GAP, RULER, STRIP, TOP_LEVEL, drawBeats, drawClip, drawRuler, forgetWidths, prepare, readTheme } from "./draw";
   import * as edit from "./edit";
   import { animate, forgetPaint, isStill, paintNow, paintSoon } from "./frames";
   import Overview from "./Overview.svelte";
   import { studio } from "./studio.svelte";
+  import { pulse } from "./beats.svelte";
+  import { firstBeatIn, gridStep, nearestLine } from "./tempo";
   import { tiles } from "./tiles";
   import TrackHead from "./TrackHead.svelte";
   import { waves } from "./waves.svelte";
@@ -72,7 +74,7 @@
     void waves.version;
     const solo = tracks.some((track) => track.solo);
     const node = canvas;
-    const [look, sorted, tall, h, scrolled, taken, id, places] = [theme, rows, lane, hovered, top, lifted, studio.track, count];
+    const [look, sorted, tall, h, scrolled, taken, id, places, beats] = [theme, rows, lane, hovered, top, lifted, studio.track, count, studio.grid ? studio.tempo : null];
     if (!node) return;
     void scrolled;
     const paintAll = () => {
@@ -104,6 +106,7 @@
       }
       later.forEach((one) => one());
       context.restore();
+      if (beats) drawBeats(context, look, beats, from, scale, width, yOf(places) - GAP - RULER);
       drawRuler(context, look, from, scale, width);
       if (tiles.behind) paintSoon(scene, paintAll);
     };
@@ -276,11 +279,12 @@
     return Math.abs(level - 1) < 0.05 ? 1 : Math.min(TOP_LEVEL, Math.max(0, level));
   };
 
-  /** Pulls a moment towards edges and the cursor. */
+  /** Pulls a moment towards edges, the cursor and the beats. */
   function snap(at: number, except: Set<Id> = new Set(), others: number[] = []): number {
     const near = 8 / view.scale;
     let best: number | null = null;
     const marks = [0, studio.cursor, ...others];
+    if (studio.tempo && studio.grid) marks.push(nearestLine(studio.tempo, at, Math.min(1, gridStep(studio.tempo, view.scale, 24))));
     for (const track of studio.tracks) for (const clip of track.clips) if (!except.has(clip.id)) marks.push(clip.start, edit.endOf(clip));
     for (const mark of marks) if (Math.abs(mark - at) < Math.min(near, best === null ? Infinity : Math.abs(best - at))) best = mark;
     guide = best;
@@ -575,6 +579,8 @@
     const fresh = studio.makeTrack();
     const grabbed = timeAt(place(event)[0]) - clip.start;
     const piece = studio.piece();
+    const beats = studio.grid && studio.tempo ? pulse.of(clip.media) : null;
+    const handles = [0, clip.length, (beats && firstBeatIn(clip, beats)) ?? 0];
     drag(
       event,
       (x, y, now) => {
@@ -586,12 +592,14 @@
         lifted = ids;
         extra = true;
         const wanted = Math.max(clip.start - first, timeAt(x) - grabbed);
-        // Whichever end is closer to something decides.
-        const byStart = snap(wanted, ids);
-        const startMark = guide;
-        const byEnd = snap(wanted + clip.length, ids) - clip.length;
-        const useStart = startMark !== null && (guide === null || Math.abs(byStart - wanted) <= Math.abs(byEnd - wanted));
-        const start = useStart ? ((guide = startMark), byStart) : guide !== null ? byEnd : edit.whole(wanted);
+        // The start, the end or a beat, whichever is closest to something.
+        let nearest: { start: number; mark: number } | null = null;
+        for (const inside of handles) {
+          const start = snap(wanted + inside, ids) - inside;
+          if (guide !== null && (!nearest || Math.abs(start - wanted) < Math.abs(nearest.start - wanted))) nearest = { start, mark: guide };
+        }
+        guide = nearest?.mark ?? null;
+        const start = nearest?.start ?? edit.whole(wanted);
         const by = Math.max(-first, start - clip.start);
         const down = Math.min(base.tracks.length - Math.max(...used), Math.max(-Math.min(...used), laneAt(y) - home));
         const tracks = [...rest, fresh].map((track, index) => {

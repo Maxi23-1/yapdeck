@@ -1,12 +1,14 @@
 // The open project: what is selected, every change with its undo, and playback. The window owns the
 // project and sends it whole after each change; the Rust side plays and saves it.
 
-import type { AddMedia, AppError, Clip, Events, Id, Media, Project, Sound, Tool, Track } from "../lib/api";
+import type { AddMedia, AppError, Beats, Clip, Events, Id, Media, Project, Sound, Tempo, Tool, Track } from "../lib/api";
 import { call, listen } from "../lib/bridge";
 import { t, tn, type Key } from "../lib/i18n.svelte";
 import { PALETTE } from "../lib/palette";
 import { STUDIO, app, attempt, describe, needStrongFilter, toast } from "../lib/state.svelte";
 import * as edit from "./edit";
+import { pulse } from "./beats.svelte";
+import { BAR, beatOf, firstBar, firstBeatIn, fitting, nearestLine } from "./tempo";
 import { tiles } from "./tiles";
 import { View } from "./view.svelte";
 import { waves } from "./waves.svelte";
@@ -50,6 +52,8 @@ class Studio {
   toOthers = $state(false);
   /** Shows the volume line of every clip. */
   lines = $state(false);
+  /** Shows beats and bars, and pulls things towards them. */
+  grid = $state(true);
   panel = $state<"sounds" | "adjust">("sounds");
   panelOpen = $state(localStorage.getItem(PANEL) !== "closed");
   scope = $state<Scope>("clips");
@@ -91,6 +95,7 @@ class Studio {
     // Until the first report comes in, the position is zero wherever it began.
     return item ? { ...item, position: item.position || this.#from } : null;
   });
+  tempo = $derived(this.project?.tempo ?? null);
   /** The library sound that saving changes. */
   sound = $derived(this.project?.sound ? (app.byId.get(this.project.sound) ?? null) : null);
   media = $derived(new Map(this.project?.media.map((media) => [media.id, media])));
@@ -173,6 +178,7 @@ class Studio {
   forgetPictures() {
     waves.forget();
     tiles.forget();
+    pulse.forget();
   }
 
   /** Opens the side panel, or closes it. */
@@ -745,6 +751,69 @@ class Studio {
       return { ...track, clips: [...outside, clip] };
     }));
     this.select(ids);
+  }
+
+  // Tempo
+
+  setTempo(tempo: Tempo | null) {
+    if (!this.project) return;
+    if (tempo && !this.tempo) this.grid = true;
+    this.commit({ ...this.project, tempo });
+  }
+
+  /** The pulse of every recording behind some clips. Says so if there is none. */
+  async #beatsOf(clips: Clip[]): Promise<Map<Id, Beats>> {
+    const found = new Map<Id, Beats>();
+    this.busy = "studio.findingBeat";
+    await this.flush();
+    for (const media of new Set(clips.map((clip) => clip.media))) {
+      const beats = await pulse.find(media);
+      if (beats) found.set(media, beats);
+    }
+    this.busy = null;
+    if (!found.size) toast(t("studio.noBeat"), { tone: "bad" });
+    return found;
+  }
+
+  #tempoOf(clip: Clip, beats: Beats): Tempo {
+    const bpm = Math.round(beats.bpm * clip.speed * 100) / 100;
+    return { bpm, start: firstBar(bpm, clip.start + (firstBeatIn(clip, beats) ?? 0)) };
+  }
+
+  /** The project goes as fast as the chosen clip. */
+  async takeTempo() {
+    const { chosen } = this;
+    if (!chosen.length || this.busy) return;
+    const { id } = this.project!;
+    const beats = await this.#beatsOf(chosen);
+    const clip = chosen.find((clip) => beats.has(clip.media));
+    if (clip && this.project?.id === id) this.setTempo(this.#tempoOf(clip, beats.get(clip.media)!));
+  }
+
+  /** The chosen clips go as fast as the project, with their bars on its bars. */
+  async matchTempo() {
+    if (!this.project || this.busy) return;
+    const free = this.#free(this.tracks);
+    const { project } = this;
+    const beats = await this.#beatsOf(this.chosen);
+    // Somebody went on working meanwhile.
+    if (!beats.size || this.project !== project) return;
+    const fits = (clip: Clip) => free.ids.has(clip.id) && beats.has(clip.media);
+    const first = free.tracks.flatMap((track) => track.clips.filter(fits))[0];
+    if (!first) return;
+    const tempo = this.tempo ?? this.#tempoOf(first, beats.get(first.media)!);
+    const tracks = free.tracks.map((track) => {
+      const ids = new Set(track.clips.filter(fits).map((clip) => clip.id));
+      if (!ids.size) return track;
+      const { clips } = edit.withSpeed(track, ids, (clip) => clip.speed * fitting(beats.get(clip.media)!.bpm * clip.speed, tempo.bpm));
+      const lead = clips.filter((clip) => ids.has(clip.id)).sort((a, b) => a.start - b.start)[0];
+      const beat = firstBeatIn(lead, beats.get(lead.media)!);
+      if (beat === null) return { ...track, clips };
+      const by = nearestLine(tempo, lead.start + beat, BAR) - lead.start - beat;
+      return { ...track, clips: edit.shift(clips, lead.start + by < 0 ? by + beatOf(tempo) * BAR : by, lead.start) };
+    });
+    if (this.range) this.select(free.ids);
+    this.commit({ ...project, tempo, tracks: edit.settle(tracks, free.ids, this.makeTrack) });
   }
 
   // Saving

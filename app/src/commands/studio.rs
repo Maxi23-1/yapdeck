@@ -2,7 +2,7 @@ use super::{slowly, Yapdeck};
 use crate::{
     error::Result,
     model::{AddOptions, Sound},
-    studio::{AddMedia, Copied, Loudness, Making, ProjectInfo, Tool},
+    studio::{AddMedia, Beats, Copied, Loudness, Making, ProjectInfo, Tool},
     util::Id,
 };
 use std::path::PathBuf;
@@ -122,6 +122,11 @@ pub async fn studio_silences(
 #[command]
 pub async fn studio_loudness(handle: AppHandle, media: Id, from: f64, to: f64) -> Result<Loudness> {
     slowly(handle, move |app| app.measure_media(&media, from, to)).await
+}
+
+#[command]
+pub async fn studio_beats(handle: AppHandle, media: Id) -> Result<Beats> {
+    slowly(handle, move |app| app.find_beats(&media)).await
 }
 
 #[command]
