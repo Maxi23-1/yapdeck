@@ -27,11 +27,10 @@ async function toSounds(id: Id) {
   if (draft) app.sheet = { type: "draft", draft };
 }
 
-async function toEditor({ id, place, edit }: DjSong) {
-  if (place.type === "sound" && !edit && app.byId.has(place.id)) return openEditor(place.id);
+/** What is saved there changes the song here as well. */
+async function toEditor({ id }: DjSong) {
   toast(t("dj.preparing"));
-  const draft = await attempt(call("dj_draft_song", { id }));
-  const sound = draft && (await attempt(call("add_draft", { id: draft.id, options: { title: draft.title, collections: [], emoji: null, hotkey: null, edit: null } })));
+  const sound = await attempt(call("dj_to_studio", { id }));
   if (sound) openEditor(sound.id);
 }
 

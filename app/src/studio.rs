@@ -876,6 +876,9 @@ impl App {
         };
         self.library_touched();
         self.announce_sound(&changed);
+        if sound.is_some() {
+            self.sound_renewed(&changed);
+        }
         Ok(changed)
     }
 
@@ -943,12 +946,13 @@ impl App {
         };
         self.library_touched();
         self.announce_sound(&changed);
+        self.sound_renewed(&changed);
         Ok(changed)
     }
 }
 
 /// A sound that was just stopped keeps its file open for a moment, and Windows does not move those.
-fn rename_soon(from: &Path, to: &Path) -> std::io::Result<()> {
+pub fn rename_soon(from: &Path, to: &Path) -> std::io::Result<()> {
     let mut last = fs::rename(from, to);
     for _ in 0..20 {
         if last.is_ok() {

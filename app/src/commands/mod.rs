@@ -195,6 +195,7 @@ pub fn register(builder: Builder<Wry>) -> Builder<Wry> {
         dj::dj_song_wave,
         dj::dj_song_pace,
         dj::dj_draft_song,
+        dj::dj_to_studio,
         dj::dj_cancel_mashup,
         dj::dj_play_mashup,
         dj::dj_pause_mashup,

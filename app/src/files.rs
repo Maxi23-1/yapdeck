@@ -264,6 +264,7 @@ impl App {
         };
         self.library_touched();
         self.announce_sound(&changed);
+        self.sound_renewed(&changed);
         Ok(changed)
     }
 

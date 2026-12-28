@@ -4,6 +4,7 @@ use crate::{
     drafts::DraftInfo,
     error::Result,
     mashup::{MashupState, Names, Place, Wish},
+    model::Sound,
     stems,
     util::Id,
 };
@@ -92,6 +93,11 @@ pub async fn dj_song_pace(handle: AppHandle, id: Id, twice: bool) -> Result<DjSo
 #[command]
 pub async fn dj_draft_song(handle: AppHandle, id: Id) -> Result<DraftInfo> {
     slowly(handle, move |app| app.dj_draft_song(&id)).await
+}
+
+#[command]
+pub async fn dj_to_studio(handle: AppHandle, id: Id) -> Result<Sound> {
+    slowly(handle, move |app| app.dj_to_studio(&id)).await
 }
 
 #[command]

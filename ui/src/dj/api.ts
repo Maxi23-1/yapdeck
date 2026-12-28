@@ -1,6 +1,6 @@
 // The decks, as the Rust side sees them. See `crates/dj/src/rig.rs` and `app/src/dj.rs`.
 
-import type { ClipEdit, Draft, EffectConfig, Id, SoundHit } from "../lib/api";
+import type { ClipEdit, Draft, EffectConfig, Id, Sound, SoundHit } from "../lib/api";
 
 /** A, B, C and D. A and C are on the left of the crossfader, B and D on the right. */
 export type Side = 0 | 1 | 2 | 3;
@@ -29,6 +29,8 @@ export interface DjSong {
   artist: string | null;
   place: { type: "sound"; id: Id } | { type: "file"; path: string } | { type: "own"; ext: string };
   source: { id: string; url: string; author: string | null } | null;
+  /** Goes up whenever it becomes another recording. */
+  take: number;
   duration: number;
   /** Milliseconds since 1970. */
   added: number;
@@ -317,6 +319,8 @@ export interface DjCommands {
   dj_song_pace: [{ id: Id; twice: boolean }, DjSong];
   /** The song as a sound that can be tried, added or edited. */
   dj_draft_song: [{ id: Id }, Draft];
+  /** The sound that the editor opens for it. Saving that one changes the song too. */
+  dj_to_studio: [{ id: Id }, Sound];
   dj_rename: [{ id: Id; title: string; artist: string | null }, DjSong];
   dj_set_queue: [{ queue: Id[]; endless: boolean }, void];
   /** An order in which each song goes well into the next. */

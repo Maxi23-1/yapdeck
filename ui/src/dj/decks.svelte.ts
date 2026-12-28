@@ -32,6 +32,8 @@ const emptyState = (): DjState => ({
 export interface Picture {
   sheet: Sheet;
   wave: Uint8Array;
+  /** Of which recording it is, see `DjSong.take`. */
+  take: number;
 }
 
 type Dragged = { id: Id; title: string; x: number; y: number; over: Side | "queue" | null };
@@ -237,7 +239,7 @@ function settle({ count, decks: all }: DjState) {
 export function watch(): () => void {
   watchers++;
   const undo = [
-    listen("djSong", replace),
+    listen("djSong", (song) => (replace(song), renew(song))),
     listen("djListening", ({ left }) => (decks.waiting = left)),
     listen("djQueue", (queue) => (decks.queue = queue)),
   ];
@@ -249,6 +251,8 @@ export function watch(): () => void {
     decks.endless = crate.endless;
     decks.waiting = crate.songs.filter((song) => !song.heard && !song.broken).length;
     decks.ready = true;
+    // They may have been changed in the editor meanwhile.
+    crate.songs.forEach(renew);
     ask();
   });
   return () => {
@@ -266,6 +270,12 @@ export function replace(song: DjSong) {
   decks.songs = decks.byId.has(song.id) ? decks.songs.map((old) => (old.id === song.id ? song : old)) : [...decks.songs, song];
 }
 
+/** A song that is another recording now has another wave. A deck that plays it still has the old one. */
+function renew(song: DjSong) {
+  const holds = decks.state.decks.filter((deck) => deck.track === song.id);
+  if (song.heard && holds.length && !holds.some((deck) => deck.playing)) show(song.id);
+}
+
 export function added(songs: DjSong[]) {
   const known = decks.byId;
   const fresh = songs.filter((song) => !known.has(song.id));
@@ -278,12 +288,13 @@ const asked = new Set<Id>();
 
 /** Gets the wave of a song. */
 export async function show(id: Id) {
-  if (decks.pictures.has(id) || asked.has(id)) return;
+  const take = decks.byId.get(id)?.take ?? 0;
+  if (decks.pictures.get(id)?.take === take || asked.has(id)) return;
   asked.add(id);
   try {
     const sheet = await call("dj_sheet", { id });
     const wave = new Uint8Array(await call("dj_wave", { id }));
-    decks.pictures.set(id, { sheet, wave });
+    decks.pictures.set(id, { sheet, wave, take });
   } catch {
     // Without a picture the deck still plays.
   }

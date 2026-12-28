@@ -18,7 +18,7 @@ const SONGS: [string, string, number, number, number, boolean][] = [
 
 let hasStems = params.has("stems");
 let songs: DjSong[] = params.has("empty") ? [] : SONGS.map(([title, artist, duration, bpm, tonic, minor], at) => ({
-  id: `song${at}`, title, artist, place: at % 3 === 1 ? { type: "file", path: `C:\\Music\\${title}.mp3` } : { type: "own", ext: "mp3" }, source: null, duration, added: 1000 - at, heard: at === 13 ? 0 : 1, bpm, key: { tonic, minor },
+  id: `song${at}`, title, artist, place: at % 3 === 1 ? { type: "file", path: `C:\\Music\\${title}.mp3` } : { type: "own", ext: "mp3" }, source: null, take: 0, duration, added: 1000 - at, heard: at === 13 ? 0 : 1, bpm, key: { tonic, minor },
   sure: at === 7 ? 0.2 : 0.9, energy: 0.6 + (at % 4) / 10, cues: at ? [] : [16, 48.4, null, null], split: at % 5 === 0, broken: false, edit: null,
 }));
 let queue = params.has("empty") ? [] : ["song4", "song8", "song2"];
@@ -263,7 +263,7 @@ export const djTable = (emit: Emit, start: (sound: string, duration: number) => 
     const [, , whole, bpm] = SONGS[Number(id.slice(4))];
     const duration = edit ? ((edit.end ?? whole) - edit.start) / edit.speed : whole;
     setTimeout(() => emit("djSong", changed(id, { heard: 1, bpm: bpm * (edit?.speed ?? 1) })), 1800);
-    return changed(id, { edit, duration, heard: 0 });
+    return changed(id, { edit, duration, heard: 0, take: songs.find((song) => song.id === id)!.take + 1 });
   },
   dj_try_edit: async ({ id, edit }) => {
     await pause(500);
@@ -281,6 +281,10 @@ export const djTable = (emit: Emit, start: (sound: string, duration: number) => 
     await pause(500);
     const song = songs.find((song) => song.id === id)!;
     return { id: "draft", title: song.title, duration: song.duration, bars: [], source: null };
+  },
+  dj_to_studio: async () => {
+    await pause(500);
+    return { id: "s1" };
   },
   dj_look: ({ deck, look }) => void Object.assign(state.decks[deck], { look, chain: false }),
   dj_effects: ({ deck, effects }) => void Object.assign(state.decks[deck], { look: null, chain: effects.length > 0 }),

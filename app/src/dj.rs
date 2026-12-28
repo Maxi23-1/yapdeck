@@ -10,10 +10,11 @@ use crate::{
     error::{AppError, Result},
     files::{extension, title_of, Arrival},
     mashup,
-    model::Origin,
+    model::{AddOptions, Origin, Sound},
     playback::Preview,
     stems::Parts,
     store::{self, Document},
+    studio::rename_soon,
     util::{is_safe_id, lock, new_id, now_ms, Id},
 };
 use serde::{Deserialize, Serialize};
@@ -69,6 +70,10 @@ pub struct DjSong {
     pub title: String,
     pub artist: Option<String>,
     pub place: Place,
+    /// The sound of the library that the sound editor made of it. Saving that one changes the song.
+    pub sound: Option<Id>,
+    /// Goes up whenever it becomes another recording.
+    pub take: u32,
     pub source: Option<Origin>,
     pub duration: f64,
     /// Milliseconds since 1970.
@@ -89,6 +94,19 @@ pub struct DjSong {
     pub broken: bool,
 }
 
+impl Place {
+    fn is_sound(&self, sound: &str) -> bool {
+        matches!(self, Self::Sound { id } if id == sound)
+    }
+}
+
+impl DjSong {
+    /// Whether it changes together with this sound of the library.
+    fn follows(&self, sound: &str) -> bool {
+        self.place.is_sound(sound) || self.sound.as_deref() == Some(sound)
+    }
+}
+
 impl Default for DjSong {
     fn default() -> Self {
         Self {
@@ -96,6 +114,8 @@ impl Default for DjSong {
             title: String::new(),
             artist: None,
             place: Place::Own { ext: String::new() },
+            sound: None,
+            take: 0,
             source: None,
             duration: 0.0,
             added: 0,
@@ -537,31 +557,57 @@ impl App {
             Some(edit) => Some(audio::edited(&self.song_file(&before)?, edit)?),
             None => None,
         };
-        self.stop_sound(TRIED);
-        self.cancel_split(id);
-        self.forget_mashups_of(&[id.to_owned()]);
         let cues = before.cues.iter();
         let cues =
             cues.map(|cue| cue.and_then(|at| moved(at, before.edit.as_ref(), edit.as_ref())));
         let cues = cues.collect();
+        let store = || -> Result<()> {
+            if let Some(audio) = audio {
+                let store = self.dj_store()?;
+                store.write(id, |writer| writer.push(audio.as_chunks::<2>().0))?;
+            }
+            Ok(())
+        };
+        self.renew_song(id, store, |song| (song.edit, song.cues) = (edit, cues))?;
+        self.learn(id)?;
+        self.load_again(id)?;
+        self.dj_song(id)
+    }
+
+    /// Makes another recording of a song. Whatever was made of the old one or found out about it is
+    /// forgotten before `store` puts the new one where it belongs. If that fails, the song stays as
+    /// it was.
+    fn renew_song(
+        &self,
+        id: &str,
+        store: impl FnOnce() -> Result<()>,
+        change: impl FnOnce(&mut DjSong),
+    ) -> Result<()> {
+        self.stop_sound(TRIED);
+        self.cancel_split(id);
+        self.forget_mashups_of(&[id.to_owned()]);
         self.reserve_song(id);
         self.erase(id);
-        let stored = match audio {
-            Some(audio) => self.dj_store().and_then(|store| {
-                store.write(id, |writer| writer.push(audio.as_chunks::<2>().0))?;
-                Ok(())
-            }),
-            None => Ok(()),
-        };
-        self.change_song(id, |song| {
-            (song.edit, song.cues, song.heard, song.split) = (edit, cues, 0, false);
-        });
+        let stored = store();
+        if stored.is_ok() {
+            self.change_song(id, |song| {
+                change(song);
+                (song.heard, song.split, song.broken) = (0, false, false);
+                song.take += 1;
+            });
+        }
         self.free_song(id);
-        stored?;
-        self.learn(id)?;
+        stored
+    }
 
+    /// Brings a song that has changed to the decks that hold it. Those that play it go on with what
+    /// they have.
+    fn load_again(&self, id: &str) -> Result<()> {
+        let Some(desk) = self.dj.desk() else {
+            return Ok(());
+        };
+        let state = desk.state();
         let resting = {
-            let state = self.dj_state().desk;
             let loaded = lock(&self.dj.loaded);
             let holds = |deck: &Side| {
                 let track = loaded[*deck].as_ref();
@@ -572,7 +618,98 @@ impl App {
         for deck in resting {
             self.dj_load(deck, id)?;
         }
-        self.dj_song(id)
+        Ok(())
+    }
+
+    /// Slow: the sound of the library that the sound editor opens for a song. From now on, saving
+    /// that sound changes the song as well.
+    pub fn dj_to_studio(&self, id: &str) -> Result<Sound> {
+        let song = self.dj_song(id)?;
+        if song.edit.is_none() {
+            let library = lock(&self.library);
+            let place = match &song.place {
+                Place::Sound { id } => Some(id),
+                _ => None,
+            };
+            let mut known = song.sound.iter().chain(place);
+            if let Some(sound) = known.find_map(|id| library.sound(id)) {
+                return Ok(sound.clone());
+            }
+        }
+        let draft = self.dj_draft_song(id)?;
+        let options = AddOptions {
+            title: Some(draft.title),
+            ..AddOptions::default()
+        };
+        let sound = self.add_draft(&draft.id, options)?;
+        self.change_song(id, |song| song.sound = Some(sound.id.clone()));
+        Ok(sound)
+    }
+
+    /// A sound of the library has become another recording, and so do the songs that come from it.
+    pub fn sound_renewed(&self, sound: &Sound) {
+        let songs = self.with_crate(|songs| {
+            let songs = songs.songs.iter();
+            let follows = |song: &&DjSong| song.follows(&sound.id);
+            songs.filter(follows).cloned().collect::<Vec<_>>()
+        });
+        let mut renewed = Vec::new();
+        for song in songs {
+            match self.follow_sound(&song, sound) {
+                Ok(()) => renewed.push(song.id),
+                Err(error) => {
+                    self.report(Err(error));
+                }
+            }
+        }
+        if renewed.is_empty() {
+            return;
+        }
+        let handle = self.handle.clone();
+        // Whoever saves should not have to wait until the beats are found.
+        thread::spawn(move || {
+            yapdeck_engine::work_quietly();
+            app::with(&handle, |app| {
+                for id in &renewed {
+                    let done = app.learn(id).and_then(|_| app.load_again(id));
+                    app.report(done);
+                }
+            });
+        });
+    }
+
+    fn follow_sound(&self, song: &DjSong, sound: &Sound) -> Result<()> {
+        let id = song.id.as_str();
+        let duration = f64::from(sound.duration);
+        let fits = |cue: Option<f64>| cue.filter(|at| *at < duration);
+        if song.place.is_sound(&sound.id) {
+            // Its marks count from the start of what is left of it after its own edit.
+            let shift = |song: &mut DjSong| {
+                if song.edit.is_none() {
+                    song.cues = song.cues.iter().copied().map(fits).collect();
+                }
+            };
+            return self.renew_song(id, || Ok(()), shift);
+        }
+        // It gets a file of its own, so that it stays when the sound is deleted.
+        let file = self.sound_file(sound);
+        let ext = extension(&file);
+        let fresh = self.dj_file(&format!("{id}.fresh"));
+        fs::create_dir_all(self.dj_folder())?;
+        let _ = fs::remove_file(&fresh);
+        link_or_copy(&file, &fresh)?;
+        let own = self.dj_file(&format!("{id}.{ext}"));
+        let store = || -> Result<()> { Ok(rename_soon(&fresh, &own)?) };
+        self.renew_song(id, store, |song| {
+            // The edit is in the recording already.
+            (song.place, song.edit) = (Place::Own { ext: ext.clone() }, None);
+            song.cues = song.cues.iter().copied().map(fits).collect();
+        })?;
+        match &song.place {
+            Place::Own { ext: old } if *old != ext => self.erase_file(id, old),
+            _ => {}
+        }
+        Ok(())
     }
 
     /// Slow: lets the user hear an edit.
@@ -1443,6 +1580,23 @@ mod tests {
         assert_eq!(moved(5.0, None, Some(&cut)), None);
         assert_eq!(moved(60.0, None, Some(&cut)), None);
         assert_eq!(moved(7.0, Some(&cut), Some(&cut)), Some(7.0));
+    }
+
+    #[test]
+    fn songs_follow_the_sounds_they_come_from() {
+        let from = |place: Place, sound: Option<&str>| DjSong {
+            place,
+            sound: sound.map(Into::into),
+            ..DjSong::default()
+        };
+        let own = || Place::Own { ext: "mp3".into() };
+        assert!(from(Place::Sound { id: "a".into() }, None).follows("a"));
+        assert!(from(own(), Some("a")).follows("a"));
+        assert!(!from(own(), Some("a")).follows("b"));
+        assert!(!from(own(), None).follows("a"));
+        // Lists of earlier versions know nothing about it.
+        let old: DjSong = serde_json::from_str(r#"{"id":"x","title":"T"}"#).unwrap();
+        assert_eq!((old.sound, old.take), (None, 0));
     }
 
     #[test]
