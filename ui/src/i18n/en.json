@@ -514,7 +514,7 @@
   "mixer.effectAbout": "You hear it, and so do others if you share the app.",
   "mixer.effectEnds": "It is off again after Yapdeck closes.",
   "mixer.effectAll": "All effects",
-  "mixer.slowNote": "Live sound can only fall a few seconds behind, so it skips a little to catch up.",
+  "mixer.slowNote": "Live sound does not wait, so now and then a little piece is skipped or repeated.",
   "mixer.appClosed": "{name} is closed. Your changes stay here, and you can still save them as a voice.",
   "bulk.mixed": "Mixed",
   "bulk.effect": "Effect",

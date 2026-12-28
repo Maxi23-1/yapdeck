@@ -1171,7 +1171,7 @@
   "mixer.effectAbout": "Lo oyes tú, y también los demás si compartes la app.",
   "mixer.effectEnds": "Se apaga al cerrar Yapdeck.",
   "mixer.effectAll": "Todos los efectos",
-  "mixer.slowNote": "El sonido en vivo solo puede retrasarse unos segundos, así que salta un poquito para ponerse al día.",
+  "mixer.slowNote": "El sonido en vivo no espera, así que de vez en cuando se salta o se repite un pedacito.",
   "mixer.appClosed": "{name} se cerró. Tus cambios siguen aquí y aún puedes guardarlos como voz.",
   "bulk.mixed": "Varios",
   "bulk.effect": "Efecto",
