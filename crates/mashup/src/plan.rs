@@ -587,7 +587,8 @@ fn write_down(stage: &Stage, cast: &Cast, taste: &Taste, cells: &[Cell]) -> Plan
         effects: dressed.effects,
         pump,
         loud: -12.5 + 4.0 * taste.energy,
-        contrast: 0.8 + 0.4 * taste.energy,
+        // Calm ones have no sudden loud parts.
+        contrast: (0.4 + 1.2 * taste.energy).min(0.8 + 0.4 * taste.energy),
         verdict: 0.0,
         reasons,
         warnings,
