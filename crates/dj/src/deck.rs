@@ -926,6 +926,7 @@ impl Deck {
         if self.is_tricking() {
             self.grip = None;
             self.return_to_ghost();
+            self.speed = self.target(None);
         }
     }
 
