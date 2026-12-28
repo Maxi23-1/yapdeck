@@ -19,6 +19,8 @@ export class Finder {
   failure = $state.raw<AppError | null>(null);
   busy = $state<Record<string, "try" | "edit" | "add" | "done">>({});
   #request = 0;
+  /** Whoever wanted something from here is gone. */
+  #closed = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
   /** Sounds that were tried out, so that adding one does not download it again. */
   #tried = new SvelteMap<string, Draft>();
@@ -79,6 +81,7 @@ export class Finder {
     clearTimeout(this.#timer);
     this.#request++;
     this.hits = [];
+    this.#closed = true;
     for (const { id } of this.#tried.values()) {
       // One that is still heard goes with the window.
       if (silence || !app.playingBySound.has(id)) call("drop_draft", { id }).catch(() => {});
@@ -90,6 +93,10 @@ export class Finder {
     const known = this.#tried.get(keyOf(hit));
     if (known) return known;
     const draft = await call("draft_from_hit", { hit });
+    if (this.#closed) {
+      call("drop_draft", { id: draft.id }).catch(() => {});
+      throw { kind: "declined" } satisfies AppError;
+    }
     this.#tried.set(keyOf(hit), draft);
     return draft;
   }

@@ -155,11 +155,15 @@ Edits never touch the original file. **Reset** brings it back.
 Right-click a sound and choose **Edit in the editor**, or open the **Editor** tab and drag something onto it: a
 sound from the list on the right, a result from one of the services, or files from any folder.
 
-The **+** next to a sound puts it exactly where the line is, and so does recording your voice. That works while it
-plays too: press **+** again and again, and the sounds land one after the other as the line moves on.
+The **+** next to a sound puts it exactly where the line is, and so do pasting and recording your voice. That works
+while it plays too: press **+** again and again, and the sounds land one after the other as the line moves on. Nothing
+that is already there gets cut or moved.
 
 While you record, the rest keeps playing for you, and only for you. **Space** pauses it and brings it back in the
 right place, and the recording goes on either way. Wear headphones, or the song ends up in your recording.
+
+Sounds you play from your soundboard while you record are kept too. Each one becomes a piece of its own, at the moment
+you played it, so you can still move it, turn it down or take it out.
 
 | To | Do this |
 |---|---|
@@ -269,7 +273,8 @@ Two or four decks, a mixer, and an app that already knows every song. **Easy** s
 there are.
 
 **Bring songs** with **Add**: files, folders, your longer sounds, or anything you find online. Yapdeck listens
-to each one once and learns its tempo, beats, key and parts. Your files stay where they are.
+to each one once and learns its tempo, beats, key and parts. Your files stay where they are. In the online search, click
+a cover to listen first, only in your headphones.
 
 - **MIX** goes over to the next deck, on the beat. It picks a way that fits the two songs, or the one you
   choose next to it: eight epic ones and nine classics. Press it again to begin right away. With four decks, the small
@@ -278,6 +283,7 @@ to each one once and learns its tempo, beats, key and parts. Your files stay whe
   It sounds best with songs that are split.
 - **Mix by itself** plays your queue and mixes every song into the next. *Best parts* plays only the best of
   each, *Never stop* goes on with songs that fit.
+- **The slider on each deck** is the volume of that song alone, and the button next to it silences it.
 - **Fits** in the list tells you which songs go well with the one that is playing.
 - **DROP**: hold it to build up tension, let go, and the best part hits. The button next to it chooses the kind.
 - **Effects, looks, speed and tricks** are in the drawers of each deck. A look is a ready-made sound, such as

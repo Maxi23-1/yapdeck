@@ -15,6 +15,13 @@
    microphone, and then press **Others can't hear you?** and **Fix it**.
 6. If your microphone takes no direct connection at all, choose **A virtual mic** in the same place.
 
+## Others hear my music late or choppy
+
+Most often the program you talk in does it: its noise suppression takes music for noise and cuts holes in it, and its
+automatic sensitivity opens too late. In Discord, open **Voice & Video**, choose the *Custom* input profile, set *Noise
+Suppression* to *None*, and turn off *Echo Cancellation* and the automatic input sensitivity. To find out whether it is the
+program, record your microphone with any other one and listen to that.
+
 ## An app is silent, or almost
 
 If the computer lost power while an app was above 100% or had an effect in the mixer, Windows may

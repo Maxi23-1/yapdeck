@@ -45,9 +45,9 @@
   }
 
   function listen(hit: SoundHit) {
-    const isHeard = hit === heard;
+    const isOn = hit === heard || (hit === wanted && !!finder.busy[keyOf(hit)]);
     hush();
-    if (isHeard) return;
+    if (isOn) return;
     wanted = hit;
     void finder.run(hit, "try", async () => {
       const { id } = await finder.draft(hit);
@@ -129,7 +129,6 @@
     <article>
       <button
         class={["cover", { photo: hit.thumbnail, on: hit === heard }]}
-        disabled={!!state && state !== "done"}
         aria-label={hit === heard ? t("action.stop") : t("dj.listen", { title: hit.title })}
         title={hit === heard ? t("action.stop") : t("dj.listenFirst")}
         onclick={() => listen(hit)}
