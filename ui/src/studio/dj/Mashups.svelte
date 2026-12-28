@@ -28,7 +28,7 @@
     call("dj_crate").then((crate) => (djSongs = crate.songs)).catch(() => {});
   });
   $effect(() => {
-    void [mash.picked, mash.choices.seconds];
+    void [mash.picked, mash.preset, mash.choices.seconds];
     mash.measure();
   });
 

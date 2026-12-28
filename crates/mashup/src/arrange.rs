@@ -1,7 +1,7 @@
-//! Decides what sounds when: a template says what kind of moment comes after which, and a search
-//! fills it with the phrases of both songs that go together best.
+//! Fills the sections of a mashup: a search finds the phrases of all songs that go together best.
 
 use crate::{
+    cast::{Cast, Stage},
     chance::noise,
     fit::{groove, Harmony},
     plan::Kind,
@@ -20,15 +20,18 @@ pub enum Backing {
     Own,
 }
 
-/// Four or eight bars to fill.
+/// A few bars to fill. Who sings and who plays are places in [`Stage::players`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Slot {
     pub kind: Kind,
     /// Which section it belongs to.
     pub section: usize,
     pub bars: usize,
+    /// Which tempo it has.
+    pub act: usize,
     pub voice: Option<usize>,
     pub music: usize,
+    pub drums: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -38,6 +41,8 @@ pub struct Cell {
     pub voice: usize,
     /// First bar of the music in its song.
     pub music: usize,
+    /// First bar of the drums in theirs.
+    pub drums: usize,
     pub backing: Backing,
     /// How well it fits, 0 to about 1.
     pub fit: f32,
@@ -46,136 +51,25 @@ pub struct Cell {
     luck: f32,
 }
 
-/// Which way round the songs are used.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Template {
-    /// The singers change places in the middle.
-    Swap,
-    /// The same one sings all the time.
-    OneWay,
-}
-
-/// Sections with their length in bars, made to last about as long as is wanted.
-pub fn sections(bpm: f64, seconds: f64, final_too: bool, hook_first: bool) -> Vec<(Kind, usize)> {
-    use Kind::*;
-    let mut parts = vec![
-        (Intro, 8),
-        (Verse, 16),
-        (Build, 8),
-        (Drop, 16),
-        (Break, 8),
-        (Verse, 16),
-        (Build, 8),
-        (Drop, 16),
-        (Final, if final_too { 16 } else { 0 }),
-        (Outro, 8),
-    ];
-    // (place, shorter length), in the order in which they are missed least.
-    const SHORTER: [(usize, usize); 17] = [
-        (8, 8),
-        (0, 4),
-        (9, 4),
-        (6, 4),
-        (4, 4),
-        (2, 4),
-        (1, 8),
-        (5, 8),
-        (8, 0),
-        (7, 8),
-        (6, 0),
-        (4, 0),
-        (5, 0),
-        (3, 8),
-        (7, 0),
-        (2, 0),
-        (1, 4),
-    ];
-    let long = |parts: &[(Kind, usize)]| {
-        parts.iter().map(|part| part.1).sum::<usize>() as f64 * 240.0 / bpm
-    };
-    for (at, bars) in SHORTER {
-        if long(&parts) <= seconds * 1.1 {
-            break;
-        }
-        parts[at].1 = parts[at].1.min(bars);
-    }
-    for (at, bars) in [(1, 8), (7, 24), (1, 24), (5, 24), (7, 32), (1, 32)] {
-        if long(&parts) >= seconds * 0.9 {
-            break;
-        }
-        if parts[at].1 > 0 {
-            parts[at].1 = parts[at].1.max(bars);
-        }
-    }
-    if hook_first {
-        // The best moment first, as an appetiser.
-        parts[0].0 = Tease;
-    }
-    parts.retain(|part| part.1 > 0);
-    parts
-}
-
-pub fn slots(sections: &[(Kind, usize)], template: Template, singer: usize) -> Vec<Slot> {
-    let other = 1 - singer;
-    let middle = sections.iter().position(|part| part.0 == Kind::Break);
-    let middle = middle.or_else(|| {
-        sections
-            .iter()
-            .position(|part| part.0 == Kind::Drop)
-            .map(|at| at + 1)
-    });
-    let mut slots = Vec::new();
-    for (section, (kind, bars)) in sections.iter().enumerate() {
-        let swapped = template == Template::Swap && middle.is_some_and(|middle| section >= middle);
-        let (voice, music) = if swapped {
-            (other, singer)
-        } else {
-            (singer, other)
-        };
-        let (mut left, mut n) = (*bars, 0);
-        while left > 0 {
-            let turns = *kind == Kind::Final && template == Template::Swap;
-            let bars = if turns { 4 } else { left.min(8) };
-            let voice = match kind {
-                Kind::Intro | Kind::Outro => None,
-                // Both singers, one after the other.
-                Kind::Final if turns && n % 2 == 1 => Some(other),
-                Kind::Final if turns => Some(singer),
-                _ => Some(voice),
-            };
-            let music = if *kind == Kind::Final && turns {
-                singer
-            } else {
-                music
-            };
-            slots.push(Slot {
-                kind: *kind,
-                section,
-                bars,
-                voice,
-                music,
-            });
-            left -= bars;
-            n += 1;
-        }
-    }
-    slots
-}
+/// A bar that a drop was made of: whether it is the voice, its song and its place there.
+pub type Moment = (bool, usize, usize);
 
 pub struct Search<'a> {
-    pub views: [&'a View<'a>; 2],
-    /// For the voice of each song over the music of the other one.
-    pub harmony: [&'a Harmony; 2],
-    /// For the voice of each song over its own music.
-    pub own: [&'a Harmony; 2],
+    pub stage: &'a Stage<'a>,
+    pub cast: &'a Cast,
     pub seed: u64,
     /// 0 to 1.
     pub chaos: f32,
-    /// First bars of the drops of earlier versions: singer or not, song, bar.
-    pub avoid: &'a [(bool, usize, usize)],
+    /// 0 to 1.
+    pub energy: f32,
+    /// What the drops of earlier versions began with.
+    pub avoid: &'a [Moment],
+    /// Voice and music that did not sound good together after all: player and bar of each.
+    pub banned: &'a [[usize; 4]],
 }
 
-type Used = [[u64; 8]; 2];
+/// Which bars of each player were heard already.
+type Used = Vec<[u64; 8]>;
 
 fn overlap(used: &[u64; 8], from: usize, bars: usize) -> f32 {
     let count =
@@ -209,6 +103,20 @@ fn share(values: &[bool], from: usize, bars: usize) -> f32 {
 }
 
 impl Search<'_> {
+    fn view(&self, player: usize) -> &View<'_> {
+        &self.stage.players[player].view
+    }
+
+    fn harmony(&self, voice: usize, music: usize) -> Option<&Harmony> {
+        let shift = |player: usize| self.cast.shifts[self.stage.players[player].song];
+        let by = if voice == music {
+            0
+        } else {
+            shift(voice) - shift(music)
+        };
+        self.stage.harmony(voice, music, by)
+    }
+
     /// Lowest harmony that is still worth hearing.
     fn gate(&self) -> f32 {
         0.5 - 0.2 * self.chaos
@@ -216,7 +124,7 @@ impl Search<'_> {
 
     /// How well the music suits the moment.
     fn music_fit(&self, slot: Slot, at: usize) -> f32 {
-        let view = self.views[slot.music];
+        let view = self.view(slot.music);
         let energy = mean(&view.energy, at, slot.bars);
         let drums = share(&view.has_drums, at, slot.bars);
         let bass = share(&view.has_bass, at, slot.bars);
@@ -229,30 +137,63 @@ impl Search<'_> {
             (1.0 + (level(at, slot.bars) - level(0, view.len())) / 8.0).clamp(0.0, 1.0)
         };
         let late = at as f32 / view.len() as f32;
-        // A song that holds its breath in the middle of a drop leaves a hole.
-        let hole = if share(&view.stops, at, slot.bars) > 0.0 {
-            0.35
+        // How strong the calmer parts are is a matter of taste.
+        let middle = 0.35 + 0.4 * self.energy;
+        let steady = 1.0 - (energy - middle).abs() * 1.4;
+        let hook = mean(&view.hook, at, slot.bars);
+        // Two melodies at once are one too many.
+        let busy = if slot.voice.is_some() {
+            0.18 * (mean(&view.busy, at, slot.bars) - 0.5)
         } else {
             0.0
         };
-        match slot.kind {
-            Kind::Drop | Kind::Final => 0.5 * energy + 0.3 * drums + 0.2 * bass - hole,
-            Kind::Verse => {
-                0.4 * (1.0 - (energy - 0.55).abs() * 1.4) + 0.4 * drums + 0.2 * bass - hole
+        let fit = match slot.kind {
+            // Without a voice, the music has to be the best that the song has.
+            Kind::Drop if slot.voice.is_none() => {
+                0.45 * energy + 0.25 * hook + 0.2 * drums + 0.1 * bass
             }
+            Kind::Drop | Kind::Final => 0.5 * energy + 0.3 * drums + 0.2 * bass,
+            Kind::Chorus => 0.3 * energy + 0.25 * steady + 0.25 * drums + 0.2 * bass,
+            Kind::Verse | Kind::Duel | Kind::Switch => 0.4 * steady + 0.4 * drums + 0.2 * bass,
             Kind::Build => 0.5 * drums + 0.3 * energy + 0.2 * chords(),
             Kind::Break | Kind::Tease => 0.8 * chords() + 0.2 * (1.0 - energy),
             Kind::Intro => 0.5 * drums + 0.3 * chords() + 0.2 * (1.0 - late),
             Kind::Outro => 0.6 * drums + 0.2 * chords() + 0.2 * late,
+        };
+        fit - busy
+    }
+
+    /// What nothing else can make up for: holes, and big moments without their drums.
+    fn flaw(&self, slot: Slot, at: usize) -> f32 {
+        let view = self.view(slot.music);
+        let is_big = matches!(slot.kind, Kind::Drop | Kind::Final | Kind::Chorus);
+        // A song may hold its breath right before something new, but not in the middle.
+        let hole = match slot.kind {
+            _ if share(&view.stops, at, slot.bars - 1) == 0.0 => 0.0,
+            Kind::Break | Kind::Tease => 0.0,
+            Kind::Intro | Kind::Build | Kind::Outro => 0.15,
+            _ => 0.25,
+        };
+        if !is_big {
+            return hole;
         }
+        let drums = if slot.drums == slot.music {
+            share(&view.has_drums, at, slot.bars)
+        } else {
+            1.0
+        };
+        let bass = share(&view.has_bass, at, slot.bars);
+        hole + 0.4 * (0.95 - drums).max(0.0) + 0.15 * (0.9 - bass).max(0.0)
     }
 
     fn voice_fit(&self, slot: Slot, singer: usize, at: usize) -> f32 {
-        let view = self.views[singer];
+        let view = self.view(singer);
         let hook = mean(&view.hook, at, slot.bars);
         let energy = mean(&view.energy, at, slot.bars);
         match slot.kind {
-            Kind::Drop | Kind::Final | Kind::Tease => hook,
+            Kind::Drop | Kind::Chorus | Kind::Final | Kind::Tease => hook,
+            Kind::Duel => 0.6 + 0.4 * hook,
+            Kind::Switch => 0.7,
             Kind::Break => 1.0 - 0.6 * energy,
             Kind::Build => 0.6 + 0.2 * energy,
             _ => 1.0 - 0.7 * hook,
@@ -261,23 +202,26 @@ impl Search<'_> {
 
     /// Everything that can fill a slot, best first.
     fn options(&self, slot: Slot, number: u64) -> Vec<Cell> {
-        let music = self.views[slot.music];
+        let music = self.view(slot.music);
         let phase = |view: &View, at: usize| match view.since[at] % 8 {
             0 => 1.0,
             4 => 0.75,
             2 | 6 => 0.2,
             _ => 0.0,
         };
-        let under: Vec<(usize, f32)> = (0..music.len().saturating_sub(slot.bars - 1))
+        let under: Vec<(usize, f32, f32)> = (0..music.len().saturating_sub(slot.bars - 1))
             .filter(|at| music.since[*at] % 4 == 0)
-            .map(|at| (at, 0.8 * self.music_fit(slot, at) + 0.2 * phase(music, at)))
+            .map(|at| {
+                let fit = 0.8 * self.music_fit(slot, at) + 0.2 * phase(music, at);
+                (at, fit, self.flaw(slot, at))
+            })
             .collect();
         let tau = 0.012 + 0.05 * self.chaos;
         let luck =
             |voice: usize, at: usize| tau * noise(&[self.seed, number, voice as u64, at as u64]);
-        let seen = |sings: bool, song: usize, at: usize| {
-            let near =
-                |x: &&(bool, usize, usize)| x.0 == sings && x.1 == song && x.2.abs_diff(at) < 4;
+        let seen = |sings: bool, player: usize, at: usize| {
+            let song = self.stage.players[player].song;
+            let near = |x: &&Moment| x.0 == sings && x.1 == song && x.2.abs_diff(at) < 4;
             if slot.kind == Kind::Drop && self.avoid.iter().any(|x| near(&x)) {
                 0.25
             } else {
@@ -287,12 +231,13 @@ impl Search<'_> {
 
         let mut cells = Vec::new();
         let Some(singer) = slot.voice else {
-            cells.extend(under.iter().map(|(at, fit)| Cell {
+            cells.extend(under.iter().map(|(at, fit, flaw)| Cell {
                 slot,
                 voice: 0,
                 music: *at,
+                drums: *at,
                 backing: Backing::Full,
-                fit: *fit,
+                fit: fit - flaw,
                 luck: luck(0, *at),
                 harmony: 1.0,
             }));
@@ -300,23 +245,26 @@ impl Search<'_> {
             return cells;
         };
         // Better no voice for a while than one that is cut off in the middle of a word.
-        let mut alone: Vec<&(usize, f32)> = under.iter().collect();
-        alone.sort_by(|a, b| b.1.total_cmp(&a.1));
-        cells.extend(alone.into_iter().take(12).map(|(at, fit)| Cell {
+        let mut alone: Vec<&(usize, f32, f32)> = under.iter().collect();
+        alone.sort_by(|a, b| (b.1 - b.2).total_cmp(&(a.1 - a.2)));
+        cells.extend(alone.into_iter().take(12).map(|(at, fit, flaw)| Cell {
             slot: Slot {
                 voice: None,
                 ..slot
             },
             voice: 0,
             music: *at,
+            drums: *at,
             backing: Backing::Full,
-            fit: fit - 0.6,
+            fit: fit - flaw - 0.6,
             harmony: 1.0,
             luck: 0.0,
         }));
-        let voice = self.views[singer];
+        let voice = self.view(singer);
+        let over = self.harmony(singer, slot.music);
+        let alone_too = self.harmony(singer, singer);
         for at in 0..voice.len().saturating_sub(slot.bars - 1) {
-            let sung = if voice.details.sings {
+            let sung = if voice.sings {
                 let sum: f32 = voice.bars[at..at + slot.bars]
                     .iter()
                     .map(|bar| bar.sung)
@@ -329,21 +277,19 @@ impl Search<'_> {
             if sung < 0.3 || good_start <= 0.0 {
                 continue;
             }
-            let over = 0.75 * self.voice_fit(slot, singer, at)
+            // Its own chords fit by nature, but that says nothing about these two songs.
+            let own = alone_too.map_or(0.5, |own| own.score(at, at, slot.bars).min(0.75));
+            let suits = 0.75 * self.voice_fit(slot, singer, at)
                 + 0.1 * (sung / 0.6).min(1.0)
                 + 0.15 * good_start
                 - seen(true, singer, at);
-            for (from, under) in &under {
-                let fit = 0.5 * over + 0.5 * under - seen(false, slot.music, *from);
+            for (from, under, flaw) in &under {
+                let fit = 0.5 * suits + 0.5 * under - seen(false, slot.music, *from);
                 let groove = groove(voice, at, music, *from, slot.bars);
-                let harmony = if singer == slot.music {
-                    self.own[singer]
-                } else {
-                    self.harmony[singer]
-                };
-                let harmony = harmony.score(at, *from, slot.bars);
-                // Its own chords fit by nature, but that says nothing about these two songs.
-                let own = self.own[singer].score(at, at, slot.bars).min(0.75);
+                if self.banned.contains(&[singer, at, slot.music, *from]) {
+                    continue;
+                }
+                let harmony = over.map_or(0.5, |over| over.score(at, *from, slot.bars));
                 let modes = [
                     (Backing::Full, harmony, 0.0),
                     (Backing::Bass, 0.5 + 0.4 * harmony, 0.16),
@@ -351,7 +297,7 @@ impl Search<'_> {
                         Backing::Own,
                         own.max(0.5),
                         // A melody without words brings its bass along: that always fits.
-                        if slot.kind == Kind::Break || !voice.details.sings {
+                        if slot.kind == Kind::Break || !voice.sings {
                             0.03
                         } else {
                             0.12
@@ -362,7 +308,7 @@ impl Search<'_> {
                     let chords = matches!(slot.kind, Kind::Break | Kind::Tease);
                     let possible = match backing {
                         Backing::Full => true,
-                        Backing::Bass => !chords && voice.details.sings,
+                        Backing::Bass => !chords && voice.sings,
                         Backing::Own => singer != slot.music,
                     };
                     if !possible {
@@ -370,13 +316,22 @@ impl Search<'_> {
                     }
                     let short = (self.gate() - harmony).max(0.0);
                     let bad = if short > 0.0 { 0.06 + 2.0 * short } else { 0.0 };
+                    // A song as it is needs no matching.
+                    let as_it_is = if singer == slot.music && at == *from {
+                        0.2
+                    } else {
+                        0.0
+                    };
                     // Beyond a point nobody hears that it is even better.
-                    let fit =
-                        0.52 * harmony.min(0.8) / 0.8 + 0.36 * fit + 0.12 * groove - price - bad;
+                    let fit = 0.52 * harmony.min(0.8) / 0.8 + 0.36 * fit + 0.12 * groove + as_it_is
+                        - price
+                        - bad
+                        - flaw;
                     cells.push(Cell {
                         slot,
                         voice: at,
                         music: *from,
+                        drums: *from,
                         backing,
                         fit,
                         harmony,
@@ -408,10 +363,10 @@ impl Search<'_> {
             // Beats that whoever stops sings into this one, and that whoever starts comes early.
             let mut late = -4.0;
             if let Some((song, bar)) = sung {
-                late = self.views[song].exits[bar]?.over;
+                late = self.view(song).exits[bar]?.over;
             }
             if let Some(song) = next.slot.voice {
-                let entry = self.views[song].entries[next.voice]?;
+                let entry = self.view(song).entries[next.voice]?;
                 if late + entry.over > -0.2 || entry.over < -6.0 {
                     return None;
                 }
@@ -423,7 +378,7 @@ impl Search<'_> {
             score -= again
                 * match next.slot.kind {
                     Kind::Final => 0.05,
-                    Kind::Drop => 0.22,
+                    Kind::Drop | Kind::Chorus => 0.22,
                     _ => 0.45,
                 };
             let before = state
@@ -432,7 +387,7 @@ impl Search<'_> {
                 .rev()
                 .find(|cell| cell.slot.voice == Some(song));
             let back = before.is_some_and(|cell| next.voice < cell.voice);
-            if back && !matches!(next.slot.kind, Kind::Drop | Kind::Final) {
+            if back && !matches!(next.slot.kind, Kind::Drop | Kind::Chorus | Kind::Final) {
                 score -= 0.03;
             }
         }
@@ -443,7 +398,7 @@ impl Search<'_> {
             Some(last) if last.music + last.slot.bars == next.music => score += 0.07,
             Some(last) => {
                 // Hardly heard into a section that is meant to be new.
-                let view = self.views[song];
+                let view = self.view(song);
                 let level = |bar: usize| view.energy[bar.min(view.len() - 1)];
                 let jump = (level(last.music + last.slot.bars - 1) - level(next.music)).abs();
                 let new = last.slot.section != next.slot.section;
@@ -468,7 +423,8 @@ impl Search<'_> {
             slot.bars as f32
                 * match slot.kind {
                     Kind::Drop => 1.5,
-                    Kind::Verse | Kind::Final => 1.0,
+                    Kind::Chorus => 1.3,
+                    Kind::Verse | Kind::Duel | Kind::Final => 1.0,
                     _ => 0.6,
                 }
         };
@@ -476,8 +432,8 @@ impl Search<'_> {
         let mut states = vec![State {
             cells: Vec::new(),
             score: 0.0,
-            voices: Default::default(),
-            music: Default::default(),
+            voices: vec![[0; 8]; self.stage.players.len()],
+            music: vec![[0; 8]; self.stage.players.len()],
         }];
         for (number, slot) in slots.iter().enumerate() {
             let kind = (slot.kind, slot.bars, slot.voice, slot.music);
@@ -550,54 +506,51 @@ impl Search<'_> {
         let total: f32 = slots.iter().map(|slot| weight(*slot)).sum();
         let ends = |state: &State| {
             state.cells.last().is_some_and(|cell| {
-                cell.slot.voice.is_none_or(|song| {
-                    self.views[song].exits[cell.voice + cell.slot.bars].is_some()
-                })
+                cell.slot
+                    .voice
+                    .is_none_or(|song| self.view(song).exits[cell.voice + cell.slot.bars].is_some())
             })
         };
         let best = states.into_iter().find(ends)?;
-        Some((best.cells, best.score / total))
+        let mut cells = best.cells;
+        self.lend_drums(&mut cells);
+        Some((cells, best.score / total))
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn mashups_last_as_long_as_wanted() {
-        for bpm in [70.0, 90.0, 110.0, 128.0, 150.0, 174.0] {
-            for wanted in [60.0, 120.0, 195.0] {
-                let parts = sections(bpm, wanted, true, false);
-                let bars: usize = parts.iter().map(|part| part.1).sum();
-                let seconds = bars as f64 * 240.0 / bpm;
-                assert!(
-                    (wanted * 0.6..wanted * 1.4).contains(&seconds),
-                    "{bpm} {wanted}: {seconds}"
-                );
-                assert!(parts.iter().all(|part| part.1 % 4 == 0));
+    /// Finds bars for the drums that come from another song than the chords.
+    fn lend_drums(&self, cells: &mut [Cell]) {
+        for n in 0..cells.len() {
+            let cell = cells[n];
+            let slot = cell.slot;
+            if slot.drums == slot.music {
+                continue;
+            }
+            let drums = self.view(slot.drums);
+            let last = n.checked_sub(1).map(|n| cells[n]);
+            let last = last.filter(|last| last.slot.drums == slot.drums);
+            let score = |at: usize| {
+                let energy = mean(&drums.energy, at, slot.bars);
+                let wanted = match slot.kind {
+                    Kind::Drop | Kind::Final => 1.0,
+                    Kind::Chorus | Kind::Build => 0.8,
+                    _ => 0.6,
+                };
+                let goes_on = last.is_some_and(|last| last.drums + last.slot.bars == at);
+                let has = share(&drums.has_drums, at, slot.bars);
+                let stops = share(&drums.stops, at, slot.bars);
+                let groove = groove(drums, at, self.view(slot.music), cell.music, slot.bars);
+                has - 0.5 * stops - 0.6 * (energy - wanted).abs()
+                    + 0.3 * groove
+                    + if goes_on { 0.25 } else { 0.0 }
+            };
+            let best = (0..drums.len().saturating_sub(slot.bars - 1))
+                .filter(|at| drums.since[*at] % 4 == 0)
+                .map(|at| (score(at), at))
+                .max_by(|a, b| a.0.total_cmp(&b.0));
+            match best {
+                Some((_, at)) => cells[n].drums = at,
+                None => cells[n].slot.drums = slot.music,
             }
         }
-    }
-
-    #[test]
-    fn the_singers_change_places() {
-        let parts = sections(120.0, 195.0, true, false);
-        let slots = slots(&parts, Template::Swap, 1);
-        let singers = |kind| -> Vec<_> {
-            slots
-                .iter()
-                .filter(|s| s.kind == kind)
-                .map(|s| s.voice)
-                .collect()
-        };
-        assert_eq!(singers(Kind::Intro)[0], None);
-        assert_eq!(
-            (singers(Kind::Drop)[0], singers(Kind::Drop).pop().unwrap()),
-            (Some(1), Some(0))
-        );
-        assert!(slots
-            .iter()
-            .all(|slot| slot.kind == Kind::Final || slot.voice != Some(slot.music)));
     }
 }

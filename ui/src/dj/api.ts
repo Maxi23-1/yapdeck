@@ -203,7 +203,7 @@ export interface Wish {
 }
 
 export interface MashupPart {
-  kind: "intro" | "tease" | "verse" | "build" | "drop" | "break" | "final" | "outro";
+  kind: "intro" | "tease" | "verse" | "chorus" | "build" | "drop" | "break" | "duel" | "switch" | "final" | "outro";
   /** Seconds. */
   from: number;
   to: number;
@@ -251,8 +251,8 @@ export interface MashupState {
 }
 
 export type MashupNote =
-  | "tempoClose" | "tempoDouble" | "tempoFar" | "keysFit" | "keysTuned" | "keysClash" | "bothSing" | "oneSings" | "nobodySings"
-  | "noParts" | "unsureBeat" | "shortSong" | "leftOut" | "farTempo";
+  | "tempoClose" | "tempoDouble" | "tempoFar" | "tempoChanges" | "oneCarries" | "keysFit" | "keysTuned" | "keysClash" | "bothSing" | "oneSings" | "nobodySings"
+  | "noParts" | "unsureBeat" | "shortSong" | "leftOut" | "farTempo" | "leadSilent" | "beatUnfit" | "oneVoice" | "tempoBent";
 
 /** What things are called in the sound editor. */
 export interface MashupNames {
@@ -271,7 +271,7 @@ export interface DjCommands {
   dj_cancel_mashup: [{}, void];
   dj_mashup_state: [{}, MashupState];
   /** Guesses how many seconds it takes. */
-  dj_mashup_time: [{ songs: Id[]; split: boolean; seconds?: number | null }, number];
+  dj_mashup_time: [{ songs: Id[]; split: boolean; wish: Wish }, number];
   /** Stops it and deletes it. */
   dj_forget_mashup: [{}, void];
   /** On the desk, so whoever hears the decks hears it too. */

@@ -1,32 +1,42 @@
-//! Makes one new song out of two: the voice of one over the music of the other, and then the other
-//! way round.
+//! Makes one new song out of two to four: who sings, who plays and who gives the beat changes from
+//! part to part, the way a producer would do it.
 //!
 //! [`plan`] decides everything and gives plain data. [`render`] makes the sound, with every lane as
 //! a recording of its own, and [`project`] opens those in the sound editor.
 
 mod arrange;
+mod cast;
 mod chance;
+mod dress;
+mod ear;
 mod effects;
 mod even;
 mod fit;
+mod lanes;
 mod master;
 mod plan;
 mod project;
+mod pulse;
 mod quick;
 mod render;
+mod shape;
 mod study;
 mod tape;
 #[cfg(test)]
 mod tests;
 mod tone;
 mod view;
+mod wish;
 
 pub use plan::{
-    plan, Change, Clip, Curve, Effect, Kind, Lane, Plan, Reason, Section, Stem, Warning, VERSION,
+    plan, Change, Clip, Curve, Effect, Kind, Lane, Plan, Reason, Section, Stem, Warning, Way,
+    VERSION,
 };
 pub use project::{project, Words};
+pub use pulse::Pulse;
 pub use render::{render, Rendered, Track};
 pub use study::Details;
+pub use wish::{DropKind, Preset, Speed, Voices, Wish, MOST_SONGS};
 
 use std::{
     fmt, io,
@@ -92,36 +102,6 @@ impl Source {
     }
 }
 
-/// What the user asks for.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Wish {
-    /// Another number gives another version.
-    pub seed: u64,
-    /// 0 is safe, 1 is wild.
-    pub chaos: f32,
-    /// Who sings first. Whatever fits best if it is left open.
-    pub first_voice: Option<usize>,
-    /// About how long it should be.
-    pub seconds: Option<f32>,
-    /// As loud as club music.
-    pub loud: bool,
-    /// Seeds of earlier versions, whose best moments are not used again.
-    pub avoid: Vec<u64>,
-}
-
-impl Default for Wish {
-    fn default() -> Self {
-        Self {
-            seed: 1,
-            chaos: 0.5,
-            first_voice: None,
-            seconds: None,
-            loud: false,
-            avoid: Vec::new(),
-        }
-    }
-}
-
 #[derive(Debug)]
 pub enum Error {
     Cancelled,
@@ -129,7 +109,7 @@ pub enum Error {
     TooFew,
     /// The song at this place has no beat to follow.
     NoBeat(usize),
-    /// Nothing can be made of these two.
+    /// Nothing can be made of these songs.
     NothingFits,
     Disk(io::Error),
 }

@@ -22,8 +22,8 @@
   const making = $derived(news.state.making);
   const verdict = $derived<Key>(mashup.verdict > 0.7 ? "dj.mash.great" : mashup.verdict > 0.45 ? "dj.mash.good" : "dj.mash.odd");
 
-  /** Others only matter to whoever makes it. */
-  const SAID = ["noParts", "unsureBeat", "farTempo", "keysClash", "keysFit", "keysTuned", "tempoClose", "tempoDouble", "bothSing"] as const satisfies MashupNote[];
+  /** What matters most comes first. */
+  const SAID = ["noParts", "leftOut", "leadSilent", "beatUnfit", "oneVoice", "tempoBent", "unsureBeat", "shortSong", "oneCarries", "tempoChanges", "farTempo", "keysClash", "keysFit", "keysTuned", "tempoClose", "tempoDouble", "bothSing", "tempoFar", "nobodySings"] as const satisfies MashupNote[];
   const notes = $derived(SAID.filter((note) => mashup.notes.includes(note)).slice(0, 2));
   const rows = $derived([
     { name: t("dj.stem.voice"), of: (part: Mashup["parts"][number]) => part.voices },

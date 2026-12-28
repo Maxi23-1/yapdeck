@@ -16,7 +16,6 @@
   "update.now": "Update now",
   "update.download": "Open the download",
   "update.later": "Later",
-
   "action.back": "Back",
   "action.cancel": "Cancel",
   "action.clear": "Clear",
@@ -37,7 +36,6 @@
   "action.stopAll": "Stop",
   "action.undo": "Undo",
   "action.rename": "Rename",
-
   "sounds.all": "All sounds",
   "sounds.favorites": "Favorites",
   "sounds.unsorted": "Not in a collection",
@@ -57,14 +55,12 @@
   "sounds.selectHint": "Click the sounds you want to change.",
   "sounds.changed_one": "{count} sound changed",
   "sounds.changed_other": "{count} sounds changed",
-
   "sort.label": "Sort",
   "sort.added": "Newest first",
   "sort.title": "Name",
   "sort.plays": "Most played",
   "sort.recent": "Recently played",
   "sort.duration": "Shortest first",
-
   "pads.view": "View",
   "pads.style": "Pad style",
   "pads.size": "Pad size",
@@ -74,7 +70,6 @@
   "pads.small": "Small",
   "pads.medium": "Medium",
   "pads.large": "Large",
-
   "empty.library": "Your deck is empty",
   "empty.libraryHint": "Find sounds online, drop files here, or bring your old soundboard with you.",
   "empty.find": "Find sounds",
@@ -83,7 +78,6 @@
   "empty.search": "No “{query}” in your sounds",
   "empty.searchHint": "It is probably out there somewhere.",
   "empty.lookOnline": "Look online",
-
   "sound.play": "Play {title}",
   "sound.options": "Options for {title}",
   "sound.title": "Name",
@@ -117,7 +111,6 @@
   "sound.copied_other": "{count} sounds copied. Paste them in a chat or a folder.",
   "sound.restore": "Go back to the original",
   "sound.restored": "“{title}” is back to how it was.",
-
   "mode.default": "Default ({mode})",
   "mode.restart": "Start over",
   "mode.toggle": "Play, then stop",
@@ -127,7 +120,6 @@
   "target.both": "Everyone",
   "target.others": "Only others",
   "target.me": "Only me",
-
   "collection.new": "New collection",
   "collection.edit": "Edit collection",
   "collection.name": "Name",
@@ -136,14 +128,12 @@
   "collection.delete": "Delete collection",
   "collection.remove": "Remove from {name}",
   "collection.share": "Share collection",
-
   "volume.me": "Sounds, for you",
   "volume.meAbout": "How loud sounds are in your headphones.",
   "volume.others": "Sounds, for others",
   "volume.othersAbout": "How loud sounds are in your microphone.",
   "volume.voice": "Your voice",
   "volume.voiceAbout": "How loud others hear you.",
-
   "mic.live": "Your mic is live. Others hear your sounds.",
   "mic.waiting": "Ready. Waiting for an app to use your mic.",
   "mic.off": "Only you can hear your sounds.",
@@ -155,7 +145,6 @@
   "mic.sharing": "Others also hear {names}.",
   "mic.skipped": "{name} is leaving Yapdeck out. Others do not hear your sounds.",
   "mic.elsewhere": "{name} is using another mic: {mic}.",
-
   "voices.search": "Search voices",
   "voices.all": "All",
   "voices.mine": "Mine",
@@ -194,7 +183,6 @@
   "quick.close": "Hide the controls",
   "quick.on": "Changed",
   "quick.onAbout": "Quick changes are on. Click to get your voice back.",
-
   "lab.title": "Voice lab",
   "lab.hint": "Effects run from first to last. Turn on “Hear myself” and play with them live.",
   "lab.name": "Voice name",
@@ -207,7 +195,6 @@
   "chain.remove": "Remove {name}",
   "chain.move": "Move {name}",
   "chain.readyMade": "Ready-made",
-
   "discover.placeholder": "Search for a sound, or paste a link",
   "discover.services": "Links and playlists from {list} and more work here too.",
   "discover.sources": "Where to look",
@@ -223,11 +210,9 @@
   "discover.edit": "Trim or add effects first",
   "discover.add": "Add to your sounds",
   "discover.added": "In your sounds",
-
   "tools.title": "One download needed",
   "tools.about": "This needs yt-dlp, a free open-source downloader. Yapdeck fetches it once from its official page and keeps it up to date.",
   "tools.install": "Download it",
-
   "add.title": "Add sounds",
   "add.online": "Search online",
   "add.onlineAbout": "YouTube, MyInstants, SoundCloud and more.",
@@ -245,7 +230,6 @@
   "add.dropHere": "Drop to add",
   "add.nothingFound": "No sounds found in there.",
   "add.audio": "Sounds",
-
   "import.into": "Add to",
   "import.keepFolders": "One collection per folder",
   "import.newCollection": "New collection “{name}”",
@@ -269,7 +253,6 @@
   "import.failed_other": "{count} could not be added",
   "import.background": "Continue in the background",
   "import.show": "Show my sounds",
-
   "editor.title": "Edit “{title}”",
   "editor.new": "Before you add it",
   "editor.listen": "Listen",
@@ -291,7 +274,6 @@
   "editor.advanced": "Build your own effect",
   "editor.add": "Add to my sounds",
   "editor.saving": "Saving…",
-
   "hotkey.set": "Set a hotkey",
   "hotkey.press": "Press a key…",
   "hotkey.none": "none",
@@ -299,7 +281,6 @@
   "hotkey.shared": "Also used by {name}",
   "hotkey.for": "Hotkey for “{title}”",
   "hotkey.hint": "Press the keys you want. Esc to cancel.",
-
   "settings.audio": "Audio and mic",
   "settings.playback": "Playback",
   "settings.hotkeys": "Hotkeys",
@@ -308,7 +289,6 @@
   "settings.app": "General",
   "settings.games": "Game profiles",
   "settings.about": "About",
-
   "audio.microphone": "Your microphone",
   "audio.systemDefault": "System default",
   "audio.route": "How others hear your sounds",
@@ -359,7 +339,6 @@
   "cable.voicemeeter": "Free. Brings several cables and its own mixer.",
   "cable.blackhole": "Free and open source.",
   "cable.after": "Restart your PC if Windows asks. The new mic then shows up here by itself.",
-
   "playback.mode": "When a sound is pressed",
   "playback.modeAbout": "Each sound can have its own rule.",
   "playback.solo": "One sound at a time",
@@ -368,7 +347,6 @@
   "playback.matchAbout": "Quiet and loud sounds play at the same level.",
   "playback.target": "Loudness",
   "playback.fade": "Fade when stopping",
-
   "keys.enabled": "Global hotkeys",
   "keys.enabledAbout": "They work inside games and never block the key.",
   "keys.stop": "Stop all sounds",
@@ -388,7 +366,6 @@
   "talk.autoAbout": "While a sound plays, Yapdeck keeps your push-to-talk key pressed.",
   "talk.key": "Talk key",
   "talk.keyAbout": "The same key you use in Discord or your game.",
-
   "look.theme": "Theme",
   "look.dark": "Dark",
   "look.light": "Light",
@@ -396,7 +373,6 @@
   "look.accent": "Accent color",
   "look.hotkeys": "Show hotkeys on pads",
   "look.motion": "Reduce motion",
-
   "remote.about": "Turn your phone into a wall of buttons. It opens in the browser, with nothing to install.",
   "remote.enable": "Allow phones and Stream Deck",
   "remote.enableAbout": "Only devices on your network that have the code can connect.",
@@ -410,7 +386,6 @@
   "remote.deck": "Stream Deck",
   "remote.deckAbout": "Install the Yapdeck plugin to put sounds and voices on your keys.",
   "remote.deckGuide": "How to install it",
-
   "app.language": "Language",
   "app.systemLanguage": "Same as the system",
   "app.autostart": "Start with the computer",
@@ -434,7 +409,6 @@
   "app.tips": "Tips for each page",
   "app.tipsAbout": "A few words the first time you open a page.",
   "app.tipsBack": "You will see them again when you open a page",
-
   "games.about": "Switch voice and hotkeys by themselves when a game comes to the front. Most people never need this.",
   "games.add": "Add a game",
   "games.name": "Game",
@@ -443,14 +417,12 @@
   "games.voice": "Voice",
   "games.keepVoice": "Leave as it is",
   "games.noVoice": "No effects",
-
   "about.text": "A free soundboard and voice changer, made in the open by people who like making noise.",
   "about.report": "Report a problem",
   "about.check": "Check for updates",
   "about.latest": "Up to date",
   "about.install": "Install {version}",
   "about.license": "Free software under the GPL-3.0 license. No accounts, no ads, no tracking.",
-
   "welcome.title": "Hi! Ready to make some noise?",
   "welcome.about": "Yapdeck plays sounds and changes your voice through the mic you already use. Setting it up takes a minute.",
   "welcome.mic": "Which mic do you use?",
@@ -493,7 +465,6 @@
   "tip.phoneAbout": "Scan a code in settings and tap away.",
   "tip.lab": "Voice lab",
   "tip.labAbout": "Build a voice nobody else has.",
-
   "error.offline": "You seem to be offline.",
   "error.timeout": "That took too long. Try again.",
   "error.blocked": "This site is blocking downloads right now. Try again later.",
@@ -515,7 +486,6 @@
   "problem.input": "Your microphone could not be opened.",
   "problem.remote": "The phone remote could not start.",
   "problem.talkKey": "Your talk key cannot be held on this system.",
-
   "mixer.title": "Mixer",
   "mixer.about": "Left is what you hear. Right is what others hear in your mic.",
   "mixer.master": "Everything",
@@ -542,7 +512,6 @@
   "mixer.effectFor": "Effect for {name}",
   "mixer.noEffect": "No effect",
   "mixer.effectAbout": "You hear it, and so do others if you share the app.",
-
   "bulk.mixed": "Mixed",
   "bulk.effect": "Effect",
   "bulk.noEffect": "No effect",
@@ -550,7 +519,6 @@
   "bulk.working": "{done} of {total}",
   "bulk.removeHotkeys": "Remove their hotkeys",
   "bulk.favorite": "Favorites",
-
   "noise.title": "Noise suppression",
   "noise.about": "Takes the noise around you out of your voice before others hear it, in every app.",
   "noise.off": "Off",
@@ -568,13 +536,10 @@
   "noise.tip": "Turn off noise suppression in Discord and other apps. It mistakes your sounds for noise and cuts them.",
   "noise.download": "Downloads the first time, about 15 MB.",
   "noise.fetching": "Downloading the strong filter…",
-
   "share.action": "Share",
   "share.done": "Saved. Send the file to your friends: it opens with Yapdeck.",
-
   "pack.title": "Shared collection",
   "pack.known": "You already have all of these sounds.",
-
   "queue.title": "Queue",
   "queue.next": "Play next",
   "queue.add": "Add to queue",
@@ -632,12 +597,10 @@
   "playlist.emptyHint": "Drag sounds onto the playlist, or right-click one and choose “Add to playlist”.",
   "playlist.none": "No playlists yet",
   "playlist.noneHint": "Make one for every mood: party, boss fight, awkward silence.",
-
   "dock.playing": "Playing now",
   "dock.pauseAll": "Pause all",
   "dock.resumeAll": "Resume all",
   "dock.stopAll": "Stop all",
-
   "studio.emptyTitle": "What are we editing?",
   "studio.emptyAbout": "Drag a sound here, from the list on the right or from any folder.",
   "studio.addFile": "Add a file",
@@ -784,7 +747,6 @@
   "studio.fits": "On the beat",
   "studio.minor": "{note} minor",
   "studio.major": "{note} major",
-
   "bypass.title": "Get heard in Discord",
   "bypass.done": "It works! Your sounds are getting through.",
   "bypass.skips": "{name} is using your mic but leaves Yapdeck out.",
@@ -803,14 +765,12 @@
   "bypass.noiseAbout": "Otherwise Discord takes your sounds for noise and erases them. Yapdeck has its own noise suppression.",
   "bypass.others": "Is it another app? Look in its audio settings for something like “raw audio”, “bypass system processing” or “exclusive mode”, and turn it off.",
   "bypass.virtual": "Still nothing? A virtual mic works with every app.",
-
   "discord.device": "Input Device",
   "discord.profile": "Input Profile",
   "discord.custom": "Custom",
   "discord.bypass": "Bypass System Audio Input Processing",
   "discord.noise": "Noise Suppression",
   "discord.none": "None",
-
   "tab.dj": "DJ",
   "tour.djSongs": "Add songs here, drag them onto a deck, and right-click one for more.",
   "tour.djMix": "This button goes to the next song for you, always on the beat. The arrow has more ways to do it.",
@@ -1016,6 +976,9 @@
   "dj.mash.part.final": "Finale",
   "dj.mash.part.outro": "Ending",
   "dj.mash.part.tease": "Teaser",
+  "dj.mash.part.chorus": "Chorus",
+  "dj.mash.part.duel": "Duel",
+  "dj.mash.part.switch": "Next song",
   "dj.mash.note.noParts": "The songs take turns, because they were not split",
   "dj.mash.note.unsureBeat": "One beat was hard to find",
   "dj.mash.note.farTempo": "The tempos are far apart",
@@ -1025,11 +988,20 @@
   "dj.mash.note.tempoClose": "Almost the same tempo",
   "dj.mash.note.tempoDouble": "One goes twice as fast",
   "dj.mash.note.bothSing": "Everybody gets to sing",
+  "dj.mash.note.leftOut": "One song did not fit in",
+  "dj.mash.note.leadSilent": "Nobody sings in the song you chose for that",
+  "dj.mash.note.beatUnfit": "The beat you chose does not fit everywhere",
+  "dj.mash.note.oneVoice": "Only one of them really sings",
+  "dj.mash.note.tempoBent": "The songs are too far from the tempo you wanted",
+  "dj.mash.note.shortSong": "One song is very short",
+  "dj.mash.note.oneCarries": "One leads, the other joins in now and then",
+  "dj.mash.note.tempoChanges": "Each keeps its own tempo",
+  "dj.mash.note.tempoFar": "Very different tempos",
+  "dj.mash.note.nobodySings": "No singing, all music",
   "dj.wholeSong": "Whole song",
   "dj.effects": "Effects",
   "error.noBeat": "One of the songs has no beat to follow. Try another one.",
   "error.nothingFits": "These songs do not fit together. Try others.",
-
   "dj.count": "How many songs at once",
   "dj.decks": "Decks",
   "dj.disc": "Disc",

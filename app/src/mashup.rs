@@ -20,6 +20,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+pub use yapdeck_mashup::Wish;
 use yapdeck_mashup::{
     plan, project, render, Error, Kind, Plan, Reason, Rendered, Source, Warning, Words,
 };
@@ -31,20 +32,8 @@ pub const PREFIX: &str = "mash-";
 const REMEMBERED: usize = 4;
 /// Songs that one mashup can be made of.
 const MOST: usize = 4;
-/// How long a mashup is if nobody says otherwise, in seconds.
-const USUAL: f64 = 170.0;
 /// The window hears about progress this often.
 const NEWS: Duration = Duration::from_millis(150);
-
-/// What a mashup should be like.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Wish {
-    seed: u64,
-    chaos: Option<f32>,
-    lead: Option<usize>,
-    seconds: Option<f32>,
-}
 
 /// Where it was asked for, and is shown.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -322,7 +311,7 @@ impl App {
         if different.len() != songs.len() || !(2..=MOST).contains(&songs.len()) {
             return Err(AppError::other(Error::TooFew));
         }
-        let stages = self.mashup_stages(&songs, split, wish.seconds)?;
+        let stages = self.mashup_stages(&songs, split, &wish)?;
         self.call_off();
         let off = Arc::new(AtomicBool::new(false));
         {
@@ -348,8 +337,8 @@ impl App {
     }
 
     /// About how many seconds it would take.
-    pub fn dj_mashup_time(&self, songs: &[Id], split: bool, seconds: Option<f32>) -> Result<f64> {
-        let stages = self.mashup_stages(songs, split, seconds)?;
+    pub fn dj_mashup_time(&self, songs: &[Id], split: bool, wish: &Wish) -> Result<f64> {
+        let stages = self.mashup_stages(songs, split, wish)?;
         Ok(Clock::new(stages, self.mashup_speeds()).left(0.0))
     }
 
@@ -437,7 +426,7 @@ impl App {
     }
 
     /// Everything that has to be done, in the order of [`Self::make_mashup`].
-    fn mashup_stages(&self, songs: &[Id], split: bool, seconds: Option<f32>) -> Result<Vec<Stage>> {
+    fn mashup_stages(&self, songs: &[Id], split: bool, wish: &Wish) -> Result<Vec<Stage>> {
         let store = self.dj_store()?;
         let studied: Vec<Id> = match self.lab.bench.try_lock() {
             Ok(bench) => bench.sources.iter().map(|song| song.id.clone()).collect(),
@@ -466,8 +455,7 @@ impl App {
             work,
         };
         stages.push(whole(Step::Plan, 1.0));
-        let seconds = seconds.map_or(USUAL, f64::from);
-        stages.push(whole(Step::Render, seconds));
+        stages.push(whole(Step::Render, wish.length(songs.len())));
         Ok(stages)
     }
 
@@ -597,17 +585,13 @@ impl App {
             source.study(&go_on).ok_or_else(cancelled)?;
         }
         let is_new = !bench.seeds.contains(&wish.seed);
-        let wanted = yapdeck_mashup::Wish {
-            seed: wish.seed,
-            chaos: wish.chaos.unwrap_or(0.5).clamp(0.0, 1.0),
-            first_voice: wish.lead.filter(|who| *who < count),
-            seconds: wish.seconds,
+        let wanted = Wish {
             avoid: if is_new {
                 bench.seeds.clone()
             } else {
                 Vec::new()
             },
-            ..Default::default()
+            ..wish.clone()
         };
         let plan = plan(&bench.sources, &wanted, |done| tell(3 * count, done));
         let plan = plan.map_err(cannot)?;
@@ -627,7 +611,7 @@ impl App {
             kind: section.kind,
             from: section.from,
             to: section.to,
-            voices: section.voice.into_iter().collect(),
+            voices: section.voices.clone(),
             music: section.music,
             drums: section.drums,
         };

@@ -1,5 +1,14 @@
-use crate::*;
-use std::{f32::consts::TAU, fs, path::PathBuf};
+use crate::{lanes::words, *};
+use std::{
+    f32::consts::TAU,
+    fs,
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicUsize, Ordering::Relaxed},
+        Arc, Mutex, PoisonError, Weak,
+    },
+    time::Instant,
+};
 use yapdeck_beat::{Key, Song};
 use yapdeck_studio::Store;
 
@@ -7,7 +16,10 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Self {
-        let name = format!("yapdeck-mashup-{name}-{}", std::process::id());
+        // One may still be going away while the next one with this name is made.
+        static COUNT: AtomicUsize = AtomicUsize::new(0);
+        let count = COUNT.fetch_add(1, Relaxed);
+        let name = format!("yapdeck-mashup-{name}-{}-{count}", std::process::id());
         let folder = std::env::temp_dir().join(name);
         fs::create_dir_all(&folder).unwrap();
         Self(folder)
@@ -26,7 +38,7 @@ impl Drop for Folder {
 
 /// Semitones above the tonic of the chords, one for each bar.
 const CHORDS: [[i32; 3]; 4] = [[0, 4, 7], [7, 11, 14], [9, 12, 16], [5, 9, 12]];
-const BARS: usize = 48;
+const BARS: usize = 40;
 const FIRST: f64 = 0.31;
 
 /// A song with known beats: 8 bars without a voice, then two bars sung and half a bar of rest.
@@ -49,7 +61,7 @@ fn song(store: &Store, name: &str, bpm: f64, tonic: i32, sings: bool, split: boo
         let t = time as f32;
         let wave = |hertz: f32| (t * hertz * TAU).sin();
         let since = ((at - at.floor()) * beat) as f32;
-        let big = if (24..40).contains(&bar) { 1.0 } else { 0.6 };
+        let big = if (20..32).contains(&bar) { 1.0 } else { 0.6 };
 
         seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         let noise = seed as f32 / u32::MAX as f32 * 2.0 - 1.0;
@@ -112,14 +124,6 @@ fn song(store: &Store, name: &str, bpm: f64, tonic: i32, sings: bool, split: boo
     Source::new(name.into(), name.into(), song, pcm, stems)
 }
 
-fn wish(seed: u64) -> Wish {
-    Wish {
-        seed,
-        seconds: Some(100.0),
-        ..Wish::default()
-    }
-}
-
 fn power(pcm: &yapdeck_studio::Pcm, from: f64, to: f64) -> f32 {
     let from = (from.max(0.0) * 48_000.0) as i64;
     let mut audio = vec![[0.0; 2]; ((to * 48_000.0) as i64 - from).max(1) as usize];
@@ -127,24 +131,83 @@ fn power(pcm: &yapdeck_studio::Pcm, from: f64, to: f64) -> f32 {
     audio.iter().flatten().map(|x| x * x).sum::<f32>() / audio.len() as f32
 }
 
-/// When each singer has the word, in seconds, from the gates of the plan.
-fn words(plan: &Plan) -> Vec<(usize, f64, f64)> {
-    let mut words = Vec::new();
-    for lane in plan.lanes.iter().filter(|lane| lane.stem == Stem::Voice) {
-        let mut open = None;
-        for (at, level) in &lane.gain {
-            match (open, *level > -50.0) {
-                (None, true) => open = Some(*at),
-                (Some(from), false) => {
-                    words.push((lane.song, from * plan.beat(), at * plan.beat()));
-                    open = None;
-                }
-                _ => {}
-            }
+/// The rules that no wish can break.
+fn check(plan: &Plan, what: &str) {
+    let pulse = plan.pulse();
+    for section in &plan.sections {
+        let bars = (pulse.beat(section.to) - pulse.beat(section.from)) / 4.0;
+        assert!(
+            (bars - bars.round()).abs() < 1e-6 && bars.round() as usize % 4 == 0,
+            "{what}: {section:?}"
+        );
+    }
+    let sounds = |lane: &&Lane| lane.stem == Stem::Voice;
+    // Only one leads at a time, and is never cut short: two bars of singing, less one beat.
+    let mut leads: Vec<(f64, f64, usize)> = Vec::new();
+    for lane in plan.lanes.iter().filter(sounds).filter(|lane| lane.lead) {
+        for (from, to) in words(lane) {
+            let beats = (to - from) / f64::from(lane.times);
+            assert!(
+                beats > 6.8 || from < 0.1,
+                "{what}: {beats} beats of song {} at {from}",
+                lane.song
+            );
+            leads.push((from, to, lane.song));
         }
     }
-    words.sort_by(|a, b| a.1.total_cmp(&b.1));
-    words
+    leads.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for pair in leads.windows(2) {
+        assert!(
+            pair[0].1 <= pair[1].0 + 0.05,
+            "{what}: two voices: {pair:?}"
+        );
+    }
+    // Whoever answers waits for a pause, unless they sing along.
+    let guests = plan.lanes.iter().filter(sounds);
+    for lane in guests.filter(|lane| lane.guest && lane.tune == 0.0) {
+        for clip in &lane.clips {
+            let end = clip.at + clip.beats;
+            let clash = leads
+                .iter()
+                .find(|word| word.0 + 0.15 < end && word.1 - 0.15 > clip.at);
+            assert!(clash.is_none(), "{what}: {clip:?} over {clash:?}");
+        }
+    }
+    // One bass at a time.
+    let basses: Vec<(usize, &Clip)> = plan
+        .lanes
+        .iter()
+        .enumerate()
+        .filter(|(_, lane)| lane.stem == Stem::Bass)
+        .flat_map(|(n, lane)| lane.clips.iter().map(move |clip| (n, clip)))
+        .collect();
+    for (n, a) in &basses {
+        for (m, b) in &basses {
+            let both = (a.at + a.beats).min(b.at + b.beats) - a.at.max(b.at);
+            assert!(n == m || both < 0.06, "{what}: two basses for {both} beats");
+        }
+    }
+    for song in &plan.used {
+        let speed = plan.songs[*song].speed;
+        assert!(
+            (0.84..1.2).contains(&speed),
+            "{what}: {speed} times as fast"
+        );
+    }
+    assert!((0.0..=1.0).contains(&plan.verdict));
+    for lane in &plan.lanes {
+        for curve in [&lane.gain, &lane.low_cut, &lane.high_cut] {
+            let is_even = curve.windows(2).all(|pair| pair[0].0 <= pair[1].0 + 0.05);
+            assert!(
+                is_even,
+                "{what}: {:?} {:?}",
+                lane.stem,
+                &curve[..curve.len().min(12)]
+            );
+        }
+        let sorted = lane.clips.windows(2).all(|pair| pair[0].at <= pair[1].at);
+        assert!(sorted, "{what}: {:?}", lane.clips);
+    }
 }
 
 #[test]
@@ -155,35 +218,23 @@ fn two_songs_become_one() {
         song(&store, "a", 120.0, 0, true, true),
         song(&store, "b", 126.0, 2, true, true),
     ];
-    let plan = plan(&sources, &wish(1), |_| true).unwrap();
-    // Two semitones apart, and one of them has to move.
-    let apart = plan.songs[1].pitch - plan.songs[0].pitch;
-    assert!(
-        [-2.0, 5.0, -7.0, 3.0].contains(&apart.round()) || plan.verdict > 0.4,
-        "{apart}"
-    );
-    assert!(plan
-        .sections
-        .iter()
-        .any(|section| section.kind == Kind::Drop));
-    for section in &plan.sections {
-        let bars = (section.to - section.from) / plan.beat() / 4.0;
-        assert!(
-            (bars - bars.round()).abs() < 1e-6 && bars.round() as usize % 4 == 0,
-            "{section:?}"
-        );
-    }
-
+    let wish = Wish {
+        seconds: Some(100.0),
+        ..Wish::default()
+    };
+    let plan = plan(&sources, &wish, |_| true).unwrap();
+    check(&plan, "two");
+    let pulse = plan.pulse();
     let mut last = -1.0;
     let rendered = render(&sources, &plan, &store, "mix", |done| {
-        assert!(done >= last && done <= 1.0);
+        assert!(done >= last && done <= 1.0, "{last} {done}");
         last = done;
         true
     })
     .unwrap();
-    assert!(rendered.peak <= -1.0, "{} dBTP", rendered.peak);
+    assert!(rendered.peak <= -1.9, "{} dBTP", rendered.peak);
     assert!(
-        (rendered.loudness + 14.0).abs() < 1.5,
+        (-14.5..-8.5).contains(&rendered.loudness),
         "{} LUFS",
         rendered.loudness
     );
@@ -198,9 +249,9 @@ fn two_songs_become_one() {
         else {
             continue;
         };
-        for clip in &lane.clips {
+        for clip in lane.clips.iter().filter(|clip| clip.beats > 20.0) {
             for beat in clip.at.ceil() as usize + 9..(clip.at + clip.beats) as usize - 5 {
-                let time = beat as f64 * plan.beat();
+                let time = pulse.time(beat as f64);
                 let (before, after) = (
                     power(&track.pcm, time - 0.012, time - 0.003),
                     power(&track.pcm, time + 0.004, time + 0.013),
@@ -213,16 +264,17 @@ fn two_songs_become_one() {
             }
         }
     }
-    // The tracks together are the mix, before the limiter.
-    let section = &plan.sections[1];
-    let sum: f32 = rendered
-        .tracks
-        .iter()
-        .map(|track| power(&track.pcm, section.from, section.to))
-        .sum();
-    let gain = rendered.gain * 10f32.powf(rendered.moves[1] / 20.0);
-    let is = power(&rendered.mix, section.from, section.to) / (gain * gain);
-    assert!((0.5..1.6).contains(&(is / sum)), "{}", is / sum);
+    // Each drop is louder than what leads to it.
+    let level = |section: &Section| {
+        let long = (section.to - section.from).min(8.0);
+        10.0 * power(&rendered.mix, section.from, section.from + long).log10()
+    };
+    for pair in plan.sections.windows(2) {
+        if pair[1].kind == Kind::Drop {
+            let (before, after) = (level(&pair[0]), level(&pair[1]));
+            assert!(after > before + 1.0, "{before} {after} {pair:?}");
+        }
+    }
 
     let parts = ["voice", "drums", "bass", "rest", "song", "effects"];
     let project = project(
@@ -241,78 +293,205 @@ fn two_songs_become_one() {
             .windows(2)
             .all(|pair| pair[0].end() <= pair[1].start + 1e-6));
     }
+
+    // Whoever changes their mind does not have to wait.
+    let mut stopped = None;
+    let result = render(&sources, &plan, &store, "other", |done| {
+        if done > 0.1 && stopped.is_none() {
+            stopped = Some(Instant::now());
+        }
+        stopped.is_none()
+    });
+    assert!(matches!(result, Err(Error::Cancelled)));
+    let waited = stopped.unwrap().elapsed().as_secs_f32();
+    assert!(waited < 1.5, "{waited} s");
+    assert!(store.get("other").is_none());
+}
+
+/// Four songs that go together, the last one without a singer. It takes a while to make them, so
+/// all tests that run at the same time have the same ones.
+struct Friends {
+    songs: Vec<Source>,
+    _folder: Folder,
+}
+
+fn friends() -> Arc<Friends> {
+    static SHARED: Mutex<Weak<Friends>> = Mutex::new(Weak::new());
+    let mut shared = SHARED.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(friends) = shared.upgrade() {
+        return friends;
+    }
+    let folder = Folder::new("friends");
+    let store = folder.store();
+    let songs = [
+        ("a", 100.0, 0),
+        ("b", 108.0, 5),
+        ("c", 104.0, 7),
+        ("d", 96.0, 2),
+    ]
+    .map(|(name, bpm, tonic)| song(&store, name, bpm, tonic, name != "d", true));
+    for song in &songs {
+        assert!(song.study(&|_| true).is_some());
+    }
+    let friends = Arc::new(Friends {
+        songs: songs.into(),
+        _folder: folder,
+    });
+    *shared = Arc::downgrade(&friends);
+    friends
 }
 
 #[test]
-fn versions_differ_and_keep_the_rules() {
-    let folder = Folder::new("versions");
-    let store = folder.store();
-    let sources = [
-        song(&store, "a", 100.0, 0, true, true),
-        song(&store, "b", 112.0, 5, true, true),
-    ];
-    let mut drops = std::collections::HashSet::new();
-    let mut avoid = Vec::new();
-    for seed in 0..24 {
-        let wish = Wish {
-            chaos: seed as f32 % 5.0 / 4.0,
-            first_voice: (seed % 3 == 0).then_some(seed as usize / 3 % 2),
-            avoid: if seed % 4 == 0 {
-                avoid.clone()
-            } else {
-                Vec::new()
-            },
-            ..wish(seed)
-        };
-        let made = plan(&sources, &wish, |_| true).unwrap();
-        assert_eq!(made, plan(&sources, &wish, |_| true).unwrap());
-        let first = made.sections.iter().find_map(|section| section.voice);
-        if let Some(wanted) = wish.first_voice {
-            assert_eq!(first, Some(wanted));
-        }
-        drops.insert(format!("{:?}", made.drops));
-        avoid.push(seed);
-
-        let words = words(&made);
-        assert!(words.len() > 6);
-        for pair in words.windows(2) {
+fn every_preset_keeps_the_rules() {
+    let friends = friends();
+    let sources = &friends.songs;
+    let mut seen = std::collections::HashSet::new();
+    for preset in Preset::ALL {
+        for count in 2..=4 {
+            let wish = Wish {
+                preset,
+                seed: count as u64,
+                ..Wish::default()
+            };
+            let what = format!("{preset:?} of {count}");
+            let made = plan(&sources[..count], &wish, |_| true).unwrap();
+            check(&made, &what);
+            if preset != Preset::Vocal && preset != Preset::Short {
+                assert_eq!(made.used.len(), count, "{what}");
+            }
+            let long = wish.length(count);
             assert!(
-                pair[0].0 == pair[1].0 || pair[0].2 <= pair[1].1 + 0.02,
-                "two voices: {pair:?}"
+                (long * 0.6..long * 1.5).contains(&made.duration),
+                "{what}: {} instead of {long}",
+                made.duration
             );
+            let kinds: Vec<Kind> = made.sections.iter().map(|section| section.kind).collect();
+            if count == 2 {
+                seen.insert(format!("{kinds:?}"));
+            }
+            let drops = kinds.contains(&Kind::Drop);
+            assert_eq!(drops, preset != Preset::Chill, "{what}: {kinds:?}");
         }
-        // Two bars of singing, less one beat, are never cut short.
-        for (song, from, to) in &words {
-            let beats = (to - from) / made.beat()
-                * if made.songs[*song].times == 2.0 {
-                    0.5
-                } else {
-                    1.0
-                };
-            assert!(beats > 6.8, "{beats} beats of song {song} at {from}");
-        }
-        for one in made
-            .lanes
-            .iter()
-            .filter(|lane| lane.stem == Stem::Bass && lane.song == 0)
-        {
-            for two in made
-                .lanes
-                .iter()
-                .filter(|lane| lane.stem == Stem::Bass && lane.song == 1)
-            {
-                for (a, b) in one
-                    .clips
-                    .iter()
-                    .flat_map(|a| two.clips.iter().map(move |b| (a, b)))
-                {
-                    let both = (a.at + a.beats).min(b.at + b.beats) - a.at.max(b.at);
-                    assert!(both < 0.05, "two basses for {both} beats");
-                }
+    }
+    assert!(seen.len() >= 7, "{seen:?}");
+}
+
+#[test]
+fn whoever_was_wished_for_sings_and_plays() {
+    let friends = friends();
+    let two = &friends.songs[..2];
+    for voices in [Voices::One, Voices::Turns, Voices::Together, Voices::None] {
+        for (lead, beat) in [(None, None), (Some(1), Some(0)), (Some(0), Some(0))] {
+            let wish = Wish {
+                voices: Some(voices),
+                lead,
+                beat,
+                chaos: Some(0.9),
+                ..Wish::default()
+            };
+            let what = format!("{voices:?} {lead:?} {beat:?}");
+            let made = plan(two, &wish, |_| true).unwrap();
+            check(&made, &what);
+            let singers = || made.sections.iter().flat_map(|section| &section.voices);
+            if voices == Voices::None {
+                assert_eq!(singers().count(), 0, "{what}");
+                continue;
+            }
+            assert!(
+                lead.is_none() || singers().next().copied() == lead,
+                "{what}"
+            );
+            let mut all: Vec<_> = singers().collect();
+            all.sort();
+            all.dedup();
+            assert_eq!(
+                all.len(),
+                if voices == Voices::One { 1 } else { 2 },
+                "{what}"
+            );
+            if beat.is_some() {
+                let drums = made.sections.iter().filter_map(|section| section.drums);
+                assert!(drums.into_iter().all(|song| Some(song) == beat), "{what}");
             }
         }
     }
-    assert!(drops.len() > 8, "{} different ones", drops.len());
+}
+
+#[test]
+fn small_wishes_are_heard_too() {
+    let friends = friends();
+    let two = &friends.songs[..2];
+    let muted = Wish {
+        muted: vec![0],
+        ..Wish::default()
+    };
+    let made = plan(two, &muted, |_| true).unwrap();
+    assert!(made
+        .sections
+        .iter()
+        .all(|section| !section.voices.contains(&0)));
+    for kind in DropKind::ALL {
+        let wish = Wish {
+            drop_kind: Some(kind),
+            drops: Some(2),
+            effects: Some(1.0),
+            ..Wish::default()
+        };
+        check(&plan(two, &wish, |_| true).unwrap(), &format!("{kind:?}"));
+    }
+}
+
+#[test]
+fn another_seed_is_another_mashup() {
+    let friends = friends();
+    let two = &friends.songs[..2];
+    let mut drops = std::collections::HashSet::new();
+    let mut avoid = Vec::new();
+    for seed in 0..8 {
+        let wish = Wish {
+            seed,
+            avoid: avoid.clone(),
+            ..Wish::default()
+        };
+        let made = plan(two, &wish, |_| true).unwrap();
+        check(&made, &format!("seed {seed}"));
+        assert_eq!(made, plan(two, &wish, |_| true).unwrap());
+        drops.insert(format!("{:?}", made.drops));
+        avoid.push(seed);
+    }
+    assert!(drops.len() > 5, "{} different ones", drops.len());
+}
+
+#[test]
+fn songs_far_apart_are_not_strained() {
+    let folder = Folder::new("far");
+    let store = folder.store();
+    let sources = [
+        song(&store, "a", 90.0, 0, false, true),
+        song(&store, "b", 128.0, 9, true, true),
+    ];
+    for preset in Preset::ALL {
+        let wish = Wish {
+            preset,
+            seed: 4,
+            seconds: Some(70.0),
+            ..Wish::default()
+        };
+        let made = plan(&sources, &wish, |_| true).unwrap();
+        check(&made, &format!("{preset:?}"));
+        assert!(made.verdict < 0.8, "{preset:?}: {}", made.verdict);
+    }
+    // Each one at its own tempo, and the beat goes on across the change.
+    let wish = Wish {
+        preset: Preset::Medley,
+        seconds: Some(70.0),
+        ..Wish::default()
+    };
+    let made = plan(&sources, &wish, |_| true).unwrap();
+    assert!(made.reasons.contains(&Reason::TempoChanges));
+    assert_eq!(made.used, [0, 1]);
+    let rendered = render(&sources, &made, &store, "mix", |_| true).unwrap();
+    assert!(rendered.peak <= -1.9);
 }
 
 #[test]
@@ -322,29 +501,31 @@ fn songs_that_were_not_split_take_turns() {
     let sources = [
         song(&store, "a", 120.0, 0, true, false),
         song(&store, "b", 124.0, 0, true, false),
+        song(&store, "c", 88.0, 0, true, false),
     ];
-    let plan = plan(&sources, &wish(3), |_| true).unwrap();
-    assert!(plan.warnings.contains(&Warning::NoParts));
-    let rendered = render(&sources, &plan, &store, "mix", |_| true).unwrap();
-    assert!(rendered.peak <= -1.0 && rendered.loudness > -17.0);
+    let wish = Wish {
+        seconds: Some(80.0),
+        ..Wish::default()
+    };
+    let made = plan(&sources[..2], &wish, |_| true).unwrap();
+    assert!(made.warnings.contains(&Warning::NoParts));
+    let rendered = render(&sources[..2], &made, &store, "mix", |_| true).unwrap();
+    assert!(
+        rendered.peak <= -1.9 && rendered.loudness > -15.0,
+        "{} dBTP, {} LUFS",
+        rendered.peak,
+        rendered.loudness
+    );
+    let made = plan(&sources, &wish, |_| true).unwrap();
+    assert!(made.reasons.contains(&Reason::TempoChanges) && made.used.len() == 3);
 }
 
 #[test]
-fn nobody_has_to_sing_and_anybody_can_stop_it() {
-    let folder = Folder::new("mute");
+fn listening_can_be_stopped() {
+    let folder = Folder::new("study");
     let store = folder.store();
-    let sources = [
-        song(&store, "a", 128.0, 0, false, true),
-        song(&store, "b", 86.0, 9, false, true),
-    ];
-    let plan = plan(&sources, &wish(5), |_| true).unwrap();
-    assert!(plan.reasons.contains(&Reason::NobodySings));
-    assert!(plan.lanes.iter().any(|lane| lane.lead));
-    let mut asked = 0;
-    let stopped = render(&sources, &plan, &store, "mix", |_| {
-        asked += 1;
-        asked < 4
-    });
-    assert!(matches!(stopped, Err(Error::Cancelled)));
-    assert!(store.get("mix").is_none());
+    let source = song(&store, "a", 128.0, 0, false, true);
+    assert!(source.study(&|done| done < 0.3).is_none());
+    let details = source.study(&|_| true).unwrap();
+    assert!(!details.sings && details.beats.len() == BARS * 4 + 1);
 }

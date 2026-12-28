@@ -7315,6 +7315,7 @@ dependencies = [
  "serde_json",
  "yapdeck-beat",
  "yapdeck-dsp",
+ "yapdeck-stems",
  "yapdeck-stretch",
  "yapdeck-studio",
 ]

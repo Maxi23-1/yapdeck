@@ -27,7 +27,7 @@ export function silly(songs: Pick<DjSong, "title">[]): string {
   return [...half, ...last.slice(Math.min(last.length - 1, Math.floor(last.length / 2)))].join(" ");
 }
 
-const KINDS = ["intro", "tease", "verse", "build", "drop", "break", "final", "outro"] as const;
+const KINDS = ["intro", "tease", "verse", "chorus", "build", "drop", "break", "duel", "switch", "final", "outro"] as const;
 
 /** What the tracks and pieces of a mashup are called in the sound editor. */
 export const namesOf = (title: string): MashupNames => ({

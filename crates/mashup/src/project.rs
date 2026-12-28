@@ -18,12 +18,17 @@ pub struct Words<'a> {
 const FADE: f64 = 0.015;
 
 pub fn project(plan: &Plan, rendered: &Rendered, words: &Words) -> Project {
+    let titles: Vec<&str> = plan
+        .used
+        .iter()
+        .filter_map(|song| Some(plan.songs.get(*song)?.title.as_str()))
+        .collect();
     let mut project = Project {
-        name: format!("{} x {}", plan.songs[0].title, plan.songs[1].title),
+        name: titles.join(" x "),
         volume: rendered.gain,
         ..Project::default()
     };
-    let beat = plan.beat();
+    let pulse = plan.pulse();
     for track in &rendered.tracks {
         let duration = track.pcm.duration();
         project.media.push(Media {
@@ -47,7 +52,7 @@ pub fn project(plan: &Plan, rendered: &Rendered, words: &Words) -> Project {
             None => words.parts[part].to_owned(),
         };
         // When it plays, in seconds. A voice rings on for a while in its room.
-        let after = if lane.is_some_and(|lane| lane.lead) {
+        let after = if lane.is_some_and(|lane| lane.lead || lane.guest) {
             1.2
         } else {
             0.0
@@ -57,7 +62,10 @@ pub fn project(plan: &Plan, rendered: &Rendered, words: &Words) -> Project {
             Some(lane) => lane
                 .clips
                 .iter()
-                .map(|clip| (clip.at * beat, (clip.at + clip.beats) * beat + after))
+                .map(|clip| {
+                    let end = pulse.time(clip.at + clip.beats);
+                    (pulse.time(clip.at), end + after)
+                })
                 .collect(),
             None => vec![(0.0, duration)],
         };
@@ -84,7 +92,8 @@ pub fn project(plan: &Plan, rendered: &Rendered, words: &Words) -> Project {
                 let middle = (pair[0] + pair[1]) / 2.0;
                 let at = plan.sections.partition_point(|part| part.to <= middle);
                 let section = plan.sections.get(at);
-                let turned = rendered.moves.get(at).copied().unwrap_or(0.0);
+                let moves = [&rendered.moves, &track.moves];
+                let turned: f32 = moves.iter().filter_map(|moves| moves.get(at)).sum();
                 clips.push(Clip {
                     id: format!("{}-{}", track.name, clips.len()),
                     name: section.map_or_else(String::new, |section| (words.kind)(section.kind)),
@@ -102,8 +111,8 @@ pub fn project(plan: &Plan, rendered: &Rendered, words: &Words) -> Project {
         project.tracks.push(Track {
             id: track.name.clone(),
             name,
-            // Both songs keep to their own side of the palette.
-            color: lane.map_or(6, |lane| (lane.song * 3 + part.min(2)) as u8),
+            // Every song has a colour of its own.
+            color: lane.map_or(6, |lane| (lane.song * 3 + part.min(2)) as u8 % 12),
             clips,
             ..Track::default()
         });

@@ -140,14 +140,15 @@ export const toggle = (id: Id) => (mash.songs.includes(id) ? out(id) : put(id));
 
 let asked = 0;
 /** How long it would take, once the songs stay the same for a moment. */
-export async function guess(songs: Id[], length: number | null) {
+export async function guess(songs: Id[], preset: Preset, seconds: number | null) {
   const mine = ++asked;
   if (songs.length < 2) return void (mash.guess = null);
   await new Promise((done) => setTimeout(done, 150));
   if (mine !== asked) return;
   const split = await call("dj_stems_ready").catch(() => false);
-  const seconds = await call("dj_mashup_time", { songs, split, seconds: length }).catch(() => null);
-  if (mine === asked) mash.guess = seconds;
+  const wish: Wish = { ...untouched(), seed: 0, preset, seconds };
+  const time = await call("dj_mashup_time", { songs, split, wish }).catch(() => null);
+  if (mine === asked) mash.guess = time;
 }
 
 /** After the page was away: the songs of what is being made, or of what there is. */

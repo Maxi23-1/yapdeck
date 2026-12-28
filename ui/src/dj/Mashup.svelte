@@ -32,7 +32,7 @@
 
   onMount(recall);
   $effect(recall);
-  $effect(() => void guess([...mash.songs], mash.choices.seconds));
+  $effect(() => void guess([...mash.songs], mash.preset, mash.choices.seconds));
 
   async function getSplitter() {
     await installStems();

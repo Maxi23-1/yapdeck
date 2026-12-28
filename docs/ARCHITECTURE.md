@@ -16,7 +16,7 @@ crates/beat      Listens to a song: tempo, beats, key, loudness and parts.
 crates/stretch   Changes tempo and pitch independently, live or for a whole recording.
 crates/dj        Up to four decks and a mixer: sync, scratching, effects, transitions, live mashups.
 crates/stems     Takes a song apart into voice, drums, bass and the rest.
-crates/mashup    Makes one song out of two.
+crates/mashup    Makes one song out of two to four.
 app              Tauri shell: commands, library, hotkeys, remote server, tray.
 ui               Svelte front end.
 integrations     Stream Deck plugin.

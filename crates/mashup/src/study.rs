@@ -4,7 +4,11 @@
 use crate::{Frame, Source, RATE};
 use realfft::RealFftPlanner;
 use serde::{Deserialize, Serialize};
-use std::{f32::consts::PI, thread};
+use std::{
+    f32::consts::PI,
+    sync::atomic::{AtomicUsize, Ordering::Relaxed},
+    thread,
+};
 use yapdeck_dsp::{Filter, Shape};
 use yapdeck_studio::Pcm;
 
@@ -186,7 +190,13 @@ impl Quarter {
     }
 }
 
-fn listen(pcm: &Pcm, part: usize, cents: f32) -> Curves {
+/// Nothing if `go_on`, which gets the frames that were heard since it was last asked, says no.
+fn listen(
+    pcm: &Pcm,
+    part: usize,
+    cents: f32,
+    go_on: &(dyn Fn(usize) -> bool + Sync),
+) -> Option<Curves> {
     let mut curves = Curves::default();
     let mut ears = [ear(), ear()];
     let split = |shape, at: usize| Filter::new(shape, RATE, EDGES[at], 0.707, 0.0);
@@ -206,6 +216,9 @@ fn listen(pcm: &Pcm, part: usize, cents: f32) -> Curves {
     let mut block = vec![[0.0; 2]; STEP * 100];
     let mut at = 0;
     while at < pcm.frames() {
+        if !go_on(block.len()) {
+            return None;
+        }
         pcm.read(at, &mut block);
         at += block.len() as i64;
         for step in block.chunks(STEP) {
@@ -254,7 +267,7 @@ fn listen(pcm: &Pcm, part: usize, cents: f32) -> Curves {
         };
         curves.notes = Tuner::new(cents, low, high).listen(&slow);
     }
-    curves
+    Some(curves)
 }
 
 /// Where the beats are struck: moves each one to the attack that belongs to it, and lets its
@@ -469,26 +482,30 @@ pub fn study(source: &Source, keep_on: &(dyn Fn(f32) -> bool + Sync)) -> Option<
         None => vec![(DRUMS, &source.pcm), (REST, &source.pcm)],
     };
     let mut curves: [Curves; 4] = Default::default();
-    for (done, pair) in parts.chunks(2).enumerate() {
-        if !keep_on(done as f32 / 2.0) {
-            return None;
-        }
-        let heard: Vec<(usize, Curves)> = thread::scope(|scope| {
+    let all = parts.len() as f32 * source.pcm.frames().max(1) as f32;
+    let heard = AtomicUsize::new(0);
+    let go_on = |frames: usize| {
+        let heard = heard.fetch_add(frames, Relaxed) as f32;
+        keep_on(0.95 * (heard / all).min(1.0))
+    };
+    for pair in parts.chunks(2) {
+        let heard: Option<Vec<(usize, Curves)>> = thread::scope(|scope| {
             let threads: Vec<_> = pair
                 .iter()
                 .map(|(part, pcm)| {
+                    let go_on = &go_on;
                     scope.spawn(move || {
                         yapdeck_dsp::flush_denormals();
-                        (*part, listen(pcm, *part, song.tuning))
+                        Some((*part, listen(pcm, *part, song.tuning, go_on)?))
                     })
                 })
                 .collect();
             threads
                 .into_iter()
-                .filter_map(|thread| thread.join().ok())
+                .map(|thread| thread.join().ok()?)
                 .collect()
         });
-        for (part, heard) in heard {
+        for (part, heard) in heard? {
             curves[part] = heard;
         }
     }
@@ -496,7 +513,7 @@ pub fn study(source: &Source, keep_on: &(dyn Fn(f32) -> bool + Sync)) -> Option<
     // Without drums, the beat is in whatever is plucked and struck.
     let level = |part: usize| curves[part].loud.iter().sum::<f32>();
     if split && level(DRUMS) < 0.01 * (level(BASS) + level(REST)) {
-        let all = listen(&source.pcm, DRUMS, song.tuning);
+        let all = listen(&source.pcm, DRUMS, song.tuning, &|_| keep_on(0.95))?;
         curves[DRUMS].fine = all.fine;
     }
 
@@ -520,9 +537,11 @@ pub fn study(source: &Source, keep_on: &(dyn Fn(f32) -> bool + Sync)) -> Option<
         })
         .collect();
     let gate = place(&mut music, 0.9) * 0.05;
-    // A voice is louder than its music. What leaks into its part when nobody sings is not.
+    // Some singers stand far behind their music, but what leaks into their part when nobody sings is
+    // much quieter still.
+    const QUIET: f32 = 11.0;
     let loudest = place(&mut music, 0.95);
-    let sings = sung > 0.12 * song.duration && db(voice_top) > db(loudest) - 4.5;
+    let sings = sung > 0.12 * song.duration && db(voice_top) > db(loudest) - QUIET;
     let loud: Vec<f32> = music.into_iter().filter(|x| *x > gate).collect();
     let music = lufs(loud.iter().sum::<f32>() / loud.len().max(1) as f32);
 

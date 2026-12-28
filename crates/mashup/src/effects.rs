@@ -21,54 +21,71 @@ impl White {
 }
 
 /// All effects of a mashup, each with the frame it begins at. `voices` are the finished lanes of
-/// the singers, by their song.
+/// the singers, by their song. `None` if `go_on`, which gets the share that is done, says no.
 pub fn make(
     plan: &Plan,
-    sources: [&Source; 2],
+    sources: &[Source],
     voices: &HashMap<usize, Arc<Pcm>>,
-) -> Vec<(i64, Vec<Frame>)> {
-    let beat = plan.beat() * f64::from(RATE);
-    let mut made: Vec<(i64, Vec<Frame>)> = plan
-        .effects
-        .iter()
-        .enumerate()
-        .filter_map(|(n, effect)| {
-            let mut white = White(0x9e37_79b9 ^ (n as u32 * 7919 + 1));
-            match *effect {
-                Effect::Riser { at, beats } => {
-                    let sound = noise(&mut white, (beats * beat) as usize, true);
-                    Some((((at - beats) * beat) as i64, sound))
-                }
-                Effect::Fall { at, beats } => Some((
-                    (at * beat) as i64,
-                    noise(&mut white, (beats * beat) as usize, false),
-                )),
-                Effect::Impact { at, deep } => Some(((at * beat) as i64, impact(&mut white, deep))),
-                Effect::Echo {
-                    song,
-                    at,
-                    beats,
-                    level,
-                } => {
-                    let from = (at * beat) as i64;
-                    let word = read(voices.get(&song)?, from, (beats * beat) as usize);
-                    Some((from, echo(word, beat * 0.75, level)))
-                }
-                Effect::Roll {
-                    song,
-                    from,
-                    at,
-                    beats,
-                } => {
-                    let stems = sources[song].stems.as_ref()?;
-                    let hit = read(&stems[1], (from * f64::from(RATE)) as i64 - 48, 7200);
-                    Some((((at - beats) * beat) as i64, roll(&hit, beats, beat)))
-                }
+    mut go_on: impl FnMut(f32) -> bool,
+) -> Option<Vec<(i64, Vec<Frame>)>> {
+    let pulse = plan.pulse();
+    let frame = |beat: f64| (pulse.time(beat) * f64::from(RATE)) as i64;
+    // A tone that belongs to the key, somewhere between 200 and 400 Hz.
+    let tonic = plan.key.map_or(0.0, |key| f32::from(key.tonic) / 12.0);
+    let hertz = 207.65 * 2f32.powf((tonic + 1.0 / 3.0).fract());
+    let make = |n: usize, effect: &Effect| -> Option<(i64, Vec<Frame>)> {
+        let mut white = White(0x9e37_79b9 ^ (n as u32 * 7919 + 1));
+        let (from, mut sound, level) = match *effect {
+            Effect::Riser { at, beats, level } => {
+                let from = frame(at - beats);
+                let count = (frame(at) - from).max(0) as usize;
+                let mut sound = noise(&mut white, count, true);
+                climb(&mut sound, hertz);
+                (from, sound, level)
             }
-        })
-        .collect();
+            Effect::Fall { at, beats } => {
+                let count = (frame(at + beats) - frame(at)).max(0) as usize;
+                (frame(at), noise(&mut white, count, false), 0.0)
+            }
+            Effect::Impact { at, deep, level } => (frame(at), impact(&mut white, deep), level),
+            Effect::Echo {
+                song,
+                at,
+                beats,
+                level,
+            } => {
+                let beat = pulse.length(at) * f64::from(RATE);
+                let word = read(voices.get(&song)?, frame(at), (beats * beat) as usize);
+                (frame(at), echo(word, beat * 0.75, level), 0.0)
+            }
+            Effect::Roll {
+                song,
+                from,
+                at,
+                beats,
+                level,
+            } => {
+                let stems = sources[song].stems.as_ref()?;
+                let hit = read(&stems[1], (from * f64::from(RATE)) as i64 - 48, 7200);
+                let beat = pulse.length(at - 0.5) * f64::from(RATE);
+                (frame(at - beats), roll(&hit, beats, beat), level)
+            }
+        };
+        let gain = 10f32.powf(level / 20.0);
+        for frame in &mut sound {
+            *frame = frame.map(|x| x * gain);
+        }
+        Some((from, sound))
+    };
+    let mut made = Vec::new();
+    for (n, effect) in plan.effects.iter().enumerate() {
+        made.extend(make(n, effect));
+        if !go_on((n + 1) as f32 / plan.effects.len() as f32) {
+            return None;
+        }
+    }
     made.sort_by_key(|sound| sound.0);
-    made
+    Some(made)
 }
 
 /// Noise that opens up towards its end, or the other way round.
@@ -85,7 +102,7 @@ fn noise(white: &mut White, frames: usize, up: bool) -> Vec<Frame> {
             high[side].set(Shape::HighPass, RATE, 300.0 * 9f32.powf(way), 0.8, 0.0);
         }
         // What falls begins at once, and what rises ends at once.
-        let level = way * way * if up { 0.16 } else { 0.07 };
+        let level = way * way * if up { 0.2 } else { 0.09 };
         for frame in piece {
             for (side, x) in frame.iter_mut().enumerate() {
                 *x = high[side].next(low[side].next(white.next())) * level;
@@ -96,18 +113,39 @@ fn noise(white: &mut White, frames: usize, up: bool) -> Vec<Frame> {
     sound
 }
 
+/// Adds a tone that climbs two octaves, trembling faster and faster.
+fn climb(sound: &mut [Frame], hertz: f32) {
+    let count = sound.len() as f32;
+    let mut turns = [0.0f32; 3];
+    let mut tremble = 0.0f32;
+    for (n, frame) in sound.iter_mut().enumerate() {
+        let t = n as f32 / count;
+        let now = hertz * 4f32.powf(t * t);
+        for (turn, off) in turns.iter_mut().zip([0.996, 1.0, 1.004]) {
+            *turn = (*turn + now * off / RATE).fract();
+        }
+        tremble = (tremble + (3.0 + 13.0 * t) / RATE).fract();
+        let level = 0.045 * t * t * (0.65 + 0.35 * (tremble * TAU).sin());
+        let wave = |turn: f32| (turn * TAU).sin() + 0.35 * (2.0 * turn * TAU).sin();
+        let [a, b, c] = turns.map(wave);
+        frame[0] += (a + 0.6 * b) * level;
+        frame[1] += (c + 0.6 * b) * level;
+    }
+}
+
 /// A splash, and below it a tone that drops if there is room for it.
 fn impact(white: &mut White, deep: bool) -> Vec<Frame> {
     let mut high = [Filter::new(Shape::HighPass, RATE, 3500.0, 0.707, 0.0); 2];
-    let frames = (RATE * 2.2) as usize;
+    let frames = (RATE * 2.6) as usize;
     let mut turn = 0.0f32;
     let mut sound: Vec<Frame> = (0..frames)
         .map(|n| {
             let t = n as f32 / RATE;
-            let splash = 0.09 * (-t / 0.5).exp();
-            turn += (36.0 + 34.0 * (-t / 0.09).exp()) / RATE;
+            let splash = 0.08 * (-t / 0.7).exp() + 0.1 * (-t / 0.06).exp();
+            turn += (36.0 + 44.0 * (-t / 0.08).exp()) / RATE;
             let tone = if deep {
-                (turn * TAU).sin() * 0.2 * (-t / 0.35).exp()
+                // A little bent, so that small speakers have something of it too.
+                ((turn * TAU).sin() * 1.6).tanh() * 0.3 * (-t / 0.4).exp()
             } else {
                 0.0
             };
@@ -147,7 +185,8 @@ fn echo(mut word: Vec<Frame>, delay: f64, level: f32) -> Vec<Frame> {
     sound
 }
 
-/// Quarters, then eighths, then sixteenths, always louder.
+/// Quarters, then eighths, then sixteenths and even shorter ones, always louder and a little
+/// higher.
 fn roll(hit: &[Frame], beats: f64, beat: f64) -> Vec<Frame> {
     let mut hit = hit.to_vec();
     edges(&mut hit, 24, 3600);
@@ -160,15 +199,23 @@ fn roll(hit: &[Frame], beats: f64, beat: f64) -> Vec<Frame> {
     while at < beats - 0.01 {
         let left = beats - at;
         let way = (at / beats) as f32;
-        let level = 0.09 * 10f32.powf(way * 9.0 / 20.0) / peak;
-        for (sum, frame) in sound[(at * beat) as usize..].iter_mut().zip(&hit) {
-            sum[0] += frame[0] * level;
-            sum[1] += frame[1] * level;
+        let level = 0.13 * 10f32.powf(way * 11.0 / 20.0) / peak;
+        let speed = 1.0 + 0.3 * (way - 0.4).max(0.0);
+        for (n, sum) in sound[(at * beat) as usize..].iter_mut().enumerate() {
+            let place = n as f32 * speed;
+            let (whole, t) = (place as usize, place.fract());
+            let Some(pair) = hit.get(whole..whole + 2) else {
+                break;
+            };
+            for side in 0..2 {
+                sum[side] += (pair[0][side] * (1.0 - t) + pair[1][side] * t) * level;
+            }
         }
         at += match left {
-            left if left > 4.01 => 1.0,
-            left if left > 2.01 => 0.5,
-            _ => 0.25,
+            left if left > 8.01 => 1.0,
+            left if left > 4.01 => 0.5,
+            left if left > 1.01 => 0.25,
+            _ => 0.125,
         };
     }
     sound

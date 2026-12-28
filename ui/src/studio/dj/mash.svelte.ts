@@ -141,11 +141,11 @@ class StudioMash {
   /** How long it would take, once the songs stay the same for a moment. */
   async measure() {
     const mine = ++this.#asked;
-    const { seconds } = this.choices;
+    const wish: Wish = { ...untouched(), seed: 0, preset: this.preset, seconds: this.choices.seconds };
     if (this.picked.length < 2) return void (this.guess = null);
     await new Promise((done) => setTimeout(done, 250));
     if (mine !== this.#asked) return;
-    const measured = async () => call("dj_mashup_time", { songs: await this.#songs(), split: await call("dj_stems_ready"), seconds });
+    const measured = async () => call("dj_mashup_time", { songs: await this.#songs(), split: await call("dj_stems_ready"), wish });
     const guess = await measured().catch(() => null);
     if (mine === this.#asked) this.guess = guess;
   }

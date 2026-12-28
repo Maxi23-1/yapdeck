@@ -221,12 +221,9 @@ pub async fn dj_mashup_time(
     handle: AppHandle,
     songs: Vec<Id>,
     split: bool,
-    seconds: Option<f32>,
+    wish: Wish,
 ) -> Result<f64> {
-    slowly(handle, move |app| {
-        app.dj_mashup_time(&songs, split, seconds)
-    })
-    .await
+    slowly(handle, move |app| app.dj_mashup_time(&songs, split, &wish)).await
 }
 
 #[command]

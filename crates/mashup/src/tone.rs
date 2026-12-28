@@ -1,11 +1,13 @@
 //! What a mixing engineer does to each lane: makes the voice clear and even, and gives it room.
 
 use crate::{
-    plan::{Lane, LEVEL},
+    plan::{Lane, Stem, LEVEL},
+    pulse::Pulse,
     study::db,
     tape::Reader,
     Frame, RATE,
 };
+use std::f32::consts::TAU;
 use yapdeck_dsp::{Chain, EffectConfig, Filter, Shape};
 
 /// Everything that moves is worked out again after this many frames.
@@ -175,24 +177,120 @@ impl<'a> Moves<'a> {
 }
 
 /// Where a lane is, in frames and in beats.
-struct Clock {
+struct Clock<'a> {
     at: usize,
-    /// Beats in a frame.
-    step: f64,
+    pulse: &'a Pulse,
 }
 
-impl Clock {
+impl Clock<'_> {
     fn beats(&mut self, frames: usize) -> (f64, f64) {
-        let from = self.at as f64 * self.step;
+        let beat = |at: usize| self.pulse.beat(at as f64 / f64::from(RATE));
+        let from = beat(self.at);
         self.at += frames;
-        (from, self.at as f64 * self.step)
+        (from, beat(self.at))
+    }
+}
+
+/// Frames in a step of [`Levels`].
+pub const LEVEL_STEP: usize = 2400;
+
+/// How loud a finished lane is over time, to the ear and where words are understood.
+pub struct Levels {
+    ears: [Both; 2],
+    words: [Filter; 2],
+    sum: [f32; 2],
+    count: usize,
+    /// Mean power of all, and between 1 and 4 kHz.
+    pub steps: Vec<[f32; 2]>,
+}
+
+impl Levels {
+    pub fn new() -> Self {
+        Self {
+            ears: [
+                Both::new(
+                    Shape::HighShelf,
+                    1500.0,
+                    std::f32::consts::FRAC_1_SQRT_2,
+                    4.0,
+                ),
+                Both::new(Shape::HighPass, 38.0, 0.5, 0.0),
+            ],
+            words: [(Shape::HighPass, 1000.0), (Shape::LowPass, 4000.0)]
+                .map(|(shape, hertz)| Filter::new(shape, RATE, hertz, 0.707, 0.0)),
+            sum: [0.0; 2],
+            count: 0,
+            steps: Vec::new(),
+        }
+    }
+
+    pub fn push(&mut self, audio: &[Frame]) {
+        for frame in audio {
+            let once = self.ears[0].next(*frame);
+            let heard = self.ears[1].next(once);
+            self.sum[0] += heard[0] * heard[0] + heard[1] * heard[1];
+            let middle = (frame[0] + frame[1]) * 0.5;
+            let word = self
+                .words
+                .iter_mut()
+                .fold(middle, |x, filter| filter.next(x));
+            self.sum[1] += word * word;
+            self.count += 1;
+            if self.count == LEVEL_STEP {
+                self.steps.push(self.sum.map(|sum| sum / LEVEL_STEP as f32));
+                (self.sum, self.count) = ([0.0; 2], 0);
+            }
+        }
+    }
+}
+
+/// Two more takes of a voice, a little late and never quite in tune, one on each side.
+struct Doubles {
+    past: Vec<f32>,
+    at: usize,
+    turn: f32,
+    thin: Filter,
+}
+
+impl Doubles {
+    const LONG: usize = 2048;
+
+    fn new() -> Self {
+        Self {
+            past: vec![0.0; Self::LONG],
+            at: 0,
+            turn: 0.0,
+            thin: Filter::new(Shape::HighPass, RATE, 220.0, 0.707, 0.0),
+        }
+    }
+
+    fn add(&mut self, piece: &mut [Frame], amount: f32) {
+        for frame in piece {
+            self.at = (self.at + 1) % Self::LONG;
+            self.past[self.at] = self.thin.next((frame[0] + frame[1]) * 0.5);
+            if amount < 0.01 {
+                continue;
+            }
+            self.turn = (self.turn + 0.6 / RATE).fract();
+            for (side, x) in frame.iter_mut().enumerate() {
+                let sway = (TAU * (self.turn + 0.5 * side as f32)).sin();
+                let late = (0.016 + 0.007 * side as f32 + 0.0011 * sway) * RATE;
+                let (whole, t) = (late as usize, late.fract());
+                let past = |by: usize| self.past[(self.at + Self::LONG - by) % Self::LONG];
+                *x += (past(whole) * (1.0 - t) + past(whole + 1) * t) * amount;
+            }
+        }
     }
 }
 
 /// The lane that carries the melody.
 pub struct Voice<'a> {
     moves: Moves<'a>,
-    clock: Clock,
+    clock: Clock<'a>,
+    /// Decibels that the room is louder by, for those who answer from further away.
+    far: f32,
+    wide: Reader<'a>,
+    doubles: Doubles,
     body: Both,
     presence: Both,
     hiss: Both,
@@ -205,12 +303,14 @@ pub struct Voice<'a> {
     space: &'a (dyn Fn(f64) -> f32 + Sync),
     wet: f32,
     sends: [Vec<f32>; 2],
+    /// Frames since there was anything to hear.
+    quiet: usize,
     pub heard: Envelope,
 }
 
 impl<'a> Voice<'a> {
     /// `space` says how loud the room is at a beat, in decibels.
-    pub fn new(lane: &'a Lane, beat: f64, space: &'a (dyn Fn(f64) -> f32 + Sync)) -> Self {
+    pub fn new(lane: &'a Lane, pulse: &'a Pulse, space: &'a (dyn Fn(f64) -> f32 + Sync)) -> Self {
         let room = EffectConfig {
             kind: "reverb".into(),
             enabled: true,
@@ -227,10 +327,10 @@ impl<'a> Voice<'a> {
         };
         Self {
             moves: Moves::new(lane),
-            clock: Clock {
-                at: 0,
-                step: 1.0 / (beat * f64::from(RATE)),
-            },
+            clock: Clock { at: 0, pulse },
+            far: if lane.guest { 5.0 } else { 0.0 },
+            wide: Reader::new(&lane.wide),
+            doubles: Doubles::new(),
             body: Both::new(Shape::Peak, 300.0, 1.0, -2.0),
             presence: Both::new(Shape::Peak, 3500.0, 0.8, 1.5),
             hiss: Both::new(Shape::HighPass, 5500.0, 0.707, 0.0),
@@ -243,6 +343,7 @@ impl<'a> Voice<'a> {
             space,
             wet: 0.0,
             sends: Default::default(),
+            quiet: 0,
             heard: Envelope::default(),
         }
     }
@@ -252,9 +353,22 @@ impl<'a> Voice<'a> {
         const EDGE: f32 = LEVEL - 6.0;
         const STAYS: f32 = 0.45;
         const MAKE_UP: f32 = 3.8;
+        /// Frames after which the room has fallen silent too.
+        const RINGS: usize = 3 * RATE as usize;
         for piece in audio.chunks_mut(PIECE) {
             let (beat, next) = self.clock.beats(piece.len());
             self.moves.process(piece, beat, next);
+            let is_quiet = piece.iter().flatten().all(|x| x.abs() < 3e-5);
+            self.quiet = if is_quiet {
+                self.quiet + piece.len()
+            } else {
+                0
+            };
+            if self.quiet > RINGS {
+                piece.fill([0.0; 2]);
+                piece.iter().for_each(|_| self.heard.push(0.0));
+                continue;
+            }
 
             // Esses are only taken back where they stick out.
             let over = db(self.sharp) - db(self.loud) + 9.0;
@@ -280,6 +394,7 @@ impl<'a> Voice<'a> {
                 *frame = frame.map(|x| x * gain);
                 self.heard.push(frame[0] * frame[0] + frame[1] * frame[1]);
             }
+            self.doubles.add(piece, 0.42 * self.wide.value(beat));
 
             for side in &mut self.sends {
                 side.clear();
@@ -289,7 +404,7 @@ impl<'a> Voice<'a> {
                 self.sends[0].push(send[0]);
                 self.sends[1].push(send[1]);
             }
-            let wet = ratio((self.space)(beat));
+            let wet = ratio((self.space)(beat) + self.far);
             let step = (wet - self.wet) / count;
             for (chain, side) in self.room.iter_mut().zip(&mut self.sends) {
                 chain.process(side);
@@ -306,7 +421,7 @@ impl<'a> Voice<'a> {
 /// A lane of drums, bass or chords, which makes room for the voice and for the kick.
 pub struct Music<'a> {
     moves: Moves<'a>,
-    clock: Clock,
+    clock: Clock<'a>,
     duck: f32,
     wide: bool,
     dips: [Both; 2],
@@ -322,13 +437,11 @@ pub struct Music<'a> {
 }
 
 impl<'a> Music<'a> {
-    pub fn new(lane: &'a Lane, beat: f64, voice: &'a [f32], kick: &'a [f32], bass: bool) -> Self {
+    pub fn new(lane: &'a Lane, pulse: &'a Pulse, voice: &'a [f32], kick: &'a [f32]) -> Self {
+        let bass = lane.stem == Stem::Bass;
         Self {
             moves: Moves::new(lane),
-            clock: Clock {
-                at: 0,
-                step: 1.0 / (beat * f64::from(RATE)),
-            },
+            clock: Clock { at: 0, pulse },
             duck: lane.duck,
             wide: lane.duck > 0.9,
             dips: [1, 2].map(|_| Both::new(Shape::Peak, 1000.0, 1.0, 0.0)),
@@ -347,9 +460,9 @@ impl<'a> Music<'a> {
             self.moves.process(piece, beat, next);
             let voice = self.voice.get(at).copied().unwrap_or(0.0) * self.duck;
             if self.duck > 0.0 {
-                let body = if self.wide { -4.0 * voice } else { 0.0 };
+                let body = if self.wide { -2.5 * voice } else { 0.0 };
                 self.dips[0].set(Shape::Peak, 1100.0, 0.5, body);
-                self.dips[1].set(Shape::Peak, 2900.0, 0.8, -3.0 * voice);
+                self.dips[1].set(Shape::Peak, 2900.0, 0.8, -4.0 * voice);
                 for frame in piece.iter_mut() {
                     let once = self.dips[0].next(*frame);
                     *frame = self.dips[1].next(once);

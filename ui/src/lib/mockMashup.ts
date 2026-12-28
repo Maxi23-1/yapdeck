@@ -92,7 +92,7 @@ export function mashupTable(emit: Emit, desk: DjState, songs: () => DjSong[], ad
       report();
     },
     dj_mashup_state: state,
-    dj_mashup_time: ({ songs: ids, split, seconds }) => 10 + (seconds ?? 170) / 15 + ids.filter((id) => split && !songs().find((song) => song.id === id)?.split).length * 45,
+    dj_mashup_time: ({ songs: ids, split, wish }) => 10 + (wish.seconds ?? 170) / 15 + ids.filter((id) => split && !songs().find((song) => song.id === id)?.split).length * 45,
     dj_forget_mashup: () => {
       stop();
       made = failed = null;

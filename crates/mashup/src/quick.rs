@@ -1,17 +1,19 @@
-//! Two songs that were not taken apart. They take turns, and only play together where one of them
-//! has nobody singing.
+//! Songs that were not taken apart. They take turns, and only play together where one of them has
+//! nobody singing.
 
 use crate::{
-    arrange::sections,
+    cast::tempo,
     chance::{noise, share},
-    fit::{groove, pace, shift_cost, Harmony, MOST_SHIFT},
+    fit::{groove, shift_cost, Harmony},
     plan::{
-        mood, Beats, Change, Clip, Effect, Kind, Lane, Plan, Reason, Section, Stem, Warning, LEVEL,
+        mood, Change, Clip, Effect, Kind, Lane, Plan, Reason, Section, Stem, Warning, Way, LEVEL,
         VERSION,
     },
+    pulse::Pulse,
     study::{Details, REST},
     view::View,
-    Error, Source, Wish,
+    wish::{Taste, MOST_SONGS},
+    Error, Source,
 };
 
 /// Bars in which one song leaves while the next one comes in.
@@ -38,58 +40,100 @@ struct Turn {
     song: usize,
     bar: usize,
     bars: usize,
-    /// First bar of the other song, if it can carry this one.
-    under: Option<usize>,
+    /// Another song that carries this one, and its first bar.
+    under: Option<(usize, usize)>,
     fit: f32,
 }
 
-pub fn plan(pair: [&Source; 2], details: [&Details; 2], wish: &Wish) -> Result<Plan, Error> {
-    let own = details.map(|details| {
-        let beats = &details.beats;
-        60.0 * (beats.len() - 1) as f64 / (beats[beats.len() - 1] - beats[0])
-    });
-    let first = wish
-        .first_voice
-        .map_or_else(|| usize::from(share(&[wish.seed, 3]) < 0.5), |n| n.min(1));
-    let mut pace = pace(own[1 - first], own[first], true);
-    // Both are heard as a whole, so both give in the same.
-    pace.bpm = own[1 - first] * (pace.apart / 2.0).exp();
-    let mut times = [1.0; 2];
-    times[first] = pace.times;
-    let views = [0, 1].map(|n| View::new(&pair[n].song, details[n], times[n]));
+/// The usual order of things, cut down or repeated until it is as long as it should be.
+fn sections(bpm: f64, seconds: f64) -> Vec<(Kind, usize)> {
+    use Kind::*;
+    let round = [(Break, 8), (Verse, 16), (Build, 8), (Drop, 16)];
+    let mut parts = vec![(Intro, 8), (Verse, 16), (Build, 8), (Drop, 16)];
+    let long = |parts: &[(Kind, usize)]| {
+        parts.iter().map(|part| part.1).sum::<usize>() as f64 * 240.0 / bpm
+    };
+    while long(&parts) < seconds * 0.8 {
+        parts.extend(round);
+    }
+    parts.push((Outro, 8));
+    // What is missed least goes first.
+    for (kind, bars) in [
+        (Intro, 4),
+        (Outro, 4),
+        (Verse, 8),
+        (Build, 4),
+        (Break, 4),
+        (Drop, 8),
+    ] {
+        for at in (0..parts.len()).rev() {
+            if parts[at].0 == kind && parts[at].1 > bars && long(&parts) > seconds * 1.1 {
+                parts[at].1 = bars;
+            }
+        }
+    }
+    parts
+}
+
+pub fn plan(sources: &[Source], details: &[&Details], taste: &Taste) -> Result<Plan, Error> {
+    let count = sources.len();
+    let own: Vec<f64> = details
+        .iter()
+        .map(|details| {
+            let beats = &details.beats;
+            60.0 * (beats.len() - 1) as f64 / (beats[beats.len() - 1] - beats[0])
+        })
+        .collect();
+    let first = taste
+        .lead
+        .unwrap_or_else(|| (share(&[taste.seed, 3]) * count as f32) as usize % count);
+    // They are heard as a whole, so if they do not meet easily, each one keeps its own tempo.
+    let (common, times) = tempo(&own, &[[1.0, 1.0]; MOST_SONGS][..count], None);
+    let off = |song: usize| (common / (own[song] * f64::from(times[song]))).ln();
+    let apart = (0..count).map(|song| off(song).abs()).fold(0.0, f64::max);
+    let together = apart < 0.08;
+    let bpms: Vec<f64> = (0..count)
+        .map(|song| if together { common } else { own[song] })
+        .collect();
+    let views: Vec<View> = (0..count)
+        .map(|song| {
+            let times = if together { times[song] } else { 1.0 };
+            View::new(&sources[song].song, details[song], times, false)
+        })
+        .collect();
 
     // The whole songs have to fit, as nothing can be left out of them.
-    let most = 1 + (wish.chaos * 3.0).round() as i32;
-    let best = (-most..=most)
-        .map(|by| {
-            let harmony = Harmony::new(&views[0], &views[1], by);
-            let mut score = -shift_cost(by, true);
-            let keys = views[0].song.key.zip(views[1].song.key);
-            if let Some((a, b)) = keys {
-                score += 0.3 * (1.0 - a.shifted(by).distance(b) / 2.0).max(0.0);
-            }
-            let count = views[0].len().min(views[1].len());
-            (score + harmony.score(0, 0, count), by, harmony)
-        })
-        .max_by(|a, b| a.0.total_cmp(&b.0));
-    let (_, by, harmony) = best.ok_or(Error::NothingFits)?;
-    let shift = if by.abs() > 1 {
-        [by - by / 2, -(by / 2)]
-    } else {
-        [by, 0]
-    };
-    debug_assert!(by.abs() <= MOST_SHIFT);
+    let most = 1 + (taste.chaos * 3.0).round() as i32;
+    let mut shifts = vec![0; count];
+    let mut harmony: Vec<Option<Harmony>> = vec![None];
+    for song in 1..count {
+        let best = (-most..=most)
+            .map(|by| {
+                let harmony = Harmony::new(&views[song], &views[0], by);
+                let mut score = -shift_cost(by, true);
+                let keys = views[song].song.key.zip(views[0].song.key);
+                if let Some((a, b)) = keys {
+                    score += 0.3 * (1.0 - a.shifted(by).distance(b) / 2.0).max(0.0);
+                }
+                let count = views[song].len().min(views[0].len());
+                (score + harmony.score(0, 0, count), by, harmony)
+            })
+            .max_by(|a, b| a.0.total_cmp(&b.0));
+        let (_, by, best) = best.ok_or(Error::NothingFits)?;
+        shifts[song] = by;
+        harmony.push(Some(best));
+    }
 
-    let seconds = f64::from(wish.seconds.unwrap_or(180.0)).clamp(40.0, 600.0);
-    let parts = sections(pace.bpm, seconds, true, false);
-    let mut used: [Vec<usize>; 2] = Default::default();
+    let usual = bpms.iter().sum::<f64>() / count as f64;
+    let parts = sections(usual, taste.seconds);
+    let mut used: Vec<Vec<usize>> = vec![Vec::new(); count];
     let mut turns: Vec<Turn> = Vec::new();
-    let mut song = 1 - first;
+    let mut song = first;
     for (number, (kind, bars)) in parts.iter().enumerate() {
         // A build leads into the drop of the same song, everything else changes hands.
         let goes_on = turns.last().is_some_and(|turn| turn.kind == Kind::Build);
         if number > 0 && !goes_on {
-            song = 1 - song;
+            song = (song + 1) % count;
         }
         let view = &views[song];
         let last = turns
@@ -113,7 +157,7 @@ pub fn plan(pair: [&Source; 2], details: [&Details; 2], wish: &Wish) -> Result<P
                 .count();
             let next = if last == Some(at) { 0.6 } else { 0.0 };
             fit + phase + next - again as f32 / bars as f32
-                + (0.03 + 0.08 * wish.chaos) * noise(&[wish.seed, number as u64, at as u64])
+                + (0.03 + 0.08 * taste.chaos) * noise(&[taste.seed, number as u64, at as u64])
         };
         let (fit, bar) = (0..view.len().saturating_sub(bars - 1))
             .filter(|at| view.since[*at] % 4 == 0 || last == Some(*at))
@@ -122,33 +166,29 @@ pub fn plan(pair: [&Source; 2], details: [&Details; 2], wish: &Wish) -> Result<P
             .ok_or(Error::NothingFits)?;
         used[song].extend(bar..bar + bars);
 
-        // The other song may play along, if it has nothing to say.
-        let other = &views[1 - song];
-        let under = (0..other.len().saturating_sub(bars - 1))
-            .filter(|_| matches!(kind, Kind::Drop | Kind::Final | Kind::Verse))
-            .filter(|at| other.since[*at] % 4 == 0 && sung(other, *at, bars) < 0.1)
+        // Another song may play along, if it has nothing to say.
+        let other = (song + 1) % count;
+        let below = &views[other];
+        let score = |at: usize| {
+            // Everybody was compared with the first one.
+            match (&harmony[song], &harmony[other]) {
+                (Some(harmony), None) => harmony.score(bar, at, bars),
+                (None, Some(harmony)) => harmony.score(at, bar, bars),
+                _ => 0.0,
+            }
+        };
+        let under = (0..below.len().saturating_sub(bars - 1))
+            .filter(|_| together && matches!(kind, Kind::Drop | Kind::Verse))
+            .filter(|at| below.since[*at] % 4 == 0 && sung(below, *at, bars) < 0.1)
             .filter(|at| {
-                other.has_drums[*at..*at + bars]
-                    .iter()
-                    .filter(|x| **x)
-                    .count()
-                    * 10
-                    >= bars * 9
+                let drums = below.has_drums[*at..*at + bars].iter();
+                drums.filter(|x| **x).count() * 10 >= bars * 9
             })
-            .filter(|at| groove(view, bar, other, *at, bars) > 0.6)
-            .map(|at| {
-                (
-                    if song == 0 {
-                        harmony.score(bar, at, bars)
-                    } else {
-                        harmony.score(at, bar, bars)
-                    },
-                    at,
-                )
-            })
+            .filter(|at| groove(view, bar, below, *at, bars) > 0.6)
+            .map(|at| (score(at), at))
             .filter(|(score, _)| *score > 0.55)
             .max_by(|a, b| a.0.total_cmp(&b.0))
-            .map(|x| x.1);
+            .map(|x| (other, x.1));
         turns.push(Turn {
             kind: *kind,
             song,
@@ -159,44 +199,57 @@ pub fn plan(pair: [&Source; 2], details: [&Details; 2], wish: &Wish) -> Result<P
         });
     }
 
-    Ok(write_down(
-        pair, &views, turns, shift, wish, pace.bpm, pace.apart,
-    ))
+    Ok(write_down(sources, &views, turns, &shifts, taste, &bpms))
 }
 
 fn write_down(
-    pair: [&Source; 2],
-    views: &[View; 2],
+    sources: &[Source],
+    views: &[View],
     turns: Vec<Turn>,
-    shift: [i32; 2],
-    wish: &Wish,
-    bpm: f64,
-    apart: f64,
+    shifts: &[i32],
+    taste: &Taste,
+    bpms: &[f64],
 ) -> Plan {
-    let beats = Beats(bpm);
-    let beat = 60.0 / bpm;
-    let reference = pair[0].song.tuning;
-    let songs = [0, 1].map(|n| {
-        let off = (reference - pair[n].song.tuning) / 100.0;
-        Change {
-            id: pair[n].id.clone(),
-            title: pair[n].title.clone(),
-            pitch: shift[n] as f32 + if off.abs() > 0.08 { off } else { 0.0 },
-            speed: (bpm / views[n].bpm()) as f32,
-            times: views[n].times,
+    let count = sources.len();
+    let together = bpms.iter().all(|bpm| *bpm == bpms[0]);
+    let mut tempo: Vec<(f64, f64)> = Vec::new();
+    let mut start = 0.0;
+    for turn in &turns {
+        if tempo.last().is_none_or(|last| last.1 != bpms[turn.song]) {
+            tempo.push((start, bpms[turn.song]));
         }
-    });
-    let mut lanes: [Lane; 2] = [0, 1].map(|song| Lane {
-        song,
-        stem: Stem::Full,
-        lead: false,
-        clips: Vec::new(),
-        gain: vec![(0.0, -90.0)],
-        low_cut: vec![(0.0, 20.0)],
-        high_cut: vec![(0.0, 20_000.0)],
-        duck: 0.0,
-    });
-    let quick = beats.of(0.012);
+        start += turn.bars as f64 * 4.0;
+    }
+    let pulse = Pulse::new(&tempo);
+    let reference = sources[0].song.tuning;
+    let songs: Vec<Change> = (0..count)
+        .map(|n| {
+            let off = (reference - sources[n].song.tuning) / 100.0;
+            Change {
+                id: sources[n].id.clone(),
+                title: sources[n].title.clone(),
+                pitch: shifts[n] as f32 + if off.abs() > 0.08 { off } else { 0.0 },
+                speed: (bpms[n] / views[n].bpm()) as f32,
+            }
+        })
+        .collect();
+    let mut lanes: Vec<Lane> = (0..count)
+        .map(|song| Lane {
+            song,
+            times: views[song].times,
+            stem: Stem::Full,
+            lead: false,
+            guest: false,
+            tune: 0.0,
+            wide: vec![(0.0, 0.0)],
+            clips: Vec::new(),
+            gain: vec![(0.0, -90.0)],
+            low_cut: vec![(0.0, 20.0)],
+            high_cut: vec![(0.0, 20_000.0)],
+            duck: 0.0,
+        })
+        .collect();
+    let quick = 0.012 / pulse.length(0.0);
     let set = |curve: &mut Vec<(f64, f32)>, at: f64, value: f32| {
         let last = curve.last().map_or(value, |x| x.1);
         curve.push(((at - quick).max(0.0), last));
@@ -223,6 +276,7 @@ fn write_down(
             // It can be heard coming, unless there would be two singers.
             let blend = BLEND.min(turn.bar);
             let early = last.is_some_and(|last| last.song != turn.song && last.under.is_none())
+                && together
                 && blend == BLEND
                 && sung(view, turn.bar - blend, blend) < 0.1;
             let lead = if early {
@@ -238,6 +292,7 @@ fn write_down(
                 beats: end - at + lead,
                 fade_in: if early { 4.0 } else { lead },
                 fade_out: quick,
+                way: Way::Tied,
             });
             if early {
                 set(&mut lane.gain, at - lead, level - 8.0);
@@ -257,10 +312,15 @@ fn write_down(
             effects.push(Effect::Riser {
                 at: end - 1.0,
                 beats: (end - at).min(16.0) - 1.0,
+                level: 0.0,
             });
         }
         if turn.kind == Kind::Drop {
-            effects.push(Effect::Impact { at, deep: false });
+            effects.push(Effect::Impact {
+                at,
+                deep: false,
+                level: 0.0,
+            });
         }
         if let Some(next) = next.filter(|next| next.song != turn.song) {
             lane.low_cut.push((end - 8.0, 20.0));
@@ -283,38 +343,40 @@ fn write_down(
             lane.gain.push((end - 8.0, level));
             lane.gain.push((end, -70.0));
         }
-        if let Some(under) = turn.under {
-            let other = &views[1 - turn.song];
+        if let Some((song, under)) = turn.under {
+            let other = &views[song];
             // One bass and one set of words: the other song gives the ground, this one the rest.
             set(&mut lanes[turn.song].low_cut, at, 210.0);
-            let lane = &mut lanes[1 - turn.song];
+            let lane = &mut lanes[song];
             lane.clips.push(Clip {
                 from: other.bar_beat(under) - quick,
                 at: at - quick,
                 beats: end - at + quick,
                 fade_in: quick,
                 fade_out: quick,
+                way: Way::Tied,
             });
             set(&mut lane.gain, at, LEVEL - other.loud - 3.0);
             set(&mut lane.low_cut, at, 20.0);
         }
         sections.push(Section {
             kind: turn.kind,
-            from: at * beat,
-            to: end * beat,
-            voice: (sung(view, turn.bar, turn.bars) > 0.15).then_some(turn.song),
-            drums: Some(if turn.under.is_some() {
-                1 - turn.song
+            from: pulse.time(at),
+            to: pulse.time(end),
+            voices: if sung(view, turn.bar, turn.bars) > 0.15 {
+                vec![turn.song]
             } else {
-                turn.song
-            }),
+                Vec::new()
+            },
+            drums: Some(turn.under.map_or(turn.song, |under| under.0)),
             music: Some(turn.song),
+            bpm: bpms[turn.song],
             fit: turn.fit,
             harmony: 1.0,
         });
         at = end;
     }
-    // Where both lanes were given something for the same moment, the order got mixed up.
+    // Where two lanes were given something for the same moment, the order got mixed up.
     for lane in &mut lanes {
         lane.clips.sort_by(|a, b| a.at.total_cmp(&b.at));
         lane.clips.retain(|clip| clip.beats > 0.0);
@@ -322,33 +384,52 @@ fn write_down(
             curve.sort_by(|a, b| a.0.total_cmp(&b.0));
         }
     }
-    let keys = pair[0].song.key.zip(pair[1].song.key);
-    let fits = keys.is_none_or(|(a, b)| a.shifted(shift[0]).fits(b.shifted(shift[1])));
+    let mut used: Vec<usize> = lanes
+        .iter()
+        .filter(|lane| !lane.clips.is_empty())
+        .map(|lane| lane.song)
+        .collect();
+    used.dedup();
+    let key = |song: usize| sources[song].song.key.map(|key| key.shifted(shifts[song]));
+    let fits = used.windows(2).all(|pair| {
+        let keys = key(pair[0]).zip(key(pair[1]));
+        keys.is_none_or(|(a, b)| a.fits(b))
+    });
+    let strained = songs
+        .iter()
+        .map(|song| song.speed.ln().abs())
+        .fold(0.0, f32::max);
     let reasons = vec![
-        if apart.abs() < 0.1 {
+        if together {
             Reason::TempoClose
         } else {
-            Reason::TempoFar
+            Reason::TempoChanges
         },
-        match (fits, shift) {
+        match (fits, shifts.iter().all(|by| *by == 0)) {
             (false, _) => Reason::KeysClash,
-            (true, [0, 0]) => Reason::KeysFit,
+            (true, true) => Reason::KeysFit,
             _ => Reason::KeysTuned,
         },
     ];
     let mut warnings = vec![Warning::NoParts];
-    if pair.iter().any(|source| source.song.sure < 0.4) {
+    if sources.iter().any(|source| source.song.sure < 0.4) {
         warnings.push(Warning::UnsureBeat);
+    }
+    if used.len() < count {
+        warnings.push(Warning::LeftOut);
     }
     let fit =
         sections.iter().map(|section| section.fit).sum::<f32>() / sections.len().max(1) as f32;
+    let verdict = 0.25 + 0.3 * fit - 2.0 * strained + if fits { 0.1 } else { 0.0 }
+        - if together { 0.0 } else { 0.15 };
     Plan {
         version: VERSION,
-        seed: wish.seed,
-        duration: at * beat + 2.0,
-        bpm,
-        key: pair[0].song.key.map(|key| key.shifted(shift[0])),
-        used: [0, 1],
+        seed: taste.seed,
+        duration: pulse.time(at) + 2.0,
+        bpm: bpms[turns[0].song],
+        tempo,
+        key: key(0),
+        used,
         songs,
         sections,
         lanes: lanes
@@ -357,9 +438,9 @@ fn write_down(
             .collect(),
         effects,
         pump: Vec::new(),
-        loud: wish.loud,
-        verdict: (0.3 + 0.4 * fit - apart.abs() as f32 + if fits { 0.15 } else { 0.0 })
-            .clamp(0.0, 1.0),
+        loud: -12.5 + 3.0 * taste.energy,
+        contrast: 0.8,
+        verdict: verdict.clamp(0.05, 0.6),
         reasons,
         warnings,
         drops: Vec::new(),

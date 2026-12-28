@@ -6,10 +6,23 @@ use yapdeck_dsp::{Filter, Shape};
 
 /// Levels are kept for every thousandth of a second.
 const STEP: usize = 48;
-/// Highest that the finished mix may reach between its samples, in decibels.
-const CEILING: f32 = -1.1;
+/// Highest that the finished mix may reach between its samples, in decibels. An MP3 of it may go
+/// up to a decibel higher.
+const CEILING: f32 = -2.2;
 /// Steps in which the limiter turns down before a peak.
 const AHEAD: usize = 5;
+
+/// Rounds off what is close to the ceiling or above it, the way tape does. Short peaks of drums can
+/// go without anybody missing them, and all the rest can be louder.
+fn soft(x: f32, ceiling: f32) -> f32 {
+    let (from, most) = (0.72 * ceiling, 1.2 * ceiling);
+    let size = x.abs();
+    if size <= from {
+        return x;
+    }
+    let room = most - from;
+    (from + room * ((size - from) / room).tanh()).copysign(x)
+}
 
 /// Finds what a signal reaches between its samples (BS.1770, annex 2, with a longer filter).
 pub struct TruePeak {
@@ -174,47 +187,37 @@ impl Meter {
         (loudness(&power), db(peak * peak))
     }
 
-    /// The gain that brings the mix to `wanted` LUFS, and the limiter's gain in every step.
-    pub fn level(&self, wanted: f32) -> Level {
+    /// The gain that brings the mix to about `wanted` LUFS.
+    pub fn level(&self, wanted: f32) -> f32 {
         let ceiling = 10f32.powf(CEILING / 20.0);
-        let mut wanted = wanted;
-        let mut level = Level {
-            gain: 1.0,
-            limit: Vec::new(),
-            most: 0.0,
+        let count = self.steps.len().max(1) as f32;
+        // Rather a little quieter than flat: only so much of it may go beyond the ceiling.
+        let over = |gain: f32, by: f32| {
+            let most = ceiling * 10f32.powf(by / 20.0) / gain;
+            self.steps.iter().filter(|step| step.1 > most).count() as f32 / count
         };
-        for _ in 0..4 {
-            let mut gain = wanted - self.result().0;
-            for _ in 0..3 {
-                let limit = self.limit(10f32.powf(gain / 20.0), ceiling);
-                let power: Vec<f32> = self
-                    .steps
-                    .iter()
-                    .zip(&limit)
-                    .map(|(step, x)| step.0 * x * x)
-                    .collect();
-                let is = loudness(&power) + gain;
-                level.limit = limit;
-                level.gain = 10f32.powf(gain / 20.0);
-                if (is - wanted).abs() < 0.1 {
-                    break;
-                }
-                gain += (wanted - is).min(1.5);
-            }
-            level.limit = self.limit(level.gain, ceiling);
-            let lowest = level.limit.iter().copied().fold(1.0f32, f32::min);
-            level.most = -20.0 * lowest.log10();
-            let often = level.limit.iter().filter(|x| **x < 0.891).count() as f32;
-            // Rather a little quieter than flat.
-            if level.most <= 6.0 && often <= 0.08 * level.limit.len() as f32 {
+        let mut gain = wanted - self.result().0;
+        for _ in 0..24 {
+            let times = 10f32.powf(gain / 20.0);
+            if over(times, 1.5) <= 0.2 && over(times, 5.0) <= 0.02 {
                 break;
             }
-            wanted -= 1.0;
+            gain -= 0.4;
         }
-        level
+        10f32.powf(gain / 20.0)
     }
 
-    fn limit(&self, gain: f32, ceiling: f32) -> Vec<f32> {
+    /// The gains that keep what was heard below the ceiling.
+    pub fn limiter(&self) -> Limiter {
+        let limit = self.limit(10f32.powf(CEILING / 20.0));
+        let lowest = limit.iter().copied().fold(1.0f32, f32::min);
+        Limiter {
+            limit,
+            most: -20.0 * lowest.log10(),
+        }
+    }
+
+    fn limit(&self, ceiling: f32) -> Vec<f32> {
         let count = self.steps.len();
         // The peak of a step is known a few samples late, so the one after counts too.
         let peak = |at: usize| self.steps.get(at).map_or(0.0, |step| step.1);
@@ -222,7 +225,7 @@ impl Meter {
         let mut held = 1.0f32;
         let needed: Vec<f32> = (0..count)
             .map(|at| {
-                let peak = peak(at).max(peak(at + 1)) * gain;
+                let peak = peak(at).max(peak(at + 1));
                 let wanted = if peak > ceiling { ceiling / peak } else { 1.0 };
                 held = if wanted < held {
                     wanted
@@ -247,31 +250,34 @@ impl Meter {
     }
 }
 
-pub struct Level {
-    pub gain: f32,
+/// Turns everything up, and rounds off what would go beyond the ceiling. `gains` are those that the
+/// meter was shaped with.
+pub fn drive(audio: &mut [Frame], gain: f32, gains: &[f32]) {
+    let ceiling = 10f32.powf(CEILING / 20.0);
+    moved(audio, 0, gains, |x, by| soft(x * gain * by, ceiling));
+}
+
+/// Changes every sample by a curve that has a value for each step.
+fn moved(audio: &mut [Frame], from: usize, curve: &[f32], change: impl Fn(f32, f32) -> f32) {
+    for (n, frame) in audio.iter_mut().enumerate() {
+        let at = from + n;
+        let (step, t) = (at / STEP, (at % STEP) as f32 / STEP as f32);
+        let a = curve.get(step).copied().unwrap_or(1.0);
+        let b = curve.get(step + 1).copied().unwrap_or(a);
+        let by = a + (b - a) * t;
+        *frame = frame.map(|x| change(x, by));
+    }
+}
+
+pub struct Limiter {
     limit: Vec<f32>,
-    /// Decibels that the loudest peak was turned down by.
+    /// Decibels that the loudest peak is turned down by.
     pub most: f32,
 }
 
-impl Level {
-    /// Adds the gains that the meter was shaped with.
-    pub fn shaped(mut self, gains: &[f32]) -> Self {
-        for (limit, gain) in self.limit.iter_mut().zip(gains) {
-            *limit *= gain;
-        }
-        self
-    }
-
+impl Limiter {
     pub fn apply(&self, audio: &mut [Frame], from: usize) {
-        for (n, frame) in audio.iter_mut().enumerate() {
-            let at = from + n;
-            let (step, t) = (at / STEP, (at % STEP) as f32 / STEP as f32);
-            let a = self.limit.get(step).copied().unwrap_or(1.0);
-            let b = self.limit.get(step + 1).copied().unwrap_or(a);
-            let gain = (a + (b - a) * t) * self.gain;
-            *frame = frame.map(|x| x * gain);
-        }
+        moved(audio, from, &self.limit, |x, by| x * by);
     }
 }
 
@@ -309,13 +315,20 @@ mod tests {
             .collect();
         let mut meter = Meter::new();
         meter.push(&audio);
-        let level = meter.level(-14.0);
-        level.apply(&mut audio, 0);
+        drive(&mut audio, meter.level(-10.0), &[]);
+        let mut driven = Meter::new();
+        driven.push(&audio);
+        let limiter = driven.limiter();
+        limiter.apply(&mut audio, 0);
         let mut after = Meter::new();
         after.push(&audio);
         let (loud, peak) = after.result();
-        assert!(peak <= -1.0, "{peak} dBTP");
-        assert!(level.most > 0.3 && loud > -18.0, "{} {loud}", level.most);
+        assert!(peak <= -2.0, "{peak} dBTP");
+        assert!(
+            limiter.most > 0.3 && loud > -18.0,
+            "{} {loud}",
+            limiter.most
+        );
     }
 
     #[test]

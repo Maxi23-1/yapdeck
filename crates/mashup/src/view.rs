@@ -33,6 +33,8 @@ pub struct View<'a> {
     pub details: &'a Details,
     /// Beats counted for each beat of the song: 0.5, 1 or 2.
     pub times: f32,
+    /// Whether its singer is used. If not, an instrument carries its melody.
+    pub sings: bool,
     /// Seconds, at that count.
     pub beats: Vec<f64>,
     /// The beat that opens the first bar.
@@ -44,6 +46,8 @@ pub struct View<'a> {
     pub hook: Vec<f32>,
     pub has_drums: Vec<bool>,
     pub has_bass: Vec<bool>,
+    /// How much the chords and melodies of each bar move, against the rest of the song, 0 to 1.
+    pub busy: Vec<f32>,
     /// Whether the music stops for a moment.
     pub stops: Vec<bool>,
     /// Bars since the last phrase began, for each bar.
@@ -91,7 +95,7 @@ fn high(values: impl Iterator<Item = f32>, share: f32) -> f32 {
 }
 
 impl<'a> View<'a> {
-    pub fn new(song: &'a Song, details: &'a Details, times: f32) -> Self {
+    pub fn new(song: &'a Song, details: &'a Details, times: f32, sings: bool) -> Self {
         let ticks_in_bar = (4.0 * TICKS as f32 / times) as usize;
         let mut downbeat = song.downbeat.min(details.beats.len());
         if times < 1.0 {
@@ -168,12 +172,14 @@ impl<'a> View<'a> {
             song,
             details,
             times,
+            sings,
             beats,
             first,
             energy: Vec::new(),
             hook: Vec::new(),
             has_drums: Vec::new(),
             has_bass: Vec::new(),
+            busy: Vec::new(),
             stops: Vec::new(),
             since: Vec::new(),
             entries: Vec::new(),
@@ -181,6 +187,17 @@ impl<'a> View<'a> {
             loud: details.music,
             bars,
         };
+        let moves: Vec<f32> = ticks
+            .chunks_exact(ticks_in_bar)
+            .map(|ticks| {
+                let turns = ticks.windows(2).map(|pair| {
+                    let like = correlation(&pair[0].notes[2], &pair[1].notes[2]);
+                    (1.0 - like) * (pair[1].band[REST][1] + pair[1].band[REST][2]).sqrt()
+                });
+                turns.sum()
+            })
+            .collect();
+        view.busy = ranks(&moves);
         // A last bar without its end is of no use.
         view.stops = ticks
             .chunks_exact(ticks_in_bar)
@@ -216,6 +233,16 @@ impl<'a> View<'a> {
         let last = self.beats.len() - 1;
         let at = self.beats.partition_point(|x| *x <= time).clamp(1, last) - 1;
         at as f64 + (time - self.beats[at]) / (self.beats[at + 1] - self.beats[at])
+    }
+
+    /// What there is at a beat.
+    pub fn tick(&self, beat: f64) -> Option<&Tick> {
+        let time = self.time(beat) + 1e-3;
+        let beats = &self.details.beats;
+        let at = beats.partition_point(|x| *x <= time).checked_sub(1)?;
+        let (from, to) = (beats[at], *beats.get(at + 1)?);
+        let half = ((time - from) / (to - from) * TICKS as f64) as usize;
+        self.details.ticks.get(at * TICKS + half.min(TICKS - 1))
     }
 
     pub fn bar_beat(&self, bar: usize) -> f64 {
@@ -266,7 +293,7 @@ impl<'a> View<'a> {
             let sum: f32 = (0..4)
                 .map(|n| {
                     let (a, b) = (&bars[a + n], &bars[b + n]);
-                    let part = if self.details.sings { 0 } else { 2 };
+                    let part = if self.sings { 0 } else { 2 };
                     let both = a.sung.min(b.sung).max(if part == 0 { 0.0 } else { 1.0 });
                     correlation(&a.notes[part], &b.notes[part]).max(0.0) * both.min(1.0)
                 })
@@ -438,7 +465,7 @@ impl<'a> View<'a> {
         let mut exits = Vec::with_capacity(count + 1);
         for bar in 0..=count {
             let at = self.bar_beat(bar);
-            if !self.details.sings {
+            if !self.sings {
                 let edge = Some(Edge {
                     over: -0.5,
                     clean: 1.0,
@@ -481,7 +508,7 @@ impl<'a> View<'a> {
 
     /// The part that carries the melody.
     pub fn lead(&self) -> usize {
-        if self.details.sings {
+        if self.sings {
             VOICE
         } else {
             REST

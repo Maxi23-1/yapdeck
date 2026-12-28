@@ -182,6 +182,20 @@ fn source_of(map: &[Knot], to: f64) -> f64 {
 ///
 /// Before the start and after the end of `input` there is silence.
 pub fn warp(input: &[f32], channels: usize, map: &[Knot], pitch: Pitch, shape: Shape) -> Vec<f32> {
+    warp_while(input, channels, map, pitch, shape, |_| true).unwrap_or_default()
+}
+
+/// Like [`warp`], but gives up as soon as `go_on`, which gets the share that is done, says no.
+pub fn warp_while(
+    input: &[f32],
+    channels: usize,
+    map: &[Knot],
+    pitch: Pitch,
+    shape: Shape,
+    mut go_on: impl FnMut(f32) -> bool,
+) -> Option<Vec<f32>> {
+    /// Pieces between two questions, about a tenth of a second.
+    const ASK: usize = 20;
     let goes_up = |pair: &[Knot]| pair[1].0 > pair[0].0 && pair[1].1 > pair[0].1;
     assert!(map.len() >= 2 && map.windows(2).all(goes_up));
     let start = map[0].1;
@@ -216,14 +230,17 @@ pub fn warp(input: &[f32], channels: usize, map: &[Knot], pitch: Pitch, shape: S
 
     let mut output = vec![0.0; length * channels];
     let mut done = 0;
-    for out in output.chunks_mut(256 * channels) {
+    for (n, out) in output.chunks_mut(256 * channels).enumerate() {
+        if n % ASK == 0 && !go_on(done as f32 / length as f32) {
+            return None;
+        }
         done += out.len() / channels;
         let next = needed(done).max(fed);
         read(fed, next, &mut piece);
         stretch.process(&piece, out);
         fed = next;
     }
-    output
+    Some(output)
 }
 
 #[cfg(test)]
