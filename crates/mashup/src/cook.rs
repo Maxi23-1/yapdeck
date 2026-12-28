@@ -332,7 +332,7 @@ fn quiet(plan: &mut Plan, at: f64, is: impl Fn(&Lane) -> bool) {
 /// Everything comes back with a splash, unless there is one already.
 fn back(base: &Lanes, plan: &mut Plan, at: f64) {
     let is_there =
-        |effect: &Effect| matches!(effect, Effect::Impact { at: is, .. } if (*is - at).abs() < 1.5);
+        |effect: &Effect| matches!(effect, Effect::Impact { at: is, .. } if (*is - at).abs() < 2.1);
     if base.taste.effects > 0.3 && !plan.effects.iter().any(is_there) {
         plan.effects.push(Effect::Impact {
             at,
