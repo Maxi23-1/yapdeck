@@ -332,7 +332,7 @@ mod tests {
     #[test]
     fn lists_each_source_once() {
         let sources = sources();
-        assert_eq!(sources.len(), 8);
+        assert_eq!(sources.len(), 9);
         assert!(sources.iter().all(|source| source.id != SourceId::Link));
     }
 

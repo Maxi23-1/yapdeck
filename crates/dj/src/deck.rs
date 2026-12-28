@@ -896,6 +896,11 @@ impl Deck {
     /// Plays backwards until [`Self::end_trick`].
     pub fn reverse(&mut self) {
         self.begin_trick(Grip::Back);
+        if let (Some(Grip::Back), Some(at)) = (self.grip, self.reader.as_ref().map(|r| r.at)) {
+            // One blends into the other, as turning a record around would click.
+            self.read_from(at);
+            self.speed = -self.target(None);
+        }
     }
 
     /// Moves the record to and fro on the beat until [`Self::end_trick`].
