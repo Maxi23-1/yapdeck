@@ -44,6 +44,35 @@ pub fn is_safe_id(id: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
 }
 
+/// Fails if the computer is nearly out of memory. A program that gets none anymore is over at once,
+/// so whatever needs a lot of it asks first.
+pub fn check_memory(needed: u64) -> crate::error::Result<()> {
+    match free_memory() {
+        Some(free) if free < needed => {
+            let free = format!("{} MB left", free >> 20);
+            Err(crate::error::AppError::new("lowMemory", free))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Bytes that can still be handed out, or none if nobody knows.
+#[cfg(windows)]
+fn free_memory() -> Option<u64> {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut status = MEMORYSTATUSEX {
+        dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
+    (unsafe { GlobalMemoryStatusEx(&mut status) } != 0).then_some(status.ullAvailPageFile)
+}
+
+/// The others give out more than there is, and make room when it is used.
+#[cfg(not(windows))]
+fn free_memory() -> Option<u64> {
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -59,5 +88,11 @@ mod tests {
     fn random_numbers_stay_in_range() {
         assert!((0..200).all(|_| random_below(3) < 3));
         assert_eq!(random_below(0), 0);
+    }
+
+    #[test]
+    fn asking_for_too_much_memory_fails() {
+        assert!(check_memory(0).is_ok());
+        assert_eq!(check_memory(u64::MAX).is_err(), cfg!(windows));
     }
 }

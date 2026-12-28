@@ -7,7 +7,7 @@ use crate::{
     drafts::DraftInfo,
     error::{AppError, Result},
     store,
-    util::{lock, new_id, Id},
+    util::{check_memory, lock, new_id, Id},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -32,6 +32,8 @@ pub const PREFIX: &str = "mash-";
 const REMEMBERED: usize = 4;
 /// Songs that one mashup can be made of.
 const MOST: usize = 4;
+/// Bytes of memory that have to be free for making one.
+const MEMORY: u64 = 400 << 20;
 /// The window hears about progress this often.
 const NEWS: Duration = Duration::from_millis(150);
 
@@ -538,6 +540,7 @@ impl App {
         place: Place,
         off: &Arc<AtomicBool>,
     ) -> Result<Made> {
+        check_memory(MEMORY)?;
         let count = songs.len();
         let tell = |stage: usize, done: f32| self.mashup_moves(off, stage, done);
         let store = self.dj_store()?;

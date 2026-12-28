@@ -146,6 +146,7 @@ const ERRORS: Record<string, Key> = {
   micSilent: "error.micSilent",
   noBeat: "error.noBeat",
   nothingFits: "error.nothingFits",
+  lowMemory: "error.lowMemory",
   stems: "error.stems",
   tooShort: "error.tooShort",
   needsParts: "error.needsParts",

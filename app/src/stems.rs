@@ -4,7 +4,7 @@
 use crate::{
     app::{self, App},
     error::{AppError, Result},
-    util::{is_safe_id, lock, Id},
+    util::{check_memory, is_safe_id, lock, Id},
 };
 use std::{
     collections::HashMap,
@@ -21,6 +21,9 @@ use yapdeck_studio::{Pcm, PARTS};
 
 /// It takes seconds to load and a lot of memory while it is there, so it stays this long.
 const PATIENCE: Duration = Duration::from_secs(45);
+
+/// Bytes of memory that have to be free for it.
+const MEMORY: u64 = 1500 << 20;
 
 pub type Parts = [Arc<Pcm>; PARTS];
 
@@ -96,6 +99,7 @@ impl App {
         if let Some(parts) = store.parts(id) {
             return Ok(Some(parts));
         }
+        check_memory(MEMORY)?;
         let folder = yapdeck_sources::stems_ready(&self.paths.root);
         let folder = folder.ok_or_else(|| AppError::new("stems", "not downloaded"))?;
         // On a thread of its own, because its helpers take over how urgent it is.

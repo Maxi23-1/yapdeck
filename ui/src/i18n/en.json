@@ -1006,6 +1006,7 @@
   "dj.effects": "Effects",
   "error.noBeat": "One of the songs has no beat to follow. Try another one.",
   "error.nothingFits": "These songs do not fit together. Try others.",
+  "error.lowMemory": "Your computer is almost out of memory. Close something big and try again.",
   "dj.count": "How many songs at once",
   "dj.decks": "Decks",
   "dj.disc": "Disc",
