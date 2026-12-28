@@ -188,6 +188,30 @@ impl App {
                 self.hear_self(on);
                 Ok(())
             }
+            Command::Queue { sound, next } => {
+                let id = self.find_sound(&sound)?;
+                self.queue_add(vec![id], next);
+                Ok(())
+            }
+            Command::Playlist { playlist, shuffle } => {
+                let id = self.find_playlist(&playlist)?;
+                self.play_playlist(&id, None, shuffle)
+            }
+            Command::Next => {
+                self.queue_next();
+                Ok(())
+            }
+            Command::Previous => {
+                self.queue_previous();
+                Ok(())
+            }
+            Command::Pause { paused } => {
+                match paused {
+                    Some(paused) => self.queue_pause(paused),
+                    None => self.queue_toggle(),
+                }
+                Ok(())
+            }
             Command::Volume { monitor, mic } => {
                 if [monitor, mic].iter().flatten().any(|v| !v.is_finite()) {
                     return Err(AppError::new("badRequest", "volume"));

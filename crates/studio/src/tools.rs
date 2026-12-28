@@ -157,81 +157,22 @@ fn noise_profile(
     levels.iter_mut().map(of).collect()
 }
 
-/// What to keep of a song in stereo.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Part {
-    Voice,
-    Music,
-}
-
-/// Separates what sits in the middle of a stereo mix, where singers are, from the rest.
-pub fn split_voice(
-    pcm: &Pcm,
-    stretch: Stretch,
-    keep: Part,
-    strength: f32,
-    out: &mut Writer,
-) -> io::Result<()> {
-    const SIZE: usize = 4096;
-    /// Bass and kick sit in the middle as well, below any voice.
-    const LOWEST: f32 = 130.0;
-    const HIGHEST: f32 = 15_000.0;
-    let bins = SIZE / 2 + 1;
-    let hertz = |k: usize| k as f32 * RATE as f32 / SIZE as f32;
-    // Narrower means that less besides the voice is taken.
-    let from = 0.9 - 0.45 * strength.clamp(0.0, 1.0);
-    let mut masks = vec![0.0f32; bins];
-    let mut smooth = vec![0.0f32; bins];
-    process(pcm, stretch, SIZE, 4, out, |[left, right]| {
-        for k in 0..bins {
-            let (l, r) = (left[k], right[k]);
-            let total = l.norm_sqr() + r.norm_sqr();
-            let alike = if total > 1e-12 {
-                2.0 * (l * r.conj()).re / total
-            } else {
-                0.0
-            };
-            let edge = if hertz(k) < LOWEST || hertz(k) > HIGHEST {
-                0.0
-            } else {
-                1.0
-            };
-            let mask = ((alike - from) / (1.0 - from)).clamp(0.0, 1.0) * edge;
-            // Quick to open and slower to close, like a voice.
-            let blend = if mask > masks[k] { 0.7 } else { 0.35 };
-            masks[k] += (mask - masks[k]) * blend;
+/// Takes one of the parts of a song out of it, which leaves everything else as it was.
+pub fn take_out(pcm: &Pcm, part: &Pcm, stretch: Stretch, out: &mut Writer) -> io::Result<()> {
+    let total = stretch.frames();
+    let mut whole = vec![[0.0; 2]; READ];
+    let mut gone = vec![[0.0; 2]; READ];
+    for at in (0..total).step_by(READ) {
+        let count = READ.min(total - at);
+        let from = frames(stretch.from) + at as i64;
+        pcm.read(from, &mut whole[..count]);
+        part.read(from, &mut gone[..count]);
+        for (frame, gone) in whole[..count].iter_mut().zip(&gone) {
+            *frame = [frame[0] - gone[0], frame[1] - gone[1]];
         }
-        for k in 0..bins {
-            let near = &masks[k.saturating_sub(1)..(k + 2).min(bins)];
-            smooth[k] = near.iter().sum::<f32>() / near.len() as f32;
-        }
-        for (k, mask) in smooth.iter().enumerate() {
-            let middle = (left[k] + right[k]) * (0.5 * mask);
-            match keep {
-                Part::Voice => (left[k], right[k]) = (middle, middle),
-                Part::Music => {
-                    left[k] -= middle;
-                    right[k] -= middle;
-                }
-            }
-        }
-    })
-}
-
-/// Whether both sides are the same, so that there is no middle to tell apart.
-pub fn is_mono(pcm: &Pcm, stretch: Stretch) -> bool {
-    let mut audio = vec![[0.0; 2]; READ];
-    let (mut apart, mut total) = (0.0f64, 0.0f64);
-    let steps = 60;
-    for i in 0..steps {
-        let at = stretch.frames().saturating_sub(READ) * i / steps;
-        pcm.read(frames(stretch.from) + at as i64, &mut audio);
-        for [left, right] in &audio {
-            apart += f64::from(left - right).powi(2);
-            total += f64::from(left * left + right * right);
-        }
+        out.push(&whole[..count])?;
     }
-    apart <= total * 1e-5
+    Ok(())
 }
 
 struct Fourier {

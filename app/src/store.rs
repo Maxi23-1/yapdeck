@@ -55,6 +55,9 @@ pub enum Document {
     Voices,
     /// The project in the sound editor.
     Studio,
+    /// The songs of the decks.
+    Dj,
+    Queue,
 }
 
 /// Writes changed documents a moment later on its own thread, which sleeps in between.

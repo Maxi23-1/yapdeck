@@ -2,6 +2,8 @@
 //! a while, destroys it together with the whole browser engine behind it.
 
 #[cfg(windows)]
+mod idle;
+#[cfg(windows)]
 mod placeholder;
 #[cfg(windows)]
 mod webview;
@@ -9,7 +11,8 @@ mod webview;
 use crate::{
     app::{self, App},
     error::Result,
-    store,
+    model::Theme,
+    store, timing,
     util::lock,
 };
 use serde::{Deserialize, Serialize};
@@ -22,7 +25,8 @@ use tauri::{
 pub const MAIN: &str = "main";
 const SIZE: (f64, f64) = (1180.0, 760.0);
 const SMALLEST: (f64, f64) = (760.0, 520.0);
-const BACKGROUND: Color = Color(0x0e, 0x0f, 0x11, 0xff);
+const DARK: Color = Color(0x0e, 0x0f, 0x11, 0xff);
+const LIGHT: Color = Color(0xf1, 0xf0, 0xed, 0xff);
 /// How long the window stays minimised before it is put to sleep.
 const NAP_AFTER: Duration = Duration::from_secs(20);
 /// A page that never finishes loading must not leave the user without a window.
@@ -43,6 +47,8 @@ pub struct WindowState {
     lookout: Mutex<Option<JoinHandle<()>>>,
     #[cfg(windows)]
     placeholder: placeholder::Placeholder,
+    #[cfg(windows)]
+    idle: Mutex<idle::Idle>,
 }
 
 /// Where the window was, in physical pixels.
@@ -87,7 +93,9 @@ fn bring_forward(window: &WebviewWindow) {
 }
 
 fn open(app: &App) -> Result<()> {
+    timing::mark("window requested");
     let handle = &app.handle;
+    let theme = app.settings().theme;
     let mut builder = WebviewWindowBuilder::new(handle, MAIN, WebviewUrl::default())
         .title("Yapdeck")
         .decorations(false)
@@ -96,13 +104,22 @@ fn open(app: &App) -> Result<()> {
         .min_inner_size(SMALLEST.0, SMALLEST.1)
         .center()
         .visible(false)
-        .background_color(BACKGROUND)
+        .background_color(if theme == Theme::Light { LIGHT } else { DARK })
         .general_autofill_enabled(false)
         .browser_extensions_enabled(false)
         .zoom_hotkeys_enabled(false)
-        .on_page_load(|window, page| {
-            if page.event() == PageLoadEvent::Finished {
+        .on_page_load(|window, page| match page.event() {
+            PageLoadEvent::Started => {
+                timing::mark("page requested");
+                app::with(window.app_handle(), App::forget_page);
+            }
+            PageLoadEvent::Finished => {
+                timing::mark("page loaded");
                 reveal(&window);
+                #[cfg(windows)]
+                app::with(window.app_handle(), |app| {
+                    lock(&app.window.idle).page_loaded()
+                });
             }
         });
     if !cfg!(debug_assertions) {
@@ -116,6 +133,15 @@ fn open(app: &App) -> Result<()> {
         builder = builder.additional_browser_args(webview::ARGUMENTS);
     }
     let window = builder.build()?;
+    timing::mark("window made");
+    // Seen until the page has read the settings and paints itself.
+    if theme == Theme::System
+        && window
+            .theme()
+            .is_ok_and(|theme| theme == tauri::Theme::Light)
+    {
+        let _ = window.set_background_color(Some(LIGHT));
+    }
     #[cfg(windows)]
     webview::configure(&window);
     restore(app, &window);
@@ -133,6 +159,8 @@ fn open(app: &App) -> Result<()> {
             note_placement(&events);
             minimised_or_not(&events);
         }
+        #[cfg(windows)]
+        WindowEvent::Focused(on) => idle::focus(&events, *on),
         WindowEvent::Destroyed => app::with(events.app_handle(), App::window_closed),
         _ => {}
     });
@@ -263,6 +291,8 @@ fn look_out(handle: AppHandle) -> JoinHandle<()> {
                 }
             });
             looks += 1;
+            #[cfg(windows)]
+            idle::look(&handle);
             if cfg!(not(windows)) && looks.is_multiple_of(3) {
                 let handle = handle.clone();
                 let look = move || app::with(&handle, App::refresh_devices);
@@ -277,6 +307,14 @@ impl App {
         show(&self.handle);
     }
 
+    /// Undoes what a page asked for, for when it is gone or loaded again.
+    fn forget_page(&self) {
+        self.suspend_hotkeys(false);
+        self.engine.watch_mic(false);
+        let drafts: Vec<_> = lock(&self.drafts).keys().cloned().collect();
+        drafts.iter().for_each(|id| self.drop_draft(id));
+    }
+
     /// Ends what only makes sense with a window.
     fn window_closed(&self) {
         remember(self);
@@ -285,14 +323,15 @@ impl App {
                 task.abort();
             }
         }
-        self.suspend_hotkeys(false);
-        self.engine.watch_mic(false);
+        self.forget_page();
         if lock(&self.recording).take().is_some() {
             self.engine.stop_recording();
         }
         self.close_project();
-        let drafts: Vec<_> = lock(&self.drafts).keys().cloned().collect();
-        drafts.iter().for_each(|id| self.drop_draft(id));
+        #[cfg(windows)]
+        {
+            *lock(&self.window.idle) = idle::Idle::default();
+        }
         #[cfg(windows)]
         tauri::async_runtime::spawn(async {
             tokio::time::sleep(SETTLED_AFTER).await;

@@ -2,6 +2,7 @@
 
 use crate::{
     app::App,
+    dj::{DjSong, Listening},
     imports::ImportProgress,
     model::Sound,
     remote::{Message, Topic},
@@ -46,6 +47,14 @@ impl App {
         });
     }
 
+    pub fn announce_playlists(&self) {
+        self.tell_window("playlists", || lock(&self.library).playlists.clone());
+    }
+
+    pub fn announce_queue(&self) {
+        self.tell_window("queue", || self.queue_state());
+    }
+
     pub fn announce_sound(&self, sound: &Sound) {
         self.tell_window("sound", || sound.clone());
     }
@@ -66,6 +75,10 @@ impl App {
         self.refresh_tray();
     }
 
+    pub fn announce_quick(&self) {
+        self.tell_window("quick", || lock(&self.live_voice).quick);
+    }
+
     pub fn announce_settings(&self) {
         self.tell_window("settings", || self.settings());
     }
@@ -82,6 +95,12 @@ impl App {
         self.tell_window("mixer", || self.mixer_state());
     }
 
+    /// Asks the page to load itself again, which it only does if nobody would notice.
+    #[cfg(windows)]
+    pub fn announce_heavy(&self) {
+        self.tell_window("heavy", || ());
+    }
+
     pub fn announce_opened(&self) {
         self.tell_window("opened", || ());
     }
@@ -92,6 +111,35 @@ impl App {
 
     pub fn announce_media(&self, news: MediaNews) {
         self.tell_window("media", || news);
+    }
+
+    pub fn announce_dj_song(&self, song: &DjSong) {
+        self.tell_window("djSong", || song.clone());
+    }
+
+    pub fn announce_dj_listening(&self, listening: &Listening) {
+        self.tell_window("djListening", || listening.clone());
+    }
+
+    pub fn announce_dj_queue(&self) {
+        self.tell_window("djQueue", || self.with_crate(|songs| songs.queue.clone()));
+    }
+
+    pub fn announce_dj_playing(&self, playing: bool) {
+        self.tell_window("djPlaying", || playing);
+    }
+
+    pub fn announce_mashup(&self) {
+        self.tell_window("djMashup", || self.dj_mashup_state());
+    }
+
+    /// How far a song was taken apart, or `None` when that is over.
+    pub fn announce_split(&self, id: &str, progress: Option<f32>) {
+        self.tell_window("djSplit", || json!({ "id": id, "progress": progress }));
+    }
+
+    pub fn announce_stems(&self, progress: f32) {
+        self.tell_window("djStems", || progress);
     }
 
     pub fn announce_tools(&self, progress: f32) {

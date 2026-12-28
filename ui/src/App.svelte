@@ -1,33 +1,30 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import AddSheet from "./components/AddSheet.svelte";
-  import CollectionSheet from "./components/CollectionSheet.svelte";
   import Dock from "./components/Dock.svelte";
-  import Editor from "./components/Editor.svelte";
-  import HeardSheet from "./components/HeardSheet.svelte";
-  import HotkeySheet from "./components/HotkeySheet.svelte";
   import Icon from "./components/Icon.svelte";
-  import ImportSheet from "./components/ImportSheet.svelte";
   import MenuHost from "./components/MenuHost.svelte";
+  import Tour from "./components/Tour.svelte";
   import Titlebar from "./components/Titlebar.svelte";
-  import ToolsSheet from "./components/ToolsSheet.svelte";
-  import UpdateSheet from "./components/UpdateSheet.svelte";
   import Toasts from "./components/Toasts.svelte";
-  import PackSheet from "./components/PackSheet.svelte";
   import { call, listen, onFileDrop } from "./lib/bridge";
   import { t } from "./lib/i18n.svelte";
   import { isDraggingOut } from "./lib/drag";
   import { openPaths } from "./lib/paths";
+  import { queue } from "./lib/queue.svelte";
   import { app } from "./lib/state.svelte";
-  import Discover from "./views/Discover.svelte";
-  import Mixer from "./views/Mixer.svelte";
-  import Settings from "./views/Settings.svelte";
   import Sounds from "./views/Sounds.svelte";
-  import Voices from "./views/Voices.svelte";
-  import Welcome from "./views/Welcome.svelte";
+
+  // Everything but the sounds is loaded when it is opened.
+  const PAGES = {
+    editor: () => import("./studio/StudioPage.svelte"),
+    dj: () => import("./dj/DjPage.svelte"),
+    voices: () => import("./views/Voices.svelte"),
+    mixer: () => import("./views/Mixer.svelte"),
+    discover: () => import("./views/Discover.svelte"),
+    settings: () => import("./views/Settings.svelte"),
+  };
 
   let dropping = $state(false);
-  const close = () => (app.sheet = null);
 
   onMount(() => {
     onFileDrop((event) => {
@@ -46,37 +43,23 @@
 <svelte:window oncontextmenu={(event) => !(event.target instanceof HTMLInputElement) && event.preventDefault()} />
 
 {#if !app.settings.onboarded}
-  <Welcome />
+  {#await import("./views/Welcome.svelte") then { default: Welcome }}<Welcome />{/await}
 {:else}
   <div class="app">
     <Titlebar />
     <main>
       {#if app.page === "sounds"}<Sounds />
-      {:else if app.page === "editor"}{#await import("./studio/StudioPage.svelte") then { default: StudioPage }}<StudioPage />{/await}
-      {:else if app.page === "voices"}<Voices />
-      {:else if app.page === "mixer"}<Mixer />
-      {:else if app.page === "discover"}<Discover />
-      {:else}<Settings />{/if}
+      {:else}{#await PAGES[app.page]() then { default: Page }}<Page />{/await}{/if}
     </main>
-    <Dock />
+    {#if app.page !== "dj"}
+      {#if queue.open}{#await import("./components/QueuePanel.svelte") then { default: QueuePanel }}<QueuePanel />{/await}{/if}
+      <Dock />
+    {/if}
   </div>
+  {#if app.page !== "dj"}{#key app.page}<Tour page={app.page} />{/key}{/if}
 {/if}
 
-{#if app.sheet}
-  {#key app.sheet}
-    {#if app.sheet.type === "edit" && app.byId.has(app.sheet.sound)}<Editor sound={app.byId.get(app.sheet.sound)} onclose={close} />
-    {:else if app.sheet.type === "draft"}<Editor draft={app.sheet.draft} onclose={close} />
-    {:else if app.sheet.type === "import"}<ImportSheet link={app.sheet.source} title={app.sheet.source.title} onclose={close} />
-    {:else if app.sheet.type === "files"}<ImportSheet files={app.sheet.files} title={app.sheet.title} onclose={close} />
-    {:else if app.sheet.type === "collection"}<CollectionSheet collection={app.sheet.collection} adding={app.sheet.adding} onclose={close} />
-    {:else if app.sheet.type === "pack"}<PackSheet path={app.sheet.path} pack={app.sheet.pack} onclose={close} />
-    {:else if app.sheet.type === "add"}<AddSheet onclose={close} />
-    {:else if app.sheet.type === "hotkey" && app.byId.has(app.sheet.sound)}<HotkeySheet sound={app.byId.get(app.sheet.sound)!} onclose={close} />
-    {:else if app.sheet.type === "tools"}<ToolsSheet retry={app.sheet.retry} onclose={close} />
-    {:else if app.sheet.type === "heard"}<HeardSheet onclose={close} />
-    {:else if app.sheet.type === "update"}<UpdateSheet onclose={close} />{/if}
-  {/key}
-{/if}
+{#if app.sheet}{#await import("./components/Sheets.svelte") then { default: Sheets }}<Sheets />{/await}{/if}
 
 {#if dropping}
   <div class="drop"><Icon name="download" size={46} /><h1>{t("add.dropHere")}</h1></div>

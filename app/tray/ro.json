@@ -3,5 +3,8 @@
   "stop": "Oprește toate sunetele",
   "voice": "Efecte vocale",
   "hotkeys": "Scurtături",
-  "quit": "Ieși"
+  "quit": "Ieși",
+  "unwritable": "Yapdeck nu poate salva nimic aici:",
+  "moveIt": "Mută folderul Yapdeck în alt loc, de exemplu pe desktop, și deschide-l din nou.",
+  "needsWebview": "Yapdeck are nevoie de WebView2, o parte gratuită din Windows care lipsește de pe calculatorul ăsta. Apasă OK ca s-o descarci de la Microsoft, apoi deschide Yapdeck din nou."
 }

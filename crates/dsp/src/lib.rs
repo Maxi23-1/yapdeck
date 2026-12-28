@@ -19,7 +19,7 @@ pub use clip::{render_clip, tail_seconds, ClipEdit};
 pub use config::EffectConfig;
 pub use effects::{catalog, prepare_thread};
 pub use presets::{clip_presets, voice_presets, ClipPreset, Look, VoicePreset};
-pub use primitives::flush_denormals;
+pub use primitives::{flush_denormals, Filter, Shape};
 pub use starter::{starter_sounds, StarterSound};
 
 /// The largest block the app hands to a [`Chain`]. Longer blocks work too.

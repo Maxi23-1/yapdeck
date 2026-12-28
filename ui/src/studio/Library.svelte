@@ -1,5 +1,6 @@
 <script lang="ts">
   // The user's sounds and the services, next to the timeline. Everything can be dragged onto it.
+  import { onDestroy } from "svelte";
   import type { Id, Sound, SoundHit, SourceId } from "../lib/api";
   import { call } from "../lib/bridge";
   import { dragOut, isOutside } from "../lib/drag";
@@ -11,6 +12,7 @@
   import Logo from "../components/Logo.svelte";
   import SourceIcon from "../components/SourceIcon.svelte";
   import ToolsCard from "../components/ToolsCard.svelte";
+  import Rail from "./Rail.svelte";
   import { studio } from "./studio.svelte";
 
   let { target }: { target: () => { at: number; track: Id | null } | null } = $props();
@@ -28,6 +30,8 @@
       .filter((sound) => (shelf === "all" || (shelf === "favorites" ? sound.favorite : sound.collections.includes(shelf))) && words.every((word) => plain(sound.title).includes(word)))
       .sort((a, b) => b.added - a.added);
   });
+
+  onDestroy(() => finder.close());
 
   // The names of the services are known from the start, but nothing is asked of them before that.
   $effect(() => {
@@ -135,11 +139,11 @@
 
   {#if place === "mine"}
     {#if app.collections.length}
-      <div class="shelves">
+      <Rail chosen={shelf}>
         {#each [{ id: "all", name: t("sounds.all"), emoji: null }, { id: "favorites", name: t("sounds.favorites"), emoji: null }, ...app.collections] as item (item.id)}
-          <button aria-pressed={shelf === item.id} onclick={() => (shelf = item.id)} dir="auto">{item.emoji ?? ""} {item.name}</button>
+          <button class="shelf" aria-pressed={shelf === item.id} onclick={() => (shelf = item.id)} dir="auto">{item.emoji ?? ""} {item.name}</button>
         {/each}
-      </div>
+      </Rail>
     {/if}
     <div class="list">
       {#each shown as sound (sound.id)}
@@ -258,15 +262,7 @@
   .find input::placeholder {
     color: var(--faint);
   }
-  .shelves {
-    display: flex;
-    flex: none;
-    gap: 4px;
-    padding: 0 12px 2px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .shelves button {
+  .shelf {
     flex: none;
     max-width: 170px;
     height: 28px;
@@ -279,11 +275,11 @@
     text-overflow: ellipsis;
     white-space: pre;
   }
-  .shelves button:hover {
+  .shelf:hover {
     background: var(--raised);
     color: var(--text);
   }
-  .shelves button[aria-pressed="true"] {
+  .shelf[aria-pressed="true"] {
     background: var(--solid);
     color: var(--on-solid);
   }

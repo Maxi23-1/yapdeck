@@ -1,9 +1,9 @@
 [workspace]
 resolver = "2"
-members = ["crates/dsp", "crates/sources", "crates/bus", "crates/apo", "crates/mic-setup", "crates/engine", "crates/studio", "crates/strong", "app"]
+members = ["crates/dsp", "crates/sources", "crates/bus", "crates/apo", "crates/mic-setup", "crates/engine", "crates/studio", "crates/strong", "crates/stems", "crates/stretch", "crates/beat", "crates/dj", "crates/mashup", "app"]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/Maxi23-1/yapdeck"
@@ -16,6 +16,21 @@ serde_json = "1"
 [profile.dev.package."*"]
 opt-level = 2
 [profile.dev.package.yapdeck-dsp]
+opt-level = 3
+
+[profile.dev.package.yapdeck-dj]
+opt-level = 3
+
+[profile.dev.package.yapdeck-mashup]
+opt-level = 3
+
+[profile.dev.package.yapdeck-stems]
+opt-level = 3
+
+[profile.dev.package.yapdeck-beat]
+opt-level = 3
+
+[profile.dev.package.yapdeck-stretch]
 opt-level = 3
 
 [profile.release]

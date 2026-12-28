@@ -4,7 +4,7 @@ import * as edit from "../src/studio/edit";
 
 const clip = (id: string, start: number, length: number, more: Partial<Clip> = {}): Clip => ({
   id, name: id, media: "m", start, length, from: 0, speed: 1, pitch: 0, reverse: false,
-  gain: 1, fadeIn: 0, fadeOut: 0, points: [], effects: [], ...more,
+  gain: 1, fadeIn: 0, fadeOut: 0, points: [], sweep: [], bass: [], effects: [], ...more,
 });
 const track = (id: string, clips: Clip[]): Track => ({ ...edit.newTrack(0, clips), id });
 const places = (clips: Clip[]) => clips.map((item) => [item.start, item.length, item.from]);
@@ -74,4 +74,13 @@ test("clips blend with a neighbour and move away from under another", () => {
 
 test("room is made in the middle of a clip", () => {
   expect(places(edit.makeRoom([clip("a", 0, 4), clip("b", 4, 1)], 1, 2))).toEqual([[0, 1, 0], [3, 3, 1], [6, 1, 0]]);
+});
+
+test("clips follow when a recording turns out to have another length", () => {
+  const whole = clip("a", 0, 5, { speed: 2 });
+  expect(edit.remeasure(whole, 10, 9).length).toBe(4.5);
+  expect(edit.remeasure(whole, 10, 11).length).toBe(5.5);
+  const part = clip("b", 0, 2, { from: 1 });
+  expect(edit.remeasure(part, 10, 9)).toBe(part);
+  expect(edit.remeasure(part, 10, 2.5).length).toBe(1.5);
 });

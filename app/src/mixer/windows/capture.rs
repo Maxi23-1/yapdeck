@@ -4,6 +4,7 @@
 use crate::error::{AppError, Result};
 use rtrb::Producer;
 use std::{
+    mem::take,
     sync::{
         atomic::{AtomicBool, AtomicU32, Ordering::Relaxed},
         mpsc::{channel, sync_channel, Receiver, Sender, SyncSender},
@@ -35,6 +36,7 @@ use windows::{
 };
 use yapdeck_dsp::Chain;
 use yapdeck_engine::RATE;
+use yapdeck_stretch::{Pace, Pitch};
 
 const WAVE_FORMAT_IEEE_FLOAT: u16 = 3;
 
@@ -46,6 +48,11 @@ pub enum Order {
     Play(Option<Producer<[f32; 2]>>),
     /// What it goes through before, one chain for each ear.
     Effect(Option<Box<[Chain; 2]>>),
+    /// A setting of one of the effects.
+    Param(usize, String, f32),
+    Enabled(usize, bool),
+    /// Speed and semitones.
+    Pace(f32, f32),
 }
 
 pub struct Capture {
@@ -71,6 +78,8 @@ impl Capture {
             share: None,
             play: None,
             effect: None,
+            leaving: None,
+            pace: None,
             left: Vec::new(),
             right: Vec::new(),
         };
@@ -119,6 +128,9 @@ impl Drop for Capture {
     }
 }
 
+/// The effects before the last change, or none if there were none.
+type Leaving = Option<Box<[Chain; 2]>>;
+
 struct Outgoing {
     inbox: Receiver<Order>,
     volume: Arc<AtomicU32>,
@@ -129,6 +141,10 @@ struct Outgoing {
     share: Option<Producer<f32>>,
     play: Option<Producer<[f32; 2]>>,
     effect: Option<Box<[Chain; 2]>>,
+    /// What it went through until now, while the next packet goes from one to the other.
+    leaving: Option<Leaving>,
+    /// Made when it is first needed, as it takes a few megabytes.
+    pace: Option<Box<Pace>>,
     left: Vec<f32>,
     right: Vec<f32>,
 }
@@ -143,7 +159,31 @@ impl Outgoing {
             match order {
                 Order::Share(ring) => self.share = ring,
                 Order::Play(ring) => self.play = ring,
-                Order::Effect(chains) => self.effect = chains,
+                Order::Effect(chains) => {
+                    let before = std::mem::replace(&mut self.effect, chains);
+                    self.leaving.get_or_insert(before);
+                }
+                Order::Param(effect, id, value) => {
+                    for chain in self.effect.iter_mut().flat_map(|chains| chains.iter_mut()) {
+                        chain.set_param(effect, &id, value);
+                    }
+                }
+                Order::Enabled(effect, on) => {
+                    for chain in self.effect.iter_mut().flat_map(|chains| chains.iter_mut()) {
+                        chain.set_enabled(effect, on);
+                    }
+                }
+                Order::Pace(speed, semitones) => {
+                    let pace = &mut self.pace;
+                    if pace.is_some() || speed != 1.0 || semitones != 0.0 {
+                        let pace = pace.get_or_insert_with(|| Box::new(Pace::new(RATE as f32)));
+                        let pitch = Pitch {
+                            semitones,
+                            keep_formants: false,
+                        };
+                        pace.set(speed, pitch);
+                    }
+                }
             }
         }
         let peak = |samples: &[f32]| samples.iter().fold(0.0f32, |peak, s| peak.max(s.abs()));
@@ -161,11 +201,28 @@ impl Outgoing {
                 *sample *= from + step * at as f32;
             }
         }
-        if let Some(chains) = &mut self.effect {
-            let [left, right] = &mut **chains;
-            left.process(&mut self.left);
-            right.process(&mut self.right);
+        if let Some(pace) = &mut self.pace {
+            pace.process(&mut self.left, &mut self.right);
+            if pace.is_off() {
+                self.pace = None;
+            }
         }
+        let old = self.leaving.take().map(|mut chains| {
+            let mut old = [self.left.clone(), self.right.clone()];
+            go_through(&mut chains, &mut old);
+            old
+        });
+        let mut now = [take(&mut self.left), take(&mut self.right)];
+        go_through(&mut self.effect, &mut now);
+        if let Some(old) = old {
+            for (now, old) in now.iter_mut().zip(old) {
+                let length = now.len() as f32;
+                for (at, (now, old)) in now.iter_mut().zip(old).enumerate() {
+                    *now += (old - *now) * (1.0 - at as f32 / length);
+                }
+            }
+        }
+        [self.left, self.right] = now;
         for (left, right) in self.left.iter().zip(&self.right) {
             // Full only while nobody listens, and then nothing is lost.
             if let Some(ring) = &mut self.share {
@@ -174,6 +231,14 @@ impl Outgoing {
             if let Some(ring) = &mut self.play {
                 let _ = ring.push([*left, *right]);
             }
+        }
+    }
+}
+
+fn go_through(chains: &mut Option<Box<[Chain; 2]>>, sides: &mut [Vec<f32>; 2]) {
+    if let Some(chains) = chains {
+        for (chain, side) in chains.iter_mut().zip(sides) {
+            chain.process(side);
         }
     }
 }

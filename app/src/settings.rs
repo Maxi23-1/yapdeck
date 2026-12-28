@@ -6,6 +6,7 @@ use crate::{
     gain,
     model::{NoiseFilter, Route, Settings},
     patch::{patched, Patch},
+    paths::is_portable,
     playback::sound_gain,
     remote::Topic,
     store::Document,
@@ -15,7 +16,7 @@ use crate::{
 use tauri_plugin_autostart::ManagerExt;
 use yapdeck_engine::{NoiseMode, NoiseSettings};
 
-fn hotkeys(settings: &Settings) -> (bool, [&Option<String>; 9]) {
+fn hotkeys(settings: &Settings) -> (bool, [&Option<String>; 12]) {
     (
         settings.hotkeys_enabled,
         [
@@ -28,6 +29,9 @@ fn hotkeys(settings: &Settings) -> (bool, [&Option<String>; 9]) {
             &settings.mute_sounds_key,
             &settings.mute_mic_key,
             &settings.show_key,
+            &settings.queue_next_key,
+            &settings.queue_previous_key,
+            &settings.queue_pause_key,
         ],
     )
 }
@@ -110,6 +114,15 @@ impl App {
         new
     }
 
+    /// A portable version may have been moved since it was told to start with the computer. Leaves
+    /// alone what was switched off in the settings of the system.
+    pub fn follow_portable_program(&self) {
+        let entry = self.handle.autolaunch();
+        if is_portable() && self.settings().autostart && entry.is_enabled().unwrap_or(false) {
+            self.set_autostart(true);
+        }
+    }
+
     fn set_autostart(&self, on: bool) {
         let entry = self.handle.autolaunch();
         let result = if on { entry.enable() } else { entry.disable() };
@@ -118,6 +131,7 @@ impl App {
 
     pub fn apply_audio_settings(&self) {
         self.engine.apply(self.engine_settings());
+        self.refresh_dj_level();
     }
 
     fn engine_settings(&self) -> yapdeck_engine::Settings {

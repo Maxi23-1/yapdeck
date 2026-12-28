@@ -1,7 +1,7 @@
 use super::{slowly, Yapdeck};
 use crate::{
     error::{AppError, Result},
-    model::Voice,
+    model::{Quick, Voice},
     util::{lock, Id},
 };
 use serde::Deserialize;
@@ -37,6 +37,18 @@ pub fn set_effect_enabled(app: Yapdeck, effect: usize, on: bool) {
 #[command]
 pub fn set_chain(app: Yapdeck, chain: Vec<EffectConfig>) {
     app.set_chain(chain);
+}
+
+/// The controls above the gallery. Called for every step of a slider.
+#[command]
+pub fn set_quick(app: Yapdeck, quick: Quick) {
+    app.set_quick(quick);
+}
+
+/// Makes a new voice out of this one and the controls, which go back to doing nothing.
+#[command]
+pub fn keep_quick(app: Yapdeck, voice: Voice) -> Result<Voice> {
+    app.keep_quick(voice)
 }
 
 #[command]

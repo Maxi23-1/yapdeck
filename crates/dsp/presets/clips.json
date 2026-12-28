@@ -262,6 +262,28 @@
     }
   },
   {
+    "id": "upside-down",
+    "name": "Upside Down",
+    "about": "High is low, low is high, nobody is fine.",
+    "edit": {
+      "effects": [
+        { "kind": "invert", "params": {} }
+      ]
+    }
+  },
+  {
+    "id": "alien-radio",
+    "name": "Alien Radio",
+    "about": "The signal came from behind the moon.",
+    "edit": {
+      "effects": [
+        { "kind": "invert", "params": { "what": 0, "mirror": 4200, "mix": 75 } },
+        { "kind": "phaser", "params": { "rate": 0.3, "depth": 80, "feedback": 45, "mix": 40 } },
+        { "kind": "echo", "params": { "time": 230, "feedback": 38, "tone": 3500, "mix": 26 } }
+      ]
+    }
+  },
+  {
     "id": "stadium",
     "name": "Stadium",
     "about": "Fifty thousand people heard that.",

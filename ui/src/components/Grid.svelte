@@ -7,6 +7,7 @@
     minWidth,
     height,
     gap = 12,
+    room = 0,
     item,
     header,
   }: {
@@ -14,6 +15,8 @@
     minWidth: number;
     height: number;
     gap?: number;
+    /** Kept free below the last row, for something that floats there. */
+    room?: number;
     item: Snippet<[T, number]>;
     /** Scrolls along, above the first row. */
     header?: Snippet;
@@ -32,7 +35,7 @@
   const shown = $derived(items.slice(first * columns, last * columns));
 </script>
 
-<div class="scroller" bind:clientHeight={view} onscroll={(event) => (top = event.currentTarget.scrollTop)}>
+<div class="scroller" style:padding-bottom="{24 + room}px" bind:clientHeight={view} onscroll={(event) => (top = event.currentTarget.scrollTop)}>
   <div bind:clientHeight={head}>{@render header?.()}</div>
   <div class="sizer" bind:clientWidth={width} style:height="{Math.max(0, rows * step - gap)}px">
     <div
@@ -54,7 +57,7 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 4px 24px 24px;
+    padding: 4px 24px 0;
     scrollbar-gutter: stable;
   }
   .sizer {

@@ -5,6 +5,7 @@
 //! always usable, and updating never touches files that are in use.
 
 mod install;
+pub(crate) mod stems;
 pub(crate) mod strong;
 mod system;
 

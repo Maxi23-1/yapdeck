@@ -1,6 +1,7 @@
 use crate::{
     app::{self, App},
     error::{AppError, Result},
+    paths::is_portable,
     util::lock,
 };
 use serde::Serialize;
@@ -10,6 +11,8 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 
 /// Stands in `tauri.conf.json` until releases are signed.
 const NO_KEY: &str = "REPLACE_WITH_UPDATER_PUBLIC_KEY";
+/// Where the portable version sends the user, because there the installer would make a second Yapdeck.
+const DOWNLOADS: &str = "https://github.com/Maxi23-1/yapdeck/releases/latest";
 const FIRST_LOOK: Duration = Duration::from_secs(20);
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 
@@ -69,6 +72,9 @@ pub async fn check(handle: &AppHandle) -> Result<Option<Available>> {
 }
 
 pub async fn install(handle: &AppHandle) -> Result<()> {
+    if is_portable() {
+        return tauri_plugin_opener::open_url(DOWNLOADS, None::<&str>).map_err(AppError::other);
+    }
     let update = find(handle).await?.ok_or_else(AppError::not_found)?;
     let mut done = 0;
     let progress = |more: usize, total: Option<u64>| {

@@ -37,8 +37,8 @@ register! {
     pitch, autotune, melody, harmonizer, octaver, robot, vibrato,
     vocoder, whisper, growl,
     eq, radio, exciter, wah, resonator,
-    distortion, crusher, ringmod, dropout,
-    tremolo, chorus, flanger, phaser, tape, stutter, backwards,
+    distortion, crusher, ringmod, invert, dropout,
+    tremolo, chorus, flanger, phaser, tape, tempo, stutter, backwards,
     reverb, echo,
     ambience,
 }

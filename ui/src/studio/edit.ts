@@ -1,7 +1,7 @@
 // What can be done to clips. Nothing here changes what it is given: every function returns new
 // objects and keeps the untouched ones, so that a step of undo costs next to nothing.
 
-import type { Clip, Id, Project, Track } from "../lib/api";
+import type { Clip, Id, Line, Project, Track } from "../lib/api";
 
 /** Shortest clip, in seconds. */
 export const LEAST = 0.01;
@@ -28,13 +28,18 @@ export function newTrack(color: number, clips: Clip[] = [], name = ""): Track {
 export function newClip(media: { id: Id; name: string; duration: number }, start: number): Clip {
   return {
     id: newId(), name: media.name, media: media.id, start: whole(start), length: media.duration, from: 0,
-    speed: 1, pitch: 0, reverse: false, gain: 1, fadeIn: 0, fadeOut: 0, points: [], effects: [],
+    speed: 1, pitch: 0, reverse: false, gain: 1, fadeIn: 0, fadeOut: 0, points: [], sweep: [], bass: [], effects: [],
   };
 }
 
-/** The volume line, `at` seconds after the start of the clip. */
-export function lineAt(points: Clip["points"], at: number): number {
-  if (!points.length) return 1;
+/** The lines that can be drawn over a clip, and what each of them means as long as it is empty. */
+export const LINES = { points: 1, sweep: 0, bass: 1 } as const;
+export type LineName = keyof typeof LINES;
+const NAMES = Object.keys(LINES) as LineName[];
+
+/** The value of a line, `at` seconds after the start of the clip. */
+export function lineAt(points: Line, at: number, rest = 1): number {
+  if (!points.length) return rest;
   const next = points.findIndex((point) => point[0] > at);
   if (next === 0) return points[0][1];
   if (next < 0) return points[points.length - 1][1];
@@ -59,20 +64,26 @@ export const sourceAt = (clip: Clip, at: number) => clip.from + (clip.reverse ? 
 /** The stretch of the recording that a clip shows. */
 export const stretchOf = (clip: Clip): [number, number] => [clip.from, clip.from + clip.length * clip.speed];
 
+const eachLine = (clip: Clip, change: (line: Line, name: LineName) => Line) =>
+  Object.fromEntries(NAMES.map((name) => [name, change(clip[name], name)])) as Pick<Clip, LineName>;
+
 /**
  * Only what is heard between `a` and `b`, seconds after the start of the clip. Both may lie outside
  * of it, to bring back what was trimmed before.
  */
 export function slice(clip: Clip, a: number, b: number): Clip {
   const length = b - a;
-  const inner = clip.points.filter(([at]) => at > a + CLOSE && at < b - CLOSE).map(([at, level]): [number, number] => [at - a, level]);
-  const points: Clip["points"] = clip.points.length ? [[0, lineAt(clip.points, a)], ...inner, [length, lineAt(clip.points, b)]] : [];
+  const cut = (line: Line): Line => {
+    if (!line.length) return line;
+    const inner = line.filter(([at]) => at > a + CLOSE && at < b - CLOSE).map(([at, value]): [number, number] => [at - a, value]);
+    return [[0, lineAt(line, a)], ...inner, [length, lineAt(line, b)]];
+  };
   return {
     ...clip,
+    ...eachLine(clip, cut),
     start: clip.start + a,
     length,
     from: Math.max(0, clip.reverse ? clip.from + (clip.length - b) * clip.speed : clip.from + a * clip.speed),
-    points,
     fadeIn: a <= CLOSE ? Math.min(clip.fadeIn, length) : 0,
     fadeOut: b >= clip.length - CLOSE ? Math.min(clip.fadeOut, length) : 0,
   };
@@ -89,6 +100,13 @@ export function trim(clip: Clip, start: number, end: number, duration: number): 
   const last = Math.max(b, first + LEAST);
   const next = slice(clip, first, last);
   return { ...next, fadeIn: Math.min(clip.fadeIn, next.length), fadeOut: Math.min(clip.fadeOut, next.length) };
+}
+
+/** For when a recording turns out to be longer or shorter than it seemed. Clips up to its end follow. */
+export function remeasure(clip: Clip, before: number, now: number): Clip {
+  const end = clip.from + clip.length * clip.speed;
+  if (end < Math.min(before, now) - 0.001) return clip;
+  return { ...clip, length: Math.max(LEAST, whole((now - clip.from) / clip.speed)) };
 }
 
 /** Cuts clips in two at a moment. The first half keeps its id. */
@@ -144,7 +162,7 @@ export function withSpeed(track: Track, ids: Set<Id>, speed: (clip: Clip) => num
     return {
       ...clip, start, length, speed: next,
       fadeIn: Math.min(clip.fadeIn, length), fadeOut: Math.min(clip.fadeOut, length),
-      points: clip.points.map(([at, level]): [number, number] => [at * factor, level]),
+      ...eachLine(clip, (line) => line.map(([at, value]): [number, number] => [at * factor, value])),
     };
   });
   return { ...track, clips };
@@ -204,8 +222,8 @@ export function unblend(clips: Clip[], ids: Set<Id>): Clip[] {
 
 /** Whether `next` goes on exactly where `clip` stops, and sounds the same. */
 function continues(clip: Clip, next: Clip): boolean {
-  const { id: a, start: b, length: c, from: d, fadeIn: e, fadeOut: f, points: g, ...one } = clip;
-  const { id: h, start: i, length: j, from: k, fadeIn: l, fadeOut: m, points: n, ...two } = next;
+  const { id: a, start: b, length: c, from: d, fadeIn: e, fadeOut: f, points: g, sweep: o, bass: p, ...one } = clip;
+  const { id: h, start: i, length: j, from: k, fadeIn: l, fadeOut: m, points: n, sweep: q, bass: r, ...two } = next;
   const [from, to] = clip.reverse ? [clip.from, next.from + next.length * next.speed] : [clip.from + clip.length * clip.speed, next.from];
   return Math.abs(endOf(clip) - next.start) < CLOSE && Math.abs(from - to) < CLOSE && !f && !l && JSON.stringify(one) === JSON.stringify(two);
 }
@@ -219,11 +237,14 @@ export function join(clips: Clip[], ids: Set<Id>): Clip[] {
       result.push(clip);
       continue;
     }
-    const points = last.points.length || clip.points.length
-      ? [...(last.points.length ? last.points : [[0, 1] as [number, number]]), ...clip.points.map(([at, level]): [number, number] => [at + last.length, level])]
-      : [];
+    const lines = eachLine(clip, (line, name) => {
+      if (!last[name].length && !line.length) return line;
+      const rest = LINES[name];
+      const [before, after]: Line[] = [last[name].length ? last[name] : [[0, rest], [last.length, rest]], line.length ? line : [[0, rest]]];
+      return [...before, ...after.map(([at, value]): [number, number] => [at + last.length, value])];
+    });
     result[result.length - 1] = {
-      ...last, length: last.length + clip.length, from: clip.reverse ? clip.from : last.from, fadeOut: clip.fadeOut, points,
+      ...last, ...lines, length: last.length + clip.length, from: clip.reverse ? clip.from : last.from, fadeOut: clip.fadeOut,
     };
   }
   return result;

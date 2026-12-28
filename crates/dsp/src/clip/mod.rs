@@ -182,6 +182,7 @@ pub fn tail_seconds(effects: &[EffectConfig]) -> f32 {
             let repeats = 1.0 + 0.001f32.ln() / feedback.ln();
             parameter(effect, "time") / 1000.0 * repeats
         }
+        "tempo" => parameter(effect, "wait") + 0.3,
         "resonator" | "backwards" | "stutter" | "tape" => 1.0,
         _ => 0.15,
     };

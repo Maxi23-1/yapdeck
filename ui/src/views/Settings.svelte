@@ -48,6 +48,9 @@
     ["randomKey", "keys.random"],
     ["muteSoundsKey", "keys.mute"],
     ["muteMicKey", "keys.muteMic"],
+    ["queuePauseKey", "keys.queuePause"],
+    ["queueNextKey", "keys.queueNext"],
+    ["queuePreviousKey", "keys.queuePrevious"],
     ["showKey", "keys.show"],
   ];
 
@@ -263,6 +266,10 @@
         <div class="setting">
           <div class="grow"><strong>{t("app.tour")}</strong></div>
           <button class="btn small" onclick={() => save({ onboarded: false })}>{t("app.showTour")}</button>
+        </div>
+        <div class="setting">
+          <div class="grow"><strong>{t("app.tips")}</strong><p class="dim">{t("app.tipsAbout")}</p></div>
+          <button class="btn small" disabled={!s.seen.length} onclick={() => save({ seen: [] }).then(() => toast(t("app.tipsBack")))}>{t("app.showTour")}</button>
         </div>
       {:else if app.settingsSection === "games"}
         <h1>{t("settings.games")}</h1>

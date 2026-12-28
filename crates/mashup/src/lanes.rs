@@ -1,0 +1,675 @@
+//! Turns the cells of an arrangement into lanes: what plays from where to where, how loud, and
+//! what is taken out of it.
+
+use crate::{
+    arrange::{Backing, Cell},
+    cast::{Cast, Stage},
+    plan::{mood, Clip, Curve, Kind, Lane, Stem, Way, LEVEL},
+    pulse::Pulse,
+    study::{db, BASS, DRUMS, REST, VOICE},
+    view::View,
+    wish::Taste,
+};
+
+/// Level between two lines, in decibels.
+pub const CLOSED: f32 = -60.0;
+/// Level of what is not there at all.
+pub const OFF: f32 = -90.0;
+/// Seconds before a bar line in which one piece of music gives way to another.
+const JOIN: f64 = 0.012;
+/// Beats in which the chords of one song rise out of those of another, or sink into them.
+const BLEND: f64 = 2.0;
+/// Lines closer than this, in seconds, are one long breath that was only cut in two.
+const TOUCH: f64 = 0.12;
+
+/// A curve that is moved up or down by so many decibels from each of these beats on.
+fn with_steps(curve: &Curve, steps: &[(f64, f32)]) -> Curve {
+    /// Beats that a step takes.
+    const WIDTH: f64 = 0.02;
+    let value = |at: f64| {
+        let next = curve.partition_point(|point| point.0 <= at);
+        match (next.checked_sub(1).map(|n| curve[n]), curve.get(next)) {
+            (Some(a), Some(b)) => a.1 + (b.1 - a.1) * ((at - a.0) / (b.0 - a.0)) as f32,
+            (Some(a), None) => a.1,
+            (None, first) => first.map_or(0.0, |first| first.1),
+        }
+    };
+    let moved = |at: f64| {
+        let step = steps.partition_point(|step| step.0 <= at);
+        steps.get(step.saturating_sub(1)).map_or(0.0, |step| step.1)
+    };
+    let mut points: Vec<(f64, f32)> = curve.clone();
+    for (at, _) in steps.iter().skip(1) {
+        points.extend([at - WIDTH, *at].map(|at| (at, value(at))));
+    }
+    points.sort_by(|a, b| a.0.total_cmp(&b.0));
+    points
+        .into_iter()
+        .map(|(at, level)| {
+            // What is closed stays closed.
+            let by = if level > CLOSED + 10.0 {
+                moved(at)
+            } else {
+                0.0
+            };
+            (at, level + by)
+        })
+        .collect()
+}
+
+/// Whether there are drums in such a section.
+pub fn has_drums(kind: Kind) -> bool {
+    !matches!(kind, Kind::Break | Kind::Tease)
+}
+
+/// A section, by its first cell and the one after its last.
+#[derive(Clone, Copy, Debug)]
+pub struct Span {
+    pub first: usize,
+    pub last: usize,
+    pub kind: Kind,
+    /// Beats.
+    pub from: f64,
+    pub to: f64,
+    /// Whether it lands with all its weight.
+    pub hits: bool,
+    /// Beats of silence that it holds before the next one lands.
+    pub breath: f64,
+}
+
+/// Turns cells into lanes.
+pub struct Lanes<'a> {
+    pub stage: &'a Stage<'a>,
+    pub cast: &'a Cast,
+    pub taste: &'a Taste,
+    pub cells: &'a [Cell],
+    /// Beat at which each cell begins, and the end.
+    pub starts: Vec<f64>,
+    pub spans: Vec<Span>,
+    pub pulse: Pulse,
+}
+
+impl<'a> Lanes<'a> {
+    pub fn new(stage: &'a Stage<'a>, cast: &'a Cast, taste: &'a Taste, cells: &'a [Cell]) -> Self {
+        let mut starts = vec![0.0];
+        for cell in cells {
+            starts.push(starts[starts.len() - 1] + cell.slot.bars as f64 * 4.0);
+        }
+        let mut spans: Vec<Span> = Vec::new();
+        for (n, cell) in cells.iter().enumerate() {
+            let slot = &cell.slot;
+            match spans.last_mut() {
+                Some(span) if cells[span.first].slot.section == slot.section => {
+                    span.last = n + 1;
+                    span.to = starts[n + 1];
+                }
+                last => {
+                    let built = last.is_some_and(|last| last.kind == Kind::Build);
+                    spans.push(Span {
+                        first: n,
+                        last: n + 1,
+                        kind: slot.kind,
+                        from: starts[n],
+                        to: starts[n + 1],
+                        hits: slot.kind == Kind::Drop
+                            || built && matches!(slot.kind, Kind::Final | Kind::Chorus),
+                        breath: 0.0,
+                    });
+                }
+            }
+        }
+        for n in 1..spans.len() {
+            if spans[n].hits {
+                let is_long = taste.effects > 0.85 && spans[n - 1].to - spans[n - 1].from > 30.0;
+                spans[n - 1].breath = if is_long { 2.0 } else { 1.0 };
+            }
+        }
+        let mut tempo: Vec<(f64, f64)> = Vec::new();
+        for (cell, start) in cells.iter().zip(&starts) {
+            let bpm = cast.acts[cell.slot.act].bpm;
+            if tempo.last().is_none_or(|last| last.1 != bpm) {
+                tempo.push((*start, bpm));
+            }
+        }
+        Self {
+            stage,
+            cast,
+            taste,
+            cells,
+            starts,
+            spans,
+            pulse: Pulse::new(&tempo),
+        }
+    }
+
+    pub fn end(&self) -> f64 {
+        self.starts[self.starts.len() - 1]
+    }
+
+    /// Everything ends with one last hit instead of getting quieter.
+    pub fn ends_hard(&self) -> bool {
+        self.taste.energy > 0.6
+    }
+
+    pub fn view(&self, player: usize) -> &View<'_> {
+        &self.stage.players[player].view
+    }
+
+    /// Seconds, as beats at some place.
+    pub fn beats(&self, seconds: f64, at: f64) -> f64 {
+        seconds / self.pulse.length(at)
+    }
+
+    pub fn span_at(&self, beat: f64) -> usize {
+        self.spans.partition_point(|span| span.from <= beat).max(1) - 1
+    }
+
+    /// Which player and bar a part of the music comes from in a cell, if it plays.
+    pub fn source(&self, cell: &Cell, part: usize) -> Option<(usize, usize)> {
+        let slot = &cell.slot;
+        let music = (slot.music, cell.music);
+        if !has_drums(slot.kind) && part != REST {
+            return None;
+        }
+        // The melody that takes the place of a voice needs the room.
+        let instrumental = slot.voice.is_some_and(|voice| !self.view(voice).sings);
+        match (cell.backing, part) {
+            (_, DRUMS) => Some((slot.drums, cell.drums)),
+            // It plays on its own, with everything it has.
+            (Backing::Full, REST) if instrumental && slot.voice == Some(slot.music) => None,
+            (backing, REST)
+                if instrumental && (has_drums(slot.kind) || backing == Backing::Own) =>
+            {
+                None
+            }
+            (Backing::Own, _) => slot.voice.map(|voice| (voice, cell.voice)),
+            (Backing::Bass, REST) => None,
+            _ => Some(music),
+        }
+    }
+
+    /// How strong some parts of the music are in a cell.
+    fn power_of(&self, cell: &Cell, parts: &[usize]) -> f32 {
+        let of = |part: &usize| {
+            let (player, bar) = self.source(cell, *part)?;
+            let view = self.view(player);
+            let loud = view.loudness(bar..bar + cell.slot.bars, &[*part]);
+            Some(10f32.powf((loud + LEVEL - view.loud) / 10.0))
+        };
+        parts.iter().filter_map(of).sum()
+    }
+
+    /// The same for all the music of a section.
+    fn power(&self, span: usize) -> f32 {
+        let span = &self.spans[span];
+        let (mut power, mut bars) = (0.0, 0.0);
+        for cell in &self.cells[span.first..span.last] {
+            let count = cell.slot.bars as f32;
+            power += self.power_of(cell, &[DRUMS, BASS, REST]) * count;
+            bars += count;
+        }
+        power / f32::max(bars, 1.0)
+    }
+
+    /// Decibels for the bass and the chords of a cell, so that nothing sinks or jumps when the music
+    /// changes hands within a section.
+    fn trim(&self, cell: usize) -> f32 {
+        const MOST: f32 = 5.0;
+        let span = self.span_at(self.starts[cell] + 0.5);
+        let cell = &self.cells[cell];
+        let ground = self.power_of(cell, &[BASS, REST]);
+        if ground < 1e-7 {
+            return 0.0;
+        }
+        let wanted = (self.power(span) - self.power_of(cell, &[DRUMS])).max(ground * 0.1);
+        (db(wanted / ground) * 0.85).clamp(-MOST, MOST)
+    }
+
+    /// Decibels that bring the music of a section to its level, and that level.
+    fn level(&self, span: usize) -> (f32, f32) {
+        let target = LEVEL + mood(self.spans[span].kind);
+        let is = 10.0 * self.power(span).max(1e-7).log10();
+        // A quiet passage stays a little quieter: that is what it is for.
+        let by = ((target - is) * 0.85).clamp(-9.0, 8.0);
+        (by, is + by)
+    }
+
+    /// Runs of cells in which something goes on without a jump: first cell, the one after the last,
+    /// and the bar it starts with.
+    fn runs(&self, at: impl Fn(&Cell) -> Option<usize>) -> Vec<(usize, usize, usize)> {
+        let mut runs: Vec<(usize, usize, usize)> = Vec::new();
+        for (n, cell) in self.cells.iter().enumerate() {
+            let Some(bar) = at(cell) else { continue };
+            let played = |run: &(usize, usize, usize)| {
+                let cells = self.cells[run.0..run.1].iter();
+                cells.map(|cell| cell.slot.bars).sum::<usize>()
+            };
+            match runs.last_mut() {
+                Some(run) if run.1 == n && run.2 + played(run) == bar => run.1 = n + 1,
+                _ => runs.push((n, n + 1, bar)),
+            }
+        }
+        runs
+    }
+
+    /// Beats before and after the start of a cell in which chords come and go slowly. Nothing if it
+    /// begins with a hit.
+    fn blend(&self, cell: usize) -> f64 {
+        if !self.taste.is_woven() || cell == 0 || cell >= self.cells.len() {
+            return 0.0;
+        }
+        let span = self.span_at(self.starts[cell] + 0.5);
+        let is_sharp = self.spans[span].first == cell
+            && (self.spans[span].hits || span > 0 && self.spans[span - 1].breath > 0.0);
+        if is_sharp {
+            0.0
+        } else {
+            BLEND
+        }
+    }
+
+    /// The drums, the bass or the chords of a player, wherever they are used.
+    pub fn music(&self, player: usize, part: usize) -> Option<Lane> {
+        let view = self.view(player);
+        let from = |cell: &Cell| self.source(cell, part).filter(|x| x.0 == player);
+        let mut clips = Vec::new();
+        for (first, last, bar) in self.runs(|cell| from(cell).map(|x| x.1)) {
+            let (at, end) = (self.starts[first], self.starts[last]);
+            let join = self.beats(JOIN, at);
+            // Chords may ring on for a moment if nothing takes their place.
+            let next = self
+                .cells
+                .get(last)
+                .and_then(|cell| self.source(cell, part));
+            let rings = if next.is_none() && part != BASS {
+                self.beats(0.25, end)
+            } else {
+                0.0
+            };
+            // Its own chords, but from another place, would only be a mess on top of each other.
+            let whose = |cell: Option<&Cell>| {
+                let source = cell.and_then(|cell| self.source(cell, part));
+                source.map(|source| source.0)
+            };
+            let before = whose(first.checked_sub(1).map(|n| &self.cells[n]));
+            let (enters, leaves) = if part == REST {
+                let enters = if before == Some(player) {
+                    0.0
+                } else {
+                    self.blend(first)
+                };
+                let leaves = if whose(self.cells.get(last)) == Some(player) {
+                    0.0
+                } else {
+                    self.blend(last)
+                };
+                (enters, leaves)
+            } else {
+                (0.0, 0.0)
+            };
+            let lead = if first == 0 { 0.0 } else { enters.max(join) };
+            let rings = rings.max(leaves);
+            clips.push(Clip {
+                from: view.bar_beat(bar) - lead,
+                at: at - lead,
+                beats: end - at + lead + rings,
+                // It is there when the bar begins, and only then the other one goes.
+                fade_in: lead,
+                fade_out: rings.max(join),
+                way: Way::Tied,
+            });
+        }
+        if clips.is_empty() {
+            return None;
+        }
+
+        let own = LEVEL - view.loud;
+        let mut gain: Curve = Vec::new();
+        let mut low_cut: Curve = vec![(0.0, 20.0)];
+        // Calm music has no sharp edges.
+        let top = match (part, self.taste.energy) {
+            (DRUMS, energy) if energy < 0.35 => 6500.0,
+            (REST, energy) if energy < 0.35 => 11_000.0,
+            _ => 20_000.0,
+        };
+        let softer = if part == DRUMS && self.taste.energy < 0.35 {
+            -3.0
+        } else {
+            0.0
+        };
+        let mut high_cut: Curve = vec![(0.0, top)];
+        for (n, span) in self.spans.iter().enumerate() {
+            let (start, end) = (span.from, span.to);
+            let quick = self.beats(0.008, start);
+            let mut level = own + self.level(n).0 + softer;
+            let share = [0.0, 0.5, 0.0, 1.0][part];
+            for cell in &self.cells[span.first..span.last] {
+                if let Some(voice) = cell.slot.voice.filter(|_| share > 0.0) {
+                    level -= self.balance(n, voice).1 * share;
+                    break;
+                }
+            }
+            let set = |curve: &mut Curve, at: f64, value: f32| {
+                let last = curve.last().map_or(value, |x| x.1);
+                curve.push(((at - quick * 1.5).max(0.0), last));
+                curve.push(((at - quick * 0.5).max(0.0), value));
+            };
+            set(&mut gain, start, level);
+            let long = end - start;
+            match span.kind {
+                Kind::Intro => {
+                    // It opens up, and the bass waits for the second half.
+                    let open = (long / 2.0).max(8.0);
+                    high_cut = vec![(0.0, 350.0), (open, 9000.0f32.min(top)), (open + 2.0, top)];
+                    if part == BASS && start == 0.0 {
+                        gain = vec![(0.0, OFF), (open - 0.05, OFF), (open, level)];
+                    }
+                }
+                Kind::Tease => {
+                    high_cut = vec![(0.0, 900.0), (long - 4.0, 2500.0), (long, top)];
+                }
+                Kind::Build => {
+                    let rise = end - long.min(32.0);
+                    let edge = if part == DRUMS { 260.0 } else { 480.0 };
+                    if part == BASS {
+                        // The longer it takes, the later the bass goes.
+                        set(&mut gain, end - long.min(16.0), OFF);
+                    } else {
+                        low_cut.push((rise, 20.0));
+                        low_cut.push((end - 1.0, edge));
+                        low_cut.push((end - quick, edge));
+                        low_cut.push((end, 20.0));
+                    }
+                }
+                Kind::Outro if self.ends_hard() => {}
+                Kind::Outro => {
+                    let half = start + long / 2.0;
+                    if part == REST {
+                        high_cut.push((half, top));
+                        high_cut.push((end, 500.0));
+                        gain.push((end - 4.0, level));
+                        gain.push((end, -60.0));
+                    } else {
+                        let late = if long > 16.0 { long / 4.0 } else { 0.0 };
+                        set(&mut gain, half + late, OFF);
+                    }
+                }
+                _ => {}
+            }
+            // Everything holds its breath before it hits.
+            if span.breath > 0.0 {
+                set(&mut gain, end - span.breath, OFF);
+            }
+        }
+        if part != DRUMS && self.taste.is_woven() {
+            // Whoever takes over has its own level from the first moment, and keeps it while it fades.
+            let mut steps = Vec::new();
+            for (n, cell) in self.cells.iter().enumerate() {
+                if from(cell).is_some() {
+                    let goes_on = n > 0 && from(&self.cells[n - 1]).is_some();
+                    let early = if goes_on { 0.0 } else { self.blend(n) + 0.1 };
+                    steps.push((self.starts[n] - early, self.trim(n)));
+                }
+            }
+            gain = with_steps(&gain, &steps);
+        }
+        Some(Lane {
+            stem: [Stem::Voice, Stem::Drums, Stem::Bass, Stem::Rest][part],
+            clips,
+            gain,
+            low_cut,
+            high_cut,
+            duck: match part {
+                REST => 1.0,
+                DRUMS => 0.6,
+                _ => 0.0,
+            },
+            ..self.lane(player)
+        })
+    }
+
+    /// An empty lane of a player.
+    pub fn lane(&self, player: usize) -> Lane {
+        Lane {
+            song: self.stage.players[player].song,
+            times: self.view(player).times,
+            stem: Stem::Voice,
+            lead: false,
+            guest: false,
+            tune: 0.0,
+            wide: vec![(0.0, 0.0)],
+            clips: Vec::new(),
+            gain: Vec::new(),
+            low_cut: vec![(0.0, 105.0)],
+            high_cut: vec![(0.0, 20_000.0)],
+            duck: 0.0,
+        }
+    }
+
+    /// How loud whoever carries the melody of a section should be, in LUFS.
+    pub fn stand(&self, span: usize) -> f32 {
+        let kind = self.spans[span].kind;
+        // Where hardly anything else plays, the voice has to carry the moment by itself.
+        self.level(span).1.max(LEVEL + mood(kind) - 2.0) + above(kind)
+    }
+
+    /// How loud the voice has to be over the music of a section, in LUFS, and how many decibels the
+    /// chords have to give in so that words are heard.
+    pub fn balance(&self, span: usize, player: usize) -> (f32, f32) {
+        let gain = self.level(span).0;
+        let mut wanted = self.stand(span);
+        let cells = &self.cells[self.spans[span].first..self.spans[span].last];
+        // Words live between 1 and 4 kHz. There the voice has to win against the chords.
+        let (mut voice, mut chords, mut loud) = (1e-9, 1e-9, 1e-9);
+        let lead = self.view(player).lead();
+        for cell in cells.iter().filter(|cell| cell.slot.voice == Some(player)) {
+            for n in 0..cell.slot.bars {
+                let bar = &self.view(player).bars[cell.voice + n];
+                voice += bar.band[lead][2];
+                loud += bar.loud[lead];
+                for part in [REST, DRUMS] {
+                    if let Some((player, from)) = self.source(cell, part) {
+                        let view = self.view(player);
+                        let share = if part == REST { 1.0 } else { 0.8 };
+                        let own = 10f32.powf((LEVEL - view.loud + gain) / 10.0);
+                        let bar = view.bars.get(from + n);
+                        chords += bar.map_or(0.0, |bar| bar.band[part][2]) * own * share;
+                    }
+                }
+            }
+        }
+        // What the voice will have there once it is as loud as wanted, against ducked chords.
+        let presence = db(voice / loud) + wanted + 0.691;
+        let short = db(chords) - 3.0 + 3.0 - presence;
+        wanted += short.clamp(-2.0, 4.0);
+        (wanted, (short - 4.0).clamp(0.0, 3.0))
+    }
+
+    /// The melody of a player: its voice, line by line, or an instrument.
+    pub fn voice(&self, player: usize) -> Option<Lane> {
+        let view = self.view(player);
+        let runs = self.runs(|cell| (cell.slot.voice == Some(player)).then_some(cell.voice));
+        if runs.is_empty() {
+            return None;
+        }
+        let mut clips = Vec::new();
+        let mut gain: Curve = Vec::new();
+        for (first, last, bar) in runs {
+            let (at, end) = (self.starts[first], self.starts[last]);
+            let bars = ((end - at) / 4.0).round() as usize;
+            let shift = at - view.bar_beat(bar);
+            if !view.sings {
+                // An instrument takes the place of the singer.
+                let join = self.beats(JOIN, at);
+                let rings = self.beats(0.3, end);
+                clips.push(Clip {
+                    from: view.bar_beat(bar) - join,
+                    at: at - join,
+                    beats: end - at + join + rings,
+                    fade_in: join,
+                    fade_out: rings,
+                    way: Way::Tied,
+                });
+                let is = view.loudness(bar..bar + bars, &[REST]);
+                for (n, span) in self.spans.iter().enumerate() {
+                    if span.to <= at || span.from >= end {
+                        continue;
+                    }
+                    let level = (self.balance(n, player).0 - is).clamp(-20.0, 20.0);
+                    gain.push(((span.from.max(at) - 0.05).max(0.0), level));
+                    let hold = if span.breath > 0.0 {
+                        span.to - span.breath
+                    } else {
+                        span.to.min(end) - 0.1
+                    };
+                    gain.push((hold, level));
+                    if span.breath > 0.0 {
+                        gain.push((hold + 0.02, OFF));
+                        gain.push((span.to - 0.06, OFF));
+                    }
+                }
+                continue;
+            }
+            let (Some(entry), Some(exit)) = (view.entries[bar], view.exits[bar + bars]) else {
+                continue;
+            };
+            let lines = &view.details.lines;
+            if exit.line < entry.line {
+                continue;
+            }
+            let sung = &lines[entry.line..=exit.line];
+            let power: f32 = sung
+                .iter()
+                .map(|line| 10f32.powf(line.loud / 10.0) * (line.to - line.from) as f32)
+                .sum();
+            let time: f64 = sung.iter().map(|line| line.to - line.from).sum();
+            let usual = 10.0 * (power / time as f32).max(1e-9).log10();
+            let to_beat = |time: f64| view.beat_at(time) + shift;
+            for (n, line) in sung.iter().enumerate() {
+                let index = entry.line + n;
+                // A little air before and after each line, but never into its neighbours.
+                let before = index.checked_sub(1).map_or(0.0, |i| lines[i].to);
+                let after = lines.get(index + 1).map_or(f64::MAX, |line| line.from);
+                let span = self.span_at(to_beat(line.from) + 0.5);
+                let wanted = self.balance(span, player).0;
+                // Quiet lines come up most of the way, not all of it.
+                let level = wanted - usual - 0.75 * (line.loud - usual).clamp(-10.0, 10.0);
+                let level = level.clamp(-24.0, 24.0);
+                if n > 0 && line.from - before < TOUCH {
+                    gain.push((to_beat(line.from + 0.01), level));
+                } else {
+                    let from = (line.from - 0.14).max((before + line.from) / 2.0);
+                    gain.push((to_beat(from), CLOSED));
+                    gain.push((to_beat(line.from - (line.from - from) * 0.3), level));
+                }
+                gain.push((to_beat(line.to), level));
+                if n + 1 == sung.len() || after - line.to >= TOUCH {
+                    let to = (line.to + 0.3).min((line.to + after) / 2.0);
+                    gain.push((to_beat(to), CLOSED));
+                }
+            }
+            let from = view.beat_at(sung[0].from - 0.2).max(0.0);
+            let to = view.beat_at(sung[sung.len() - 1].to + 0.4);
+            clips.push(Clip {
+                from,
+                at: from + shift,
+                beats: to - from,
+                fade_in: self.beats(0.05, at),
+                fade_out: self.beats(0.1, end),
+                way: Way::Tied,
+            });
+        }
+        // Nothing may begin before the mashup does.
+        for clip in &mut clips {
+            let early = (-clip.at).max(0.0);
+            clip.at += early;
+            clip.from += early;
+            clip.beats -= early;
+        }
+        clips.retain(|clip| clip.beats > 0.0);
+        for point in &mut gain {
+            point.0 = point.0.max(0.0);
+        }
+        if gain.first().is_some_and(|first| first.0 > 0.0) {
+            gain.insert(0, (0.0, OFF));
+        }
+        gain.push((self.end() + 4.0, gain.last().map_or(OFF, |x| x.1)));
+        // In the big moments the voice stands on both sides of the stage.
+        let wide = self.spans.iter().flat_map(|span| {
+            let wide = match span.kind {
+                Kind::Drop | Kind::Final => 0.8,
+                Kind::Chorus => 0.6,
+                Kind::Build => 0.3,
+                _ => 0.0,
+            };
+            [(span.from, wide), (span.to - 0.1, wide)]
+        });
+        Some(Lane {
+            stem: if view.lead() == VOICE {
+                Stem::Voice
+            } else {
+                Stem::Rest
+            },
+            lead: true,
+            wide: if view.sings {
+                wide.collect()
+            } else {
+                vec![(0.0, 0.0)]
+            },
+            clips,
+            gain,
+            low_cut: vec![(0.0, if view.sings { 105.0 } else { 180.0 })],
+            ..self.lane(player)
+        })
+    }
+}
+
+/// How much louder than its music a voice should be, in decibels. Released songs are between -4
+/// and 3.
+pub fn above(kind: Kind) -> f32 {
+    match kind {
+        Kind::Drop | Kind::Final => -1.5,
+        Kind::Chorus => -0.8,
+        Kind::Break | Kind::Tease => 2.5,
+        _ => 0.0,
+    }
+}
+
+/// When somebody sings in a lane, in beats.
+pub fn words(lane: &Lane) -> Vec<(f64, f64)> {
+    let mut words: Vec<(f64, f64)> = Vec::new();
+    let mut open = None;
+    for (at, level) in &lane.gain {
+        match (open, *level > CLOSED + 5.0) {
+            (None, true) => open = Some(*at),
+            (Some(from), false) => {
+                words.push((from, *at));
+                open = None;
+            }
+            _ => {}
+        }
+    }
+    words.extend(
+        open.zip(lane.gain.last())
+            .map(|(from, last)| (from, last.0)),
+    );
+    words
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_curve_is_moved_in_steps_and_what_is_closed_stays_so() {
+        let curve = vec![(0.0, -3.0), (16.0, -3.0), (16.1, OFF)];
+        let moved = with_steps(&curve, &[(0.0, 1.0), (8.0, -2.0)]);
+        assert!(moved.windows(2).all(|pair| pair[0].0 <= pair[1].0));
+        let at = |beat: f64| {
+            let next = moved.partition_point(|point| point.0 <= beat);
+            moved[next - 1].1
+        };
+        assert_eq!((at(4.0), at(8.5), at(17.0)), (-2.0, -5.0, OFF));
+        assert_eq!(with_steps(&curve, &[]), curve);
+    }
+}

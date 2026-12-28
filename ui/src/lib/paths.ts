@@ -7,7 +7,8 @@ export async function openPaths(paths: string[]) {
   const voice = paths.find((path) => path.toLowerCase().endsWith(".yapvoice"));
   if (voice) {
     const added = await attempt(call("import_voice", { path: voice }));
-    if (added) app.page = "voices";
+    if (added && !app.settings.onboarded) toast(t("lab.saved", { name: added.name }));
+    else if (added) app.page = "voices";
     return;
   }
   const pack = paths.find((path) => path.toLowerCase().endsWith(".yappack"));

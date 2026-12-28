@@ -190,6 +190,89 @@ fn reverb_decays_at_the_requested_speed() {
 }
 
 #[test]
+fn invert_mirrors_tones_and_leaves_nothing_else() {
+    for (mirror, hz) in [(3_000.0, 400.0), (3_000.0, 2_200.0), (5_000.0, 1_000.0)] {
+        let output = apply(&sine(hz, 0.2, 1.0), "invert", &[("mirror", mirror)]);
+        let settled = &output[SETTLED..];
+        let tone = |hz: f32| {
+            let (s, c) = settled.iter().enumerate().fold((0.0, 0.0), |(s, c), (i, x)| {
+                let (sin, cos) = (TAU * hz * (i % 48_000) as f32 / RATE).sin_cos();
+                (s + x * sin, c + x * cos)
+            });
+            db(f32::hypot(s, c) * 2.0 / settled.len() as f32)
+        };
+        let mirrored = tone(mirror - hz);
+        assert!((-20.0..-13.0).contains(&mirrored), "{hz} Hz in {mirror}: {mirrored} dB");
+        for (name, other) in [("original", hz), ("sum", mirror + hz), ("mirror", mirror)] {
+            assert!(tone(other) < mirrored - 38.0, "{hz} Hz in {mirror}: {name} {}", tone(other));
+        }
+    }
+    let input = speech(RATE, 0.5);
+    let flipped = apply(&input, "invert", &[("what", 1.0), ("mix", 50.0)]);
+    assert!(flipped.iter().zip(&input).all(|(y, x)| *y == -x));
+}
+
+/// Seconds of the first and the last sample that can be heard.
+fn heard(audio: &[f32]) -> (f32, f32) {
+    let first = audio.iter().position(|x| x.abs() > 0.01).unwrap();
+    let last = audio.iter().rposition(|x| x.abs() > 0.01).unwrap();
+    (first as f32 / RATE, last as f32 / RATE)
+}
+
+/// A second of silence, a phrase, and time to catch up.
+fn phrase(seconds: f32) -> Vec<f32> {
+    let mut audio = vec![0.0; RATE as usize];
+    audio.extend(vowel(RATE, seconds, VOWELS[0], |_| 130.0));
+    audio.resize((RATE * 9.0) as usize, 0.0);
+    audio
+}
+
+#[test]
+fn slower_speech_takes_longer_and_keeps_its_pitch() {
+    for speed in [0.5, 0.7, 0.9] {
+        let output = apply(&phrase(1.5), "tempo", &[("speed", speed), ("wait", 4.0)]);
+        let (from, to) = heard(&output);
+        assert!((1.0..1.05).contains(&from), "{speed}x starts at {from} s");
+        let length = to - from;
+        assert!((length - 1.5 / speed).abs() < 0.06, "{speed}x lasts {length} s");
+        let middle = &output[(RATE * 1.3) as usize..][..20_000];
+        let error = 1200.0 * (fundamental(middle, RATE, 130.0) / 130.0).log2();
+        assert!(error.abs() < 6.0, "{speed}x: {error} cents");
+    }
+}
+
+#[test]
+fn faster_speech_starts_late_and_ends_on_time() {
+    for speed in [1.25, 1.6, 2.0] {
+        let output = apply(&phrase(1.5), "tempo", &[("speed", speed)]);
+        let (from, to) = heard(&output);
+        let length = to - from;
+        assert!((length - 1.5 / speed).abs() < 0.08, "{speed}x lasts {length} s");
+        assert!(to < 2.5 + 0.8, "{speed}x ends at {to} s");
+        let middle = &output[((from + 0.2) * RATE) as usize..][..16_000];
+        let error = 1200.0 * (fundamental(middle, RATE, 130.0) / 130.0).log2();
+        assert!(error.abs() < 6.0, "{speed}x: {error} cents");
+    }
+}
+
+#[test]
+fn slow_speech_catches_up_in_pauses_and_is_never_too_late() {
+    let word = |at: f32| -> Vec<f32> {
+        let mut audio = phrase(3.0);
+        let click = vowel(RATE, 0.3, VOWELS[1], |_| 130.0);
+        audio[(at * RATE) as usize..][..click.len()].copy_from_slice(&click);
+        audio
+    };
+    // The phrase ends at 4 s. Half as fast, it is still going on at 6 s.
+    let params = [("speed", 0.5), ("wait", 2.0)];
+    let output = apply(&word(8.0), "tempo", &params);
+    let late = heard(&output[(7.0 * RATE) as usize..]).0 - 1.0;
+    assert!((0.0..0.05).contains(&late), "still {late} s late after a pause");
+    let (_, end) = heard(&output[..(7.0 * RATE) as usize]);
+    assert!(end < 6.2, "the phrase ends {} s late", end - 4.0);
+}
+
+#[test]
 fn echo_repeats_on_time() {
     let mut click = vec![0.0; 48_000];
     click[0] = 0.8;

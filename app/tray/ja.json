@@ -3,5 +3,8 @@
   "stop": "すべてのサウンドを停止",
   "voice": "ボイスエフェクト",
   "hotkeys": "ホットキー",
-  "quit": "終了"
+  "quit": "終了",
+  "unwritable": "Yapdeck はここに何も保存できません:",
+  "moveIt": "Yapdeck のフォルダーを、デスクトップなど別の場所に移して、もう一度開いてください。",
+  "needsWebview": "Yapdeck には WebView2 が必要ですが、このパソコンにはありません。WebView2 は Windows の無料の部品です。OK を押して Microsoft からダウンロードし、そのあと Yapdeck をもう一度開いてください。"
 }

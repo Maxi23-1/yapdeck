@@ -3,5 +3,8 @@
   "stop": "Stop alle geluiden",
   "voice": "Stemeffecten",
   "hotkeys": "Sneltoetsen",
-  "quit": "Afsluiten"
+  "quit": "Afsluiten",
+  "unwritable": "Yapdeck kan hier niets opslaan:",
+  "moveIt": "Verplaats de Yapdeck-map naar een andere plek, zoals het bureaublad, en open hem opnieuw.",
+  "needsWebview": "Yapdeck heeft WebView2 nodig, een gratis onderdeel van Windows dat op deze computer ontbreekt. Druk op OK om het bij Microsoft te halen, en open daarna Yapdeck opnieuw."
 }

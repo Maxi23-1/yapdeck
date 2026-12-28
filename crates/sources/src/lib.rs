@@ -15,6 +15,7 @@ mod text;
 mod tools;
 mod ytdlp;
 
+use std::fmt::Display;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -268,12 +269,40 @@ impl Sources {
             .install_strong_filter(&context.http, &progress, check)
             .await
     }
+
+    /// Downloads what takes songs apart and answers with its folder. `check` says whether this
+    /// computer can use it; it may take its time. For tests, `YAPDECK_STEMS_SOURCE` can name a file
+    /// or a folder to take the download from.
+    pub async fn install_stems<E: Display>(
+        &self,
+        progress: impl Fn(f32) + Send + Sync,
+        check: impl FnOnce(&Path) -> Result<(), E> + Send + 'static,
+    ) -> Result<PathBuf, SourceError> {
+        let context = &self.shared.context;
+        let local = std::env::var_os("YAPDECK_STEMS_SOURCE").map(PathBuf::from);
+        context
+            .ytdlp
+            .tools()
+            .install_stems(&context.http, local, &progress, check)
+            .await
+    }
 }
 
 /// The library of the strong noise filter, if it was downloaded. Takes the folder that
 /// [`Sources::new`] does, but costs nothing.
 pub fn strong_filter(data_dir: &Path) -> Option<PathBuf> {
     tools::strong::find(&data_dir.join("tools"))
+}
+
+/// The folder with what takes songs apart, if it was downloaded. Costs nothing.
+pub fn stems_ready(data_dir: &Path) -> Option<PathBuf> {
+    tools::stems::find(&data_dir.join("tools"))
+}
+
+/// Deletes what takes songs apart. A library that was used since the start of the program only goes
+/// away when this is called again after a restart.
+pub fn remove_stems(data_dir: &Path) -> std::io::Result<()> {
+    tools::stems::remove(&data_dir.join("tools"))
 }
 
 /// One line with single spaces, so equal searches share a cache entry.

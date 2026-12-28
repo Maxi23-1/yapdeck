@@ -3,5 +3,8 @@
   "stop": "Hentikan semua suara",
   "voice": "Efek suara",
   "hotkeys": "Pintasan",
-  "quit": "Keluar"
+  "quit": "Keluar",
+  "unwritable": "Yapdeck tidak bisa menyimpan apa pun di sini:",
+  "moveIt": "Pindahkan folder Yapdeck ke tempat lain, seperti desktop, lalu buka lagi.",
+  "needsWebview": "Yapdeck butuh WebView2, bagian gratis dari Windows yang tidak ada di komputer ini. Tekan OK untuk mengunduhnya dari Microsoft, lalu buka Yapdeck lagi."
 }

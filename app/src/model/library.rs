@@ -1,5 +1,6 @@
 use crate::util::Id;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use yapdeck_dsp::ClipEdit;
 use yapdeck_engine::Analysis;
 use yapdeck_sources::{SoundHit, SourceId};
@@ -160,12 +161,29 @@ impl Collection {
     pub const EDITABLE: &[&str] = &["name", "color", "emoji", "hotkey"];
 }
 
+/// Sounds in an order of their own. The same one may be in it several times.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Playlist {
+    pub id: Id,
+    pub name: String,
+    pub color: u8,
+    pub emoji: Option<String>,
+    /// Deleted sounds stay in here until the app is started again, so that they can come back.
+    pub sounds: Vec<Id>,
+}
+
+impl Playlist {
+    pub const EDITABLE: &[&str] = &["name", "color", "emoji", "sounds"];
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Library {
     version: u32,
     pub sounds: Vec<Sound>,
     pub collections: Vec<Collection>,
+    pub playlists: Vec<Playlist>,
 }
 
 impl Default for Library {
@@ -174,6 +192,7 @@ impl Default for Library {
             version: VERSION,
             sounds: Vec::new(),
             collections: Vec::new(),
+            playlists: Vec::new(),
         }
     }
 }
@@ -271,6 +290,31 @@ impl Library {
         self.sounds = rest;
     }
 
+    /// Every sound there is.
+    pub fn known(&self) -> HashSet<&str> {
+        self.sounds.iter().map(|sound| sound.id.as_str()).collect()
+    }
+
+    /// Takes sounds that are gone out of the playlists.
+    pub fn tidy_playlists(&mut self) {
+        let mut playlists = std::mem::take(&mut self.playlists);
+        let known = self.known();
+        for playlist in &mut playlists {
+            playlist.sounds.retain(|id| known.contains(id.as_str()));
+        }
+        self.playlists = playlists;
+    }
+
+    pub fn playlist_mut(&mut self, id: &str) -> Option<&mut Playlist> {
+        self.playlists.iter_mut().find(|p| p.id == id)
+    }
+
+    /// Playlists missing from `ids` keep their order at the end.
+    pub fn order_playlists(&mut self, ids: &[Id]) {
+        self.playlists
+            .sort_by_key(|p| ids.iter().position(|id| *id == p.id).unwrap_or(usize::MAX));
+    }
+
     /// Collections missing from `ids` keep their order at the end.
     pub fn order_collections(&mut self, ids: &[Id]) {
         self.collections
@@ -347,6 +391,18 @@ mod tests {
         assert_eq!(library.sounds[0].collections, std::slice::from_ref(&memes));
         library.delete_collection(&memes);
         assert!(library.sounds.iter().all(|s| s.collections.is_empty()));
+    }
+
+    #[test]
+    fn playlists_lose_only_sounds_that_are_gone() {
+        let mut library = library(&["a", "b"]);
+        library.playlists.push(Playlist {
+            id: "p".into(),
+            sounds: ids(&["b", "x", "a", "b"]),
+            ..Playlist::default()
+        });
+        library.tidy_playlists();
+        assert_eq!(library.playlists[0].sounds, ids(&["b", "a", "b"]));
     }
 
     #[test]

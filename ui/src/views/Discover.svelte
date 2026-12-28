@@ -4,7 +4,9 @@
   import { call } from "../lib/bridge";
   import { Finder, keyOf, orTools } from "../lib/finder.svelte";
   import { clock, t } from "../lib/i18n.svelte";
+  import { openMenu, type MenuItem } from "../lib/menu.svelte";
   import { PALETTE, hashColor } from "../lib/palette";
+  import { addToQueue, playNext } from "../lib/queue.svelte";
   import { app, attempt, describe, toast } from "../lib/state.svelte";
   import Icon from "../components/Icon.svelte";
   import SourceIcon from "../components/SourceIcon.svelte";
@@ -14,7 +16,10 @@
   let resolving = $state(false);
   const owned = $derived(new Set(app.sounds.map((sound) => sound.source?.url).filter(Boolean)));
 
-  onMount(() => void finder.start());
+  onMount(() => {
+    finder.start();
+    return () => finder.close();
+  });
 
   const submit = () => (finder.isLink ? openLink() : finder.submit());
 
@@ -48,12 +53,31 @@
       toast(t("sounds.added", { title: sound.title }));
     });
 
+  /** Into the library first, unless it is there. */
+  async function enqueue(hit: SoundHit, next: boolean) {
+    const known = app.sounds.find((sound) => sound.source?.url === hit.pageUrl);
+    const put = next ? playNext : addToQueue;
+    if (known) return void put([known.id]);
+    finder.run(hit, "add", async () => {
+      const { id } = await finder.take(hit);
+      const sound = await call("add_draft", { id, options: {} });
+      await put([sound.id]);
+    });
+  }
+
+  const hitMenu = (hit: SoundHit, have: boolean): MenuItem[] => [
+    { label: t("queue.next"), icon: "playNext", run: () => enqueue(hit, true) },
+    { label: t("queue.add"), icon: "queueAdd", run: () => enqueue(hit, false) },
+    ...(have ? [] : [{ label: t("discover.add"), icon: "plus" as const, divided: true, run: () => add(hit) }]),
+    { label: t("discover.edit"), icon: "scissors", divided: have, run: () => edit(hit) },
+  ];
+
   const SERVICES = ["Spotify", "YouTube", "Apple Music", "SoundCloud", "Deezer", "Tidal"];
 </script>
 
 <div class="page">
   <div class="hero">
-    <label class={["find", { link: finder.isLink }]}>
+    <label data-tour="discover.find" class={["find", { link: finder.isLink }]}>
       <Icon name={finder.isLink ? "link" : "search"} size={22} />
       <!-- svelte-ignore a11y_autofocus -->
       <input bind:value={finder.query} oninput={() => finder.typed()} onkeydown={(event) => event.key === "Enter" && submit()} placeholder={t("discover.placeholder")} aria-label={t("discover.placeholder")} spellcheck="false" autofocus />
@@ -66,7 +90,7 @@
     <p class="dim small-text">{t("discover.services", { list: SERVICES.join(", ") })}</p>
   </div>
 
-  <div class="sources" role="tablist" aria-label={t("discover.sources")}>
+  <div class="sources" data-tour="discover.places" role="tablist" aria-label={t("discover.sources")}>
     {#each finder.sources as item (item.id)}
       <button
         class="chip"
@@ -95,10 +119,10 @@
     {/if}
 
     <div class="list">
-      {#each finder.hits as hit (keyOf(hit))}
+      {#each finder.hits as hit, at (keyOf(hit))}
         {const state = $derived(finder.busy[keyOf(hit)])}
         {const have = $derived(state === "done" || owned.has(hit.pageUrl))}
-        <article>
+        <article data-tour={at === 0 ? "discover.add" : undefined} oncontextmenu={(event) => openMenu(event, () => hitMenu(hit, have), true)}>
           <button class={["cover", { loading: state === "try" }]} aria-label={t("discover.tryOnce", { title: hit.title })} onclick={() => tryOnce(hit)} style:background-color={PALETTE[hashColor(hit.title)]} style:background-image={hit.thumbnail ? `url("${encodeURI(hit.thumbnail)}")` : undefined}>
             <span class={{ photo: hit.thumbnail }}><Icon name={state === "try" ? "reset" : "play"} size={20} /></span>
           </button>

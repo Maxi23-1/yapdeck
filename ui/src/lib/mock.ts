@@ -1,14 +1,18 @@
 // Stands in for the Rust side when the interface runs in a plain browser during development.
 
-import type { Boot, Commands, EffectSpec, Events, Levels, MixerProgram, Playing, Settings, Sound, Voice } from "./api";
+import type { Boot, Collection, Commands, EffectSpec, Events, Levels, MixerProgram, Playing, Settings, Sound, Voice } from "./api";
 import presets from "../../../crates/dsp/presets/voices.json";
 import clips from "../../../crates/dsp/presets/clips.json";
+import { djTable } from "./mockDj";
+import { queueTable } from "./mockQueue";
+import { NEUTRAL } from "./quick";
 import { studioTable } from "./mockStudio";
 
 const params = new URLSearchParams(location.search);
 
 const settings: Settings = {
   onboarded: !params.has("welcome"),
+  seen: params.has("tips") ? [] : ["voices", "mixer", "discover", ...(params.has("newer") ? [] : ["decks", "mashup"]), "dj"],
   language: params.get("lang") ?? "en",
   input: null, output: null, route: "direct", virtualOutput: null,
   monitorVolume: 0.7, micVolume: 1, voiceVolume: 1, matchLoudness: true, targetLoudness: -16,
@@ -16,7 +20,7 @@ const settings: Settings = {
   noiseFilter: (params.get("noise") as Settings["noiseFilter"]) ?? "off", noiseStrength: 1, noiseSilence: false,
   defaultMode: "restart", soloByDefault: false, autoTalk: false, talkKey: null,
   hotkeysEnabled: true, stopKey: "Numpad0", voiceKey: "F8", hearSelfKey: null, randomKey: null,
-  nextVoiceKey: null, previousVoiceKey: null, muteSoundsKey: null, muteMicKey: null, showKey: null,
+  nextVoiceKey: null, previousVoiceKey: null, muteSoundsKey: null, muteMicKey: null, showKey: null, queueNextKey: null, queuePreviousKey: null, queuePauseKey: null,
   theme: (params.get("theme") as Settings["theme"]) ?? "dark", accent: 9,
   padSize: (params.get("size") as Settings["padSize"]) ?? "medium",
   padStyle: (params.get("style") as Settings["padStyle"]) ?? "tile",
@@ -55,10 +59,11 @@ let sounds: Sound[] = Array.from({ length: amount }, (_, at) => {
     added: 1e12 - at * 1000, plays: (at * 13) % 40, lastPlayed: null, project: null, before: null,
   };
 });
-const collections = [
+const collections: Collection[] = [
   { id: "memes", name: "Memes", color: 9, emoji: "😂", hotkey: null }, { id: "react", name: "Reactions", color: 7, emoji: "👏", hotkey: null },
   { id: "fails", name: "Fails", color: 0, emoji: "💀", hotkey: null }, { id: "games", name: "Games", color: 4, emoji: "🎮", hotkey: null },
   { id: "music", name: "Music", color: 2, emoji: "🎵", hotkey: null },
+  ...Array.from({ length: Number(params.get("shelves") ?? 0) }, (_, at) => ({ id: `more${at}`, name: `Collection ${at + 1}`, color: at % 12, emoji: null, hotkey: null })),
 ];
 
 const spec = (kind: string, name: string, group: string, list: [string, string, number, number, number, string, number?][]): EffectSpec => ({
@@ -86,10 +91,29 @@ function emit<K extends keyof Events>(event: K, payload: Events[K]) {
   handlers.get(event)?.forEach((handle) => handle(payload as never));
 }
 
+addEventListener("heavy", () => emit("heavy", null));
+
 let playing: (Playing & { at: number })[] = [];
+const queue = queueTable({
+  sounds: () => sounds,
+  start: (sound) => {
+    const id = nextId++;
+    playing = [...playing, { id, sound: sound.id, position: 0, duration: sound.duration, paused: false, looping: false, at: now() }];
+    emit("playing", advance());
+    return id;
+  },
+  stop: (id) => { playing = playing.filter((item) => item.id !== id); emit("playing", advance()); },
+  pause: (id, paused) => { playing = playing.map((item) => (item.id === id ? { ...item, paused } : item)); emit("playing", advance()); },
+  position: (id) => advance().find((item) => item.id === id)?.position ?? 0,
+  emit,
+});
 let voice: Boot["voice"] = { on: params.has("voice"), current: params.get("voice") || "clean", hearSelf: false };
+let quick: Boot["quick"] = params.has("quick") ? { ...NEUTRAL, pitch: 5, size: 45, echo: 35, invert: true } : NEUTRAL;
 let nextId = 1;
 let filterReady = !params.has("nofilter");
+let toolsReady = !params.has("notools");
+/** MyInstants is the only one that needs no download. */
+const needTools = (source: string) => { if (!toolsReady && source !== "myinstants") throw { kind: "needsTools" }; };
 let mixerState: Boot["mixer"] = { micMuted: false, soundsMuted: false, sharing: [] };
 const program = (id: string, name: string, volume: number, active = true): MixerProgram => ({ id, name, volume, muted: false, level: 0, active, output: null, shared: null, effect: null });
 const programs = [program("discord", "Discord", 1), program("chrome", "Google Chrome", 0.6), program("spotify", "Spotify", 0.35), program("game", "Counter-Strike 2", 0.8), program("steam", "Steam Client WebHelper", 1, false), program("system", "system", 0.5, false)];
@@ -99,7 +123,9 @@ const setMixer = (change: Partial<Boot["mixer"]>) => { mixerState = { ...mixerSt
 const now = () => performance.now() / 1000;
 
 function advance(): Playing[] {
-  playing = playing.map((item) => (item.paused ? { ...item, at: now() - item.position } : { ...item, position: now() - item.at })).filter((item) => item.position < item.duration);
+  const moved = playing.map((item) => (item.paused ? { ...item, at: now() - item.position } : { ...item, position: now() - item.at }));
+  playing = moved.filter((item) => item.position < item.duration);
+  for (const item of moved) if (!playing.includes(item)) queue.ended(item.id);
   return playing;
 }
 
@@ -115,35 +141,78 @@ const hit = (at: number, source: string) => ({
 
 const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
   boot: () => ({
-    version: "0.1.0", platform: "windows", sounds, collections, voices, effects, clipPresets: clips, settings,
+    version: "0.1.0", platform: "windows", sounds, collections, ...queue.boot(), voices, effects, clipPresets: clips, settings,
     devices: { inputs: [{ id: "a", name: "Microphone (USB headset)", isDefault: true, isVirtual: false }], outputs: [{ id: "b", name: "Headphones (USB headset)", isDefault: true, isVirtual: false }, { id: "c", name: "CABLE Input", isDefault: false, isVirtual: true }] },
-    mic: { supported: true, attached: !params.has("unset"), outdated: false, everywhere: !params.has("skip"), live: !params.has("unset") && !params.has("skip") }, voice, mixer: mixerState,
+    mic: { supported: true, attached: !params.has("unset"), outdated: false, everywhere: !params.has("skip"), live: !params.has("unset") && !params.has("skip") }, voice, quick, mixer: mixerState,
     update: params.has("update") ? { version: "0.2.0", notes: "Downloads are much faster.\nCollections update at once." } : null,
+    portable: params.has("portable"), timing: params.has("timing"),
   }),
+  mark_time: ({ step, at }) => console.info(Math.round(at - performance.timeOrigin), step),
   tick: () => ({ levels: levels(), playing: advance(), live: !params.has("skip") }),
+  ...queue.table,
   play: ({ sound }) => {
     const found = sounds.find((item) => item.id === sound)!;
     playing = [...playing.filter((item) => item.sound !== sound), { id: nextId++, sound, position: 0, duration: found.duration, paused: false, looping: false, at: now() }];
     emit("playing", advance());
   },
+  ...djTable(emit, (sound, duration) => {
+    playing = [...playing.filter((item) => item.sound !== sound), { id: nextId++, sound, position: 0, duration, paused: false, looping: false, at: now() }];
+    emit("playing", advance());
+  }),
   ...studioTable((duration, position) => {
     playing = [...playing.filter((item) => item.sound !== "studio"), { id: nextId++, sound: "studio", position, duration, paused: false, looping: false, at: now() - position }];
     emit("playing", advance());
-  }),
-  stop: ({ id }) => { playing = playing.filter((item) => item.id !== id); emit("playing", advance()); },
-  pause: ({ id, paused }) => { playing = playing.map((item) => (item.id === id ? { ...item, paused } : item)); emit("playing", advance()); },
-  stop_all: () => { playing = []; emit("playing", []); },
+  }, emit),
+  seek: ({ id, seconds }) => { playing = playing.map((item) => (item.id === id ? { ...item, position: seconds, at: now() - seconds } : item)); emit("playing", advance()); },
+  stop: ({ id }) => { queue.stopped(id); playing = playing.filter((item) => item.id !== id); emit("playing", advance()); },
+  pause: ({ id, paused }) => { if (queue.paused(id, paused)) return; playing = playing.map((item) => (item.id === id ? { ...item, paused } : item)); emit("playing", advance()); },
+  stop_all: () => { queue.stopped(null); playing = []; emit("playing", []); },
   update_settings: ({ patch }) => Object.assign(settings, patch) && { ...settings },
   update_sound: ({ id, patch }) => { sounds = sounds.map((item) => (item.id === id ? { ...item, ...patch } : item)); return sounds.find((item) => item.id === id); },
   waveform: ({ count }) => ({ duration: 8, bars: Array.from({ length: count }, (_, at) => Math.abs(Math.sin(at / 9) * Math.sin(at / 71) * Math.sin(at / 3.1)) * 0.9 + 0.03) }),
   set_voice: ({ id }) => { voice = { ...voice, current: id, on: id !== "clean" }; emit("voice", voice); },
   set_voice_on: ({ on }) => { voice = { ...voice, on }; emit("voice", voice); },
+  set_quick: (args) => void (quick = args.quick),
+  keep_quick: ({ voice: base }) => {
+    const saved: Voice = { ...base, id: `own${nextId++}`, custom: true, changed: false };
+    voices.push(saved);
+    quick = NEUTRAL;
+    voice = { ...voice, current: saved.id, on: true };
+    emit("voices", [...voices]); emit("quick", quick); emit("voice", voice);
+    return saved;
+  },
+  save_voice: ({ voice: base }) => {
+    const saved: Voice = { ...base, id: base.id || `own${nextId++}` };
+    const at = voices.findIndex((item) => item.id === saved.id);
+    if (at < 0) voices.push(saved);
+    else voices[at] = saved;
+    emit("voices", [...voices]);
+    return saved;
+  },
   set_hear_self: ({ on }) => { voice = { ...voice, hearSelf: on }; emit("voice", voice); },
   sources: () => [["myinstants", "MyInstants"], ["youtube", "YouTube"], ["soundcloud", "SoundCloud"], ["voicemod", "Voicemod"], ["youtubemusic", "YouTube Music"], ["spotify", "Spotify"], ["tidal", "TIDAL"], ["deezer", "Deezer"]].map(([id, name]) => ({ id, name, hasTrending: true })),
-  search: ({ source, page }) => ({ hits: Array.from({ length: 20 }, (_, at) => hit(at + page * 20, source)), next: page < 5 ? page + 1 : null }),
-  trending: ({ source, page }) => ({ hits: Array.from({ length: 20 }, (_, at) => hit(at + page * 20, source)), next: page < 5 ? page + 1 : null }),
+  search: ({ source, page }) => needTools(source) ?? ({ hits: Array.from({ length: 20 }, (_, at) => hit(at + page * 20, source)), next: page < 5 ? page + 1 : null }),
+  trending: ({ source, page }) => needTools(source) ?? ({ hits: Array.from({ length: 20 }, (_, at) => hit(at + page * 20, source)), next: page < 5 ? page + 1 : null }),
   draft_from_hit: ({ hit }) => ({ id: "draft", title: hit.title, duration: 8, bars: bars(4), source: null }),
-  resolve_link: () => ({ service: "Spotify", kind: "playlist", title: "Party bangers", thumbnail: null, truncated: true, tracks: Array.from({ length: 100 }, (_, at) => ({ title: `Song number ${at + 1}`, artist: "The Band", duration: 180 + at, thumbnail: null, hit: null })) }),
+  add_draft: ({ id, options }) => {
+    const sound: Sound = { ...sounds[0], id: `new${nextId++}`, title: options.title ?? id, hotkey: null, added: Date.now(), ...(options.collections ? { collections: options.collections } : {}) };
+    sounds = [...sounds, sound];
+    emit("library", { sounds, collections });
+    return sound;
+  },
+  create_collection: ({ name, color, emoji }) => {
+    const made = { id: `c${nextId++}`, name, color, emoji, hotkey: null };
+    collections.push(made);
+    emit("library", { sounds, collections: [...collections] });
+    return made;
+  },
+  draft_from_file: ({ path }) => ({ id: "draft", title: path, duration: 8, bars: bars(4), source: null }),
+  install_tools: async () => {
+    for (let step = 0; step <= 20; step++) { emit("tools", step / 20); await new Promise((done) => setTimeout(done, 80)); }
+    toolsReady = true;
+    return { ytdlp: "2026.12.12", jsRuntime: "deno", ready: true };
+  },
+  resolve_link: () => needTools("spotify") ?? ({ service: "Spotify", kind: "playlist", title: "Party bangers", thumbnail: null, truncated: true, tracks: Array.from({ length: 100 }, (_, at) => ({ title: `Song number ${at + 1}`, artist: "The Band", duration: 180 + at, thumbnail: null, hit: null })) }),
   tools_status: () => ({ ytdlp: "2026.12.12", jsRuntime: "deno", ready: true }),
   detect_apps: () => [{ app: "Soundpad", path: "x", count: 214 }],
   devices: () => (table.boot!({}) as Boot).devices,
@@ -169,7 +238,7 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
   mute_sounds: ({ on }) => setMixer({ soundsMuted: on }),
   set_program_volume: ({ id, volume }) => void (programOf(id).volume = volume),
   set_program_muted: ({ id, muted }) => void (programOf(id).muted = muted),
-  set_program_effect: ({ id, voice }) => void (programOf(id).effect = voice),
+  set_program_effect: ({ id, effect }) => void (programOf(id).effect = effect),
   set_program_output: ({ id, output }) => void (programOf(id).output = output),
   share_program: ({ id, level }) => { programOf(id).shared = level; setMixer({ sharing: programs.filter((item) => item.shared !== null).map((item) => item.name) }); },
   set_master: ({ volume, muted }) => { if (volume !== null) master.volume = volume; if (muted !== null) master.muted = muted; },

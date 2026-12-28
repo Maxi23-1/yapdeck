@@ -16,6 +16,7 @@ use std::{
     sync::mpsc::Receiver,
     thread::JoinHandle,
 };
+use yapdeck_engine::RATE;
 
 pub struct Recording {
     path: PathBuf,
@@ -29,8 +30,9 @@ impl App {
         if recording.is_some() {
             return Ok(());
         }
-        let rate = input_rate(self.settings().input.as_deref())
-            .ok_or_else(|| AppError::new("io", "no microphone"))?;
+        if !has_microphone(self.settings().input.as_deref()) {
+            return Err(AppError::new("noMic", "there is no microphone"));
+        }
         let path = self
             .paths
             .cache()
@@ -39,7 +41,7 @@ impl App {
         let voice = self.engine.record_voice();
         *recording = Some(Recording {
             path,
-            writer: std::thread::spawn(move || write_mono(file, rate, voice)),
+            writer: std::thread::spawn(move || write_mono(file, RATE, voice)),
         });
         Ok(())
     }
@@ -51,11 +53,17 @@ impl App {
         self.engine.stop_recording();
         let written = recording.writer.join();
         let count = written.map_err(|_| AppError::other("the recording was interrupted"))??;
+        let silent = || AppError::new("micSilent", "the microphone sent nothing");
         if count == 0 {
-            return Err(AppError::new("io", "the microphone sent nothing"));
+            return Err(silent());
+        }
+        let analysis = audio::examine(&recording.path)?;
+        // One that is muted, or that the system keeps from us, sends nothing but zeros.
+        if analysis.peak == 0.0 {
+            return Err(silent());
         }
         Ok(Arrival {
-            analysis: audio::examine(&recording.path)?,
+            analysis,
             path: recording.path,
             keep_file: false,
             title: String::new(),
@@ -64,14 +72,15 @@ impl App {
     }
 }
 
-/// The engine hands over samples at the microphone's own rate without saying which that is.
-fn input_rate(id: Option<&str>) -> Option<u32> {
+fn has_microphone(id: Option<&str>) -> bool {
     let host = cpal::default_host();
     let device = match id {
-        Some(id) => host.device_by_id(&cpal::DeviceId::from_str(id).ok()?),
+        Some(id) => cpal::DeviceId::from_str(id)
+            .ok()
+            .and_then(|id| host.device_by_id(&id)),
         None => host.default_input_device(),
-    }?;
-    Some(device.default_input_config().ok()?.sample_rate())
+    };
+    device.is_some_and(|device| device.default_input_config().is_ok())
 }
 
 /// Writes 16-bit mono until the sender is dropped or the longest allowed sound is full.

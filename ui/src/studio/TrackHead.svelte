@@ -18,7 +18,7 @@
     studio.track = track.id;
     studio.setRange(null);
     studio.scope = "track";
-    studio.panel = "adjust";
+    studio.showPanel("adjust");
   }
 
   const items = (): MenuItem[] => [

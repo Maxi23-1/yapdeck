@@ -1,5 +1,7 @@
 // The whole contract between the window and the Rust side. Every command and event is listed here.
 
+import type { DjCommands, DjEvents, DropKind, MashupNames } from "../dj/api";
+
 export type Id = string;
 
 export type PlayMode = "restart" | "toggle" | "overlap" | "hold" | "loop";
@@ -70,6 +72,39 @@ export interface Collection {
   emoji: string | null;
   /** Plays a random sound from the collection, never the same twice in a row. */
   hotkey: string | null;
+}
+
+/** Sounds in an order of their own. The same one may be in it several times. */
+export interface Playlist {
+  id: Id;
+  name: string;
+  color: number;
+  emoji: string | null;
+  /** May still name sounds that were deleted, in case they come back. */
+  sounds: Id[];
+}
+
+/** One turn of a sound in the queue, which may have several. */
+export interface QueueEntry {
+  id: number;
+  sound: Id;
+  /** It could not be played, and is passed over. */
+  failed: boolean;
+}
+
+export interface QueueState {
+  /** What has played, what plays and what comes, in that order. */
+  entries: QueueEntry[];
+  /** The entry whose turn it is. As many as there are entries when everything has played. */
+  at: number;
+  /** waiting: between two sounds. When stopped, the entry at `at` comes next. */
+  status: "stopped" | "playing" | "paused" | "waiting";
+  /** Id of its own sound in the list of what plays. */
+  playing: number | null;
+  shuffle: boolean;
+  repeat: "off" | "all" | "one";
+  /** Seconds from one sound to the next, -12 to 12. Below zero they overlap. */
+  between: number;
 }
 
 export interface Look {
@@ -176,6 +211,11 @@ export interface Settings {
   muteSoundsKey: string | null;
   muteMicKey: string | null;
   showKey: string | null;
+  /** Pages whose explanation was shown already. */
+  seen: string[];
+  queueNextKey: string | null;
+  queuePreviousKey: string | null;
+  queuePauseKey: string | null;
   // Look
   theme: Theme;
   accent: number;
@@ -252,8 +292,16 @@ export interface MixerProgram {
   output: string | null;
   /** How loud others hear it, 0 to 5, or null if they do not. */
   shared: number | null;
-  /** The voice whose effects it goes through, or null. */
-  effect: Id | null;
+  /** What it goes through, or null. */
+  effect: ProgramEffect | null;
+}
+
+/** The effects of a program, off again once Yapdeck closes. */
+export interface ProgramEffect {
+  /** Where it began, for the face on the button. */
+  voice: Id | null;
+  chain: EffectConfig[];
+  quick: Quick;
 }
 
 export interface MixerView {
@@ -280,6 +328,22 @@ export interface VoiceState {
   hearSelf: boolean;
 }
 
+/** The controls above the voices. They change your voice whatever voice is on. */
+export interface Quick {
+  /** Semitones, -12 to 12. */
+  pitch: number;
+  /** 0.5 to 2. */
+  speed: number;
+  /** -100, tiny, to 100, giant. */
+  size: number;
+  /** 0 to 100. */
+  echo: number;
+  reverse: boolean;
+  invert: boolean;
+  stutter: boolean;
+  dizzy: boolean;
+}
+
 export interface Playing {
   id: number;
   sound: string;
@@ -303,6 +367,8 @@ export interface Boot {
   platform: "windows" | "macos" | "linux";
   sounds: Sound[];
   collections: Collection[];
+  playlists: Playlist[];
+  queue: QueueState;
   voices: Voice[];
   effects: EffectSpec[];
   clipPresets: ClipPreset[];
@@ -310,8 +376,13 @@ export interface Boot {
   devices: { inputs: Device[]; outputs: Device[] };
   mic: MicStatus;
   voice: VoiceState;
+  quick: Quick;
   mixer: MixerState;
   update: Update | null;
+  /** Kept in one folder and updated by hand. */
+  portable: boolean;
+  /** Somebody measures how long the start takes. */
+  timing: boolean;
 }
 
 /** A newer version that can be installed. */
@@ -410,7 +481,7 @@ export interface RemoteInfo {
 }
 
 export interface AppError {
-  /** offline, timeout, blocked, notFound, needsTools, unsupported, changed, io, declined, incompatible, other */
+  /** offline, timeout, blocked, notFound, needsTools, unsupported, changed, io, declined, incompatible, noMic, micSilent, other */
   kind: string;
   detail?: string;
 }
@@ -452,6 +523,28 @@ export interface Project {
   media: Media[];
   volume: number;
   effects: EffectConfig[];
+  /** null until somebody chooses one. */
+  tempo: Tempo | null;
+}
+
+/** The pulse that a project is made to. */
+export interface Tempo {
+  bpm: number;
+  /** Where the first bar begins. */
+  start: number;
+}
+
+/** The pulse of a recording, at its own speed. */
+export interface Beats {
+  bpm: number;
+  /** Moment of every beat. */
+  beats: number[];
+  /** The first beat that begins a bar. */
+  downbeat: number;
+  /** Counted in semitones from C. */
+  key: { tonic: number; minor: boolean } | null;
+  /** 0 to 1 */
+  confidence: number;
 }
 
 export interface Track {
@@ -467,6 +560,8 @@ export interface Track {
   effects: EffectConfig[];
   clips: Clip[];
 }
+
+export type Line = [number, number][];
 
 /** A stretch of a recording, placed on a track. */
 export interface Clip {
@@ -486,7 +581,11 @@ export interface Clip {
   fadeIn: number;
   fadeOut: number;
   /** The volume line: moments after the start of the clip, and the level at each. */
-  points: [number, number][];
+  points: Line;
+  /** The filter line. Above 0 the low sounds go, below 0 the high ones. */
+  sweep: Line;
+  /** The bass line: how much of the low sounds is left. */
+  bass: Line;
   effects: EffectConfig[];
 }
 
@@ -496,6 +595,8 @@ export interface Media {
   name: string;
   ext: string;
   duration: number;
+  /** Set if it is only the voice (0), the drums, the bass or the rest (3) of another recording. */
+  part?: { song: Id; part: number };
 }
 
 export interface ProjectInfo {
@@ -507,6 +608,68 @@ export interface ProjectInfo {
   changed: number;
 }
 
+// What the sound editor has of a DJ, see `crates/studio/src/dj`.
+
+export const MIXES = ["smooth", "bass", "filter", "singer", "echo", "wash", "riser", "epic", "tape", "cut"] as const;
+export type MixStyle = (typeof MIXES)[number];
+export type DjNote = "noBeat" | "farTempo" | "shorter" | "skipped";
+
+/** What the user wants between two songs. Whatever is null is chosen. */
+export interface Join {
+  style: MixStyle | null;
+  beats: number | null;
+  /** The new song comes in with its best part instead of its beginning. */
+  best: boolean | null;
+  /** The new song goes back to its own tempo afterwards. */
+  back: boolean | null;
+}
+
+/** What was done between two songs. */
+export interface Joined {
+  /** The last piece of the first song, and that of the second. */
+  clips: [Id, Id];
+  style: MixStyle;
+  beats: number;
+  best: boolean;
+  back: boolean;
+  from: number;
+  to: number;
+  /** How much faster the new song had to go, 1 for not at all. */
+  tempo: number;
+  /** How much louder it was made, in dB. */
+  level: number;
+  notes: DjNote[];
+}
+
+export interface DropWish {
+  /** The closest bar line is taken. */
+  at: number;
+  kind: DropKind;
+  beats: number;
+  /** Clips it is meant for. Every song that plays there if it is empty. */
+  clips: Id[];
+  /** Goes on with the best part of the song. */
+  jump: boolean;
+}
+
+export interface Dropped {
+  project: Project;
+  /** Where the tension begins, where it lands, and where everything is back to normal. */
+  from: number;
+  at: number;
+  until: number;
+  beats: number;
+  jumped: boolean;
+  notes: DjNote[];
+}
+
+/** A good place for a drop. */
+export interface Moment {
+  at: number;
+  clip: Id;
+  score: number;
+}
+
 export type AddMedia = { type: "file"; path: string } | { type: "sound"; id: Id } | { type: "draft"; id: Id };
 
 /** Works on a stretch of a recording and leaves the result in a new one. */
@@ -514,12 +677,14 @@ export type Tool =
   | { type: "voice"; filter: "light" | "balanced" | "strong"; strength: number }
   /** `sample` is where only the noise is heard. */
   | { type: "noise"; strength: number; sample: [number, number] | null }
-  | { type: "karaoke"; strength: number }
-  | { type: "singer"; strength: number };
+  /** Takes a minute, and needs what splits songs. */
+  | { type: "karaoke" };
 
 /** Command name: [arguments, result]. Argument names are exactly the ones Tauri receives. */
-export interface Commands {
+export interface Commands extends DjCommands {
   boot: [{}, Boot];
+  /** For measuring the start. `at` is in milliseconds since 1970. */
+  mark_time: [{ step: string; at: number }, void];
   /** Polled a few times a second while something is audible. */
   tick: [{}, { levels: Levels; playing: Playing[]; live: boolean }];
 
@@ -532,6 +697,35 @@ export interface Commands {
   pause: [{ id: number; paused: boolean }, void];
   seek: [{ id: number; seconds: number }, void];
   set_loop: [{ id: number; looping: boolean }, void];
+
+  // The queue. Every change comes back as a "queue" event.
+  /** At the end, or in front of what comes. Returns the new entries. Nothing starts because of it. */
+  queue_add: [{ sounds: Id[]; next: boolean }, number[]];
+  /** Goes on, or jumps to an entry. */
+  queue_play: [{ entry: number | null }, void];
+  /** Plays these instead. Shuffle stays as it is if it is null. */
+  queue_replace: [{ sounds: Id[]; first: number | null; shuffle: boolean | null }, void];
+  queue_pause: [{ paused: boolean }, void];
+  queue_next: [{}, void];
+  /** Starts the sound over, or goes back during its first seconds. */
+  queue_previous: [{}, void];
+  /** Moves entries that have yet to play in front of another one, or to the end. */
+  queue_move: [{ entries: number[]; before: number | null }, void];
+  queue_remove: [{ entries: number[] }, void];
+  /** Leaves only what plays. */
+  queue_clear: [{}, void];
+  /** Takes back the last removal, clearing or replacement. */
+  queue_undo: [{}, void];
+  queue_options: [{ options: Partial<Pick<QueueState, "shuffle" | "repeat" | "between">> }, void];
+
+  // Playlists. Every change comes back as a "playlists" event.
+  create_playlist: [{ name: string; color: number; emoji: string | null; sounds: Id[] }, Playlist];
+  update_playlist: [{ id: Id; patch: Partial<Playlist> }, void];
+  delete_playlist: [{ id: Id }, void];
+  restore_playlist: [{ playlist: Playlist; at: number }, void];
+  reorder_playlists: [{ ids: Id[] }, void];
+  /** From the sound at place `first`, or from the start. */
+  play_playlist: [{ id: Id; first: number | null; shuffle: boolean | null }, void];
 
   // Library
   update_sound: [{ id: Id; patch: Partial<Sound> }, Sound];
@@ -578,8 +772,9 @@ export interface Commands {
   studio_set: [{ project: Project }, void];
   studio_projects: [{}, ProjectInfo[]];
   studio_delete: [{ id: Id }, void];
+  /** Decoding goes on in the background, see the "media" event. Until then the duration may be a little off. */
   studio_add: [{ from: AddMedia }, Media];
-  /** Three bytes for every 256 samples: lowest, highest (both signed) and average level. */
+  /** Three bytes for every 256 samples: lowest, highest (both signed) and average level. Of what is decoded already. */
   studio_overview: [{ media: Id }, ArrayBuffer];
   /** `count` pairs of 16-bit numbers: lowest and highest. */
   studio_detail: [{ media: Id; from: number; to: number; count: number }, ArrayBuffer];
@@ -589,6 +784,8 @@ export interface Commands {
   studio_make: [{ what: "beep" | "noise"; seconds: number; hertz: number }, Media];
   studio_silences: [{ media: Id; from: number; to: number; below: number; shortest: number }, [number, number][]];
   studio_loudness: [{ media: Id; from: number; to: number }, { loudness: number; peak: number }];
+  /** Finds the pulse and the key of a recording. Takes a moment. */
+  studio_beats: [{ media: Id }, Beats];
   /** The extension decides the format: mp3 or wav. */
   studio_export: [{ from: number | null; to: number | null; path: string }, void];
   /** Into a sound of the library, or as a new one. */
@@ -597,6 +794,17 @@ export interface Commands {
   studio_share: [{ clips: Project }, string];
   /** The same, onto the clipboard. */
   studio_copy: [{ clips: Project }, void];
+  /** Mixes the songs of `row`, each of them any clip of it, into each other. What comes back is not open yet. */
+  studio_mix: [{ project: Project; row: Id[]; joins: Join[]; names: Record<string, string> }, { project: Project; joins: Joined[] }];
+  studio_drop: [{ project: Project; wish: DropWish; names: Record<string, string> }, Dropped];
+  /** Listens to every song in the project first, which takes a moment. */
+  studio_moments: [{}, Moment[]];
+  /** What recordings of the project are called where the DJ page works on them. */
+  studio_guests: [{ media: Media[] }, Id[]];
+  /** Takes a minute. Without parts in which there is nothing. Null if it was cancelled. */
+  studio_split: [{ media: Media }, { media: Media; gain: number }[] | null];
+  /** The last mashup, as tracks for this project or as a project of its own that is open then. */
+  studio_take_mashup: [{ names: MashupNames; fresh: boolean }, Project];
   /** Files on the clipboard. `own` if `studio_copy` put them there. */
   studio_clipboard: [{}, { own: boolean; files: string[] }];
 
@@ -636,6 +844,10 @@ export interface Commands {
   set_param: [{ effect: number; param: string; value: number }, void];
   set_effect_enabled: [{ effect: number; on: boolean }, void];
   set_chain: [{ chain: EffectConfig[] }, void];
+  /** Heard right away, and remembered. */
+  set_quick: [{ quick: Quick }, void];
+  /** Saves this voice together with the quick controls as a new one, which is then in use. The controls go back to nothing. */
+  keep_quick: [{ voice: Voice }, Voice];
   /** Creates (empty id) or overwrites a voice. */
   save_voice: [{ voice: Voice }, Voice];
   reset_voice: [{ id: Id }, Voice];
@@ -671,8 +883,8 @@ export interface Commands {
   mute_sounds: [{ on: boolean }, void];
   set_program_volume: [{ id: string; volume: number }, void];
   set_program_muted: [{ id: string; muted: boolean }, void];
-  /** Puts a program through a voice's effects, for you and for others. */
-  set_program_effect: [{ id: string; voice: Id | null }, void];
+  /** Puts a program through effects, for you and for others. May be sent often while a slider moves. */
+  set_program_effect: [{ id: string; effect: ProgramEffect | null }, void];
   set_program_output: [{ id: string; output: string | null }, void];
   /** Lets others hear a program at this level, 0 to 5, or stops it with null. */
   share_program: [{ id: string; name: string; level: number | null }, void];
@@ -691,27 +903,33 @@ export interface Commands {
   export_backup: [{ path: string }, void];
   import_backup: [{ path: string }, void];
   check_update: [{}, Update | null];
+  /** Opens the download page instead in a portable version. */
   install_update: [{}, void];
   open_url: [{ url: string }, void];
 }
 
 /** Event name: payload. */
-export interface Events {
+export interface Events extends DjEvents {
   /** Sounds or collections were added, removed, moved or changed. */
   library: { sounds: Sound[]; collections: Collection[] };
   /** One sound changed or is new. Cheaper than a whole library. */
   sound: Sound;
   voices: Voice[];
   voice: VoiceState;
+  quick: Quick;
   settings: Settings;
   playing: Playing[];
+  playlists: Playlist[];
+  queue: QueueState;
   devices: Boot["devices"];
   mic: MicStatus;
   mixer: MixerState;
   import: ImportProgress;
-  /** A recording of the open project was decoded, or could not be. */
-  media: { name: string; ready: boolean };
+  /** A recording of the open project is being decoded, or one at another speed is ready. `duration` is what there is so far. */
+  media: { name: string; state: "growing" | "ready" | "failed"; duration: number };
   opened: null;
+  /** The browser engine has grown a lot and nobody is there. */
+  heavy: null;
   tools: number;
   filter: number;
   /** A sound could not be played, a hotkey could not be registered, and so on. */

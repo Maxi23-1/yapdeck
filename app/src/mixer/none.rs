@@ -1,15 +1,8 @@
 //! macOS offers no way to change another program's volume, and Linux is still to be done.
 
-use super::MixerView;
+use super::{MixerView, ProgramEffect};
 use crate::error::{AppError, Result};
 use tauri::AppHandle;
-use yapdeck_dsp::EffectConfig;
-
-#[allow(dead_code)]
-pub struct Effect {
-    pub voice: String,
-    pub chain: Vec<EffectConfig>,
-}
 
 #[derive(Default)]
 pub struct Desk;
@@ -20,7 +13,7 @@ impl Desk {
     }
     pub fn wake(&self, _: &AppHandle) {}
     pub fn close(&self) {}
-    pub fn set_effect(&self, _: &AppHandle, _: &str, _: Option<Effect>) -> Result<()> {
+    pub fn set_effect(&self, _: &AppHandle, _: &str, _: Option<ProgramEffect>) -> Result<()> {
         Err(AppError::unsupported("this system"))
     }
     pub fn set_volume(&self, _: &AppHandle, _: &str, _: f32) {}

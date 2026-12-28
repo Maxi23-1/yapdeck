@@ -4,6 +4,7 @@
 - [Noise suppression](#noise-suppression)
 - [Adding sounds](#adding-sounds)
 - [Playing sounds](#playing-sounds)
+- [The queue and playlists](#the-queue-and-playlists)
 - [Sharing a collection](#sharing-a-collection)
 - [Changing many sounds at once](#changing-many-sounds-at-once)
 - [Trimming and effects](#trimming-and-effects)
@@ -12,6 +13,8 @@
 - [Voices](#voices)
 - [The voice lab](#the-voice-lab)
 - [The mixer](#the-mixer)
+- [DJ](#dj)
+- [Portable version](#portable-version)
 - [Command line](#command-line)
 
 ## Your microphone
@@ -104,6 +107,27 @@ number at the bottom lists all of them, each with its own pause, stop and positi
 To use a sound somewhere else, drag its pad out of the window and drop it into a chat or a folder. Ctrl+C on
 a selected sound copies it as a file, and Ctrl+V in the library adds files you copied elsewhere.
 
+Move the mouse along the bar at the bottom to see the time under it. Click to jump there, or drag.
+
+## The queue and playlists
+
+The queue plays sounds one after another while your pads keep working on top. Right-click a sound, several
+selected ones or a whole collection and choose **Play next** or **Add to queue**, or drag sounds onto the button at the
+bottom right. That button opens the queue: press a sound to jump to it, drag it to another place, or remove it.
+
+- **Between sounds** mixes the end of each sound into the next one, or leaves a pause. Short sounds mix for less
+  time, so that each is still heard.
+- **Stop all sounds** also stops the queue. It keeps its place, and a long sound goes on where it was.
+- A sound that is set to stop the others holds the queue only while it plays.
+- A sound that cannot be played is skipped and marked.
+- The queue is still there after a restart, but does not start by itself.
+
+**Playlists** are below the collections. Make one there, from **Add to playlist** in any menu, or by saving the
+queue. Playing one takes the place of the queue, and **Undo** brings the old queue back.
+
+In a list, the arrow keys move between sounds, Alt with an arrow moves the sound itself, and Del removes it.
+**Settings, Hotkeys** has keys for next, previous and pause that work inside games.
+
 ## Sharing a collection
 
 Open a collection and press **Share**. Yapdeck saves one `.yappack` file with all of its sounds, their
@@ -134,8 +158,9 @@ sound from the list on the right, a result from one of the services, or files fr
 | To | Do this |
 |---|---|
 | Choose a part | Drag over the sound. Drag across several tracks to choose all of them |
+| Choose whole pieces | Drag along their names, also down over other tracks. **Ctrl** or **Shift** adds more |
 | Take the part out | **Del**. The rest moves together. **Shift+Del** leaves silence instead |
-| Move a piece | Drag its name. It snaps to its neighbours, and overlapping a little blends the two |
+| Move a piece | Click its name, then drag it. It snaps to its neighbours, and overlapping a little blends the two |
 | Make it shorter or longer | Drag its edges. Nothing you trim is lost |
 | Fade in or out | Drag the white dots in its corners |
 | Cut in two | **S**, at the cursor or around the chosen part |
@@ -144,13 +169,30 @@ sound from the list on the right, a result from one of the services, or files fr
 | Undo and redo | **Ctrl+Z**, **Ctrl+Y** |
 | Play and stop | **Space**. With a part chosen, only that part plays |
 | Zoom | Ctrl with the mouse wheel. **F** shows everything |
+| Move around | The mouse wheel, dragging with the middle button, or the strip above the tracks |
+| Make room | **P** hides and shows the panel on the right |
+| Set the tempo | **T**, then press **T** in time with the music, or type it. Beats and bars appear, and pieces snap to them |
 
 **Adjust** changes what is chosen, its track, or everything: volume, speed, pitch, any ready-made effect, any
 voice, or a chain of your own. Below, **Clean up** has the repairs. When the noise is unusual, choose a moment
 where only the noise is heard and press **This part is the noise**.
 
-**Karaoke** and **Only the singer** use the difference between both sides of a recording. They work on most songs
-from a studio and not on recordings that sound the same on both sides, such as voice messages.
+**Karaoke** takes the singer out of a song and leaves the music as it was. It takes the song apart like the DJ does, so it
+needs the same download of about 35 MB the first time, and about a minute per song.
+
+### DJ
+
+Put songs one after the other and press **DJ** (or **D**). Everything here is made of normal pieces and lines, so you
+can move and change it afterwards, and one **Ctrl+Z** takes it back.
+
+| | |
+|---|---|
+| **Mix** | One song flows into the next, right on the beat. **Mix all** does a whole row. Try the ten styles, they replace each other. The round button where two songs meet does the same |
+| **Drop** | Tension, a breath of silence, and it hits: at the cursor, or at one of the good places marked with a flag. The arrows move it by one bar |
+| **Mashup** | Two to four songs become a new one, with the same choices as on the DJ page. It comes back as tracks |
+| **Parts** | Takes a song apart into voice, drums, bass and music, each on its own track |
+
+**V** shows the lines that a mix has drawn: volume, filter and bass.
 
 **Save** puts the result back into the sound, and **Go back to the original** in its menu undoes that even weeks
 later. The arrow next to it saves a new sound or a file on your computer. Projects are kept by themselves, and
@@ -203,12 +245,78 @@ hear in your microphone.
   speakers and keep the game in your headphones.
 - **Above 100%**, up to five times as loud, for the friend whose mic is too quiet. Windows does not allow it,
   so Yapdeck plays the app in its place, and it reaches you about 50 ms later.
-- **The wand** puts an app through the effects of any voice. Others hear the effect too if you share it.
+- **The wand** opens the effects of an app. At the top are pitch, speed, size, echo and the other quick controls.
+  Below them, choose a voice, a ready-made look, or **build your own** from all 33 effects and turn every knob
+  while it plays. **Save as a voice** keeps what you made. Others hear the effects too if you share the app.
+- **Speed on a live app** cannot run ahead of the app or fall behind forever, so Yapdeck skips or repeats short
+  pieces that sound alike. That is good for music. For a song that is really slower or faster, use the editor.
 - **Let others hear it** adds an app to your microphone, such as your music or a video. It keeps
   playing for you as before, and turning it down for yourself does not turn it down for others.
 
 Do not share the app you are talking in, or people will hear themselves. Sharing an app always ends
 when Yapdeck closes, and so do effects and volumes above 100%. Some apps with protected audio stay silent for others.
+
+## DJ
+
+Two or four decks, a mixer, and an app that already knows every song. **Easy** shows what you need to have fun,
+**Full** shows everything, and nothing stops when you switch between them. **2** and **4** at the top choose how many decks
+there are.
+
+**Bring songs** with **Add**: files, folders, your longer sounds, or anything you find online. Yapdeck listens
+to each one once and learns its tempo, beats, key and parts. Your files stay where they are.
+
+- **MIX** goes over to the next deck, on the beat. It picks a way that fits the two songs, or the one you
+  choose next to it: eight epic ones and nine classics. Press it again to begin right away. With four decks, the small
+  letters choose where it goes.
+- **Live mashup** plays all decks at once. Every few bars, others give the voice, the drums, the bass and the music.
+  It sounds best with songs that are split.
+- **Mix by itself** plays your queue and mixes every song into the next. *Best parts* plays only the best of
+  each, *Never stop* goes on with songs that fit.
+- **Fits** in the list tells you which songs go well with the one that is playing.
+- **DROP**: hold it to build up tension, let go, and the best part hits. The button next to it chooses the kind.
+- **Effects, looks, speed and tricks** are in the drawers of each deck. A look is a ready-made sound, such as
+  Nightcore. *More effects* opens all of them.
+- **Right click on a song**, or **...**, to trim it, change its speed and pitch, put effects on it, rename it, correct its
+  tempo, open it in the editor or delete it. Deleting removes everything Yapdeck has downloaded of it. Files of your
+  own always stay.
+- **Turn the record** to scratch, or click the wave to jump. Jumps stay on the beat unless you switch that off.
+- **Split a song** into voice, drums, bass and music, and switch off any of them. This needs one download of
+  about 35 MB, and then about a minute per song. It happens on your computer.
+- **Your sounds** are there as pads and wait for the next beat.
+- **Correct the beat** in the menu of a deck, if Yapdeck got it wrong. It is remembered.
+- **Play to others** sends the mix through your microphone. It is off until you press it.
+- **Record** keeps the mix. Save it as MP3 or WAV, or add it to your sounds.
+
+The keyboard is a controller: hold Alt to see which key does what. A and L play, Space mixes, B is DROP.
+
+**Mashup** makes a new song out of two to four. Put them in, pick one of the eight kinds, and press the button. *More
+options* decides whose voices are heard, who gives the beat, the length, the energy, the drops, the effects, and how wild
+it gets. *How they blend* says how often something changes hands between the songs: all the time, in longer turns, or part by
+part, where each song has a stretch of its own. You see how long it takes, and can do something else meanwhile. *Another version* tries again. Save the result, add
+it to your sounds or songs, or open it in the editor to change anything about it. One that you do not keep is gone when you
+make the next one, start over, or close Yapdeck.
+
+## Portable version
+
+**Windows.** Unpack `Yapdeck_<version>_x64-portable.zip` and open `yapdeck.exe`. As long as a file called
+`portable.txt` or a folder called `data` is next to the program, everything is kept in `data`: sounds,
+voices, settings and downloads. Some things are different from the installed version:
+
+- It tells you about new versions, but you copy the new files over the old ones yourself. `data` stays.
+- Double-clicking a shared collection does not open it. Drop the file on the window instead.
+- *Start with the computer* works. If you move the folder, open Yapdeck once by hand.
+- Connecting your microphone asks for permission and installs the component in Windows, as always.
+  Disconnect it in the settings before you delete the folder.
+- It needs WebView2, which is part of Windows 11 and of nearly every Windows 10. If it is missing,
+  Yapdeck says so.
+
+An installed and a portable Yapdeck do not share anything and can run side by side.
+
+**Linux.** The `.AppImage` runs without being installed and keeps its data in your home folder. To have it
+all in one place, create a folder with the name of the file plus `.home` next to it, for example
+`Yapdeck.AppImage.home`.
+
+**macOS.** The app can be opened from any folder. Its data is always in your library folder.
 
 ## Command line
 
@@ -217,6 +325,11 @@ A second launch passes its request to the running app:
 ```sh
 yapdeck --play "Air horn"
 yapdeck --stop
+yapdeck --queue "Bonk"
+yapdeck --playlist "Party"
+yapdeck --pause
+yapdeck --next
+yapdeck --previous
 yapdeck --voice helium
 yapdeck --voice off
 yapdeck Memes.yappack

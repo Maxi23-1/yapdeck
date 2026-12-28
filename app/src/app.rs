@@ -1,21 +1,26 @@
 use crate::{
     cli::{Request, AUTOSTART},
     commands,
+    dj::Dj,
     drafts::Draft,
     hotkeys::Hotkeys,
     imports::Running,
+    mashup::Lab,
     mic::{self, Mic},
     mixer::Mixer,
     model::{Library, SettingsFile, Sound, VoiceBook},
-    paths::{instance_name, Paths},
+    paths::{instance_name, is_portable, Paths},
     playback::Playback,
     profiles::Profiles,
+    queue::Queue,
     recording::Recording,
     remote::Remote,
+    stems::Stems,
     store::{self, Document, Saver},
     studio::Studio,
-    talk,
+    talk, timing,
     tray::Tray,
+    trouble,
     updates::{self, Updates},
     util::{lock, Id},
     voices::LiveVoice,
@@ -26,8 +31,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock},
 };
-use tauri::{AppHandle, Manager, RunEvent};
-use tauri_plugin_autostart::MacosLauncher;
+use tauri::{plugin::TauriPlugin, AppHandle, Manager, RunEvent, Wry};
 use tokio::sync::Semaphore;
 use yapdeck_engine::Engine;
 use yapdeck_sources::Sources;
@@ -53,6 +57,9 @@ pub struct App {
     pub recording: Mutex<Option<Recording>>,
     pub decoding: Arc<Semaphore>,
     pub studio: Studio,
+    pub dj: Dj,
+    pub stems: Stems,
+    pub lab: Lab,
     pub hotkeys: Hotkeys,
     pub profiles: Profiles,
     pub mic: Mic,
@@ -76,19 +83,11 @@ impl App {
         let paths = Paths::new(&handle)?;
         let settings = store::load::<SettingsFile>(&paths.settings()).ready();
         let voices = VoiceBook::new(store::load(&paths.voices()));
-        let library: Library = store::load(&paths.library());
-        let live_voice = LiveVoice {
-            on: voices.file.on,
-            current: voices.file.current.clone(),
-            chain: voices
-                .file
-                .current
-                .as_ref()
-                .and_then(|id| voices.get(id))
-                .map(|voice| voice.chain)
-                .unwrap_or_default(),
-            ..LiveVoice::default()
-        };
+        let mut library: Library = store::load(&paths.library());
+        library.tidy_playlists();
+        let mut playback = Playback::default();
+        playback.queue = store::load::<Queue>(&paths.queue()).ready(&library.known());
+        let live_voice = LiveVoice::new(&voices);
         let (events, writes) = (handle.clone(), handle.clone());
         Ok(Self {
             engine: Engine::new(yapdeck_engine::Settings::default(), move |event| {
@@ -97,7 +96,7 @@ impl App {
             saver: Saver::new(move |document| with(&writes, |app| app.write(document))),
             handle,
             paths,
-            playback: Mutex::default(),
+            playback: Mutex::new(playback),
             settings: Mutex::new(settings),
             library: Mutex::new(library),
             voices: Mutex::new(voices),
@@ -109,6 +108,9 @@ impl App {
             recording: Mutex::default(),
             decoding: Arc::new(Semaphore::new(1)),
             studio: Studio::default(),
+            dj: Dj::default(),
+            stems: Stems::default(),
+            lab: Lab::default(),
             hotkeys: Hotkeys::default(),
             profiles: Profiles::default(),
             mic: Mic::default(),
@@ -137,6 +139,11 @@ impl App {
                 store::save(&self.paths.voices(), &voices)
             }
             Document::Studio => self.save_project(),
+            Document::Dj => self.save_crate(),
+            Document::Queue => {
+                let queue = lock(&self.playback).queue.clone();
+                store::save(&self.paths.queue(), &queue)
+            }
         };
         if let Err(error) = result {
             self.problem("storage", error.to_string());
@@ -149,23 +156,24 @@ impl App {
             .get_or_init(|| Sources::new(self.paths.root.clone()))
     }
 
-    /// Starts everything that was on when the app was last closed.
+    /// Starts everything that was on when the app was last closed. The window does not wait for it.
     fn begin(&self) {
+        // The slowest to answer, on a thread of its own. The window asks for them first.
+        mic::watch_devices(self.handle.clone());
         // Keeps a freshly made key and marks the version of an old file.
         self.saver.mark(Document::Settings);
-        if let Err(error) = self.create_tray() {
-            // Some Linux desktops have no tray. The window and a second launch still work.
-            self.problem("tray", error.to_string());
-        }
         self.prepare_strong_filter();
         self.apply_audio_settings();
         self.apply_voice();
-        mic::watch_devices(self.handle.clone());
+        timing::mark("audio");
         self.refresh_hotkeys();
         self.refresh_profiles();
+        timing::mark("hotkeys");
         self.restart_remote();
         self.wake_mixer();
+        self.follow_portable_program();
         updates::watch(self.handle.clone());
+        timing::mark("everything else");
     }
 
     /// The window may not be there yet, so it comes for the files itself.
@@ -178,6 +186,8 @@ impl App {
 
     /// Leaves nothing behind: no key held down, no unsaved change, no temporary file.
     pub fn shut_down(&self) {
+        self.put_decks_away();
+        self.queue_stop();
         self.engine.stop_all(0.0);
         self.close_mixer();
         talk::hold(None);
@@ -193,6 +203,19 @@ impl App {
             eprintln!("could not empty the cache: {error}");
         }
     }
+}
+
+fn autostart() -> TauriPlugin<Wry> {
+    let mut builder = tauri_plugin_autostart::Builder::new().arg(AUTOSTART);
+    if is_portable() {
+        // An installed Yapdeck keeps its own entry.
+        builder = builder.app_name("Yapdeck portable");
+    }
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder.macos_launcher(tauri_plugin_autostart::MacosLauncher::LaunchAgent);
+    }
+    builder.build()
 }
 
 pub fn run(request: Request) {
@@ -225,10 +248,7 @@ pub fn run(request: Request) {
             },
         ))
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_autostart::init(
-            MacosLauncher::LaunchAgent,
-            Some(vec![AUTOSTART]),
-        ))
+        .plugin(autostart())
         .plugin(tauri_plugin_updater::Builder::new().build());
     #[cfg(not(windows))]
     {
@@ -238,18 +258,35 @@ pub fn run(request: Request) {
 
     let app = builder
         .setup(move |tauri| {
-            let app = App::new(tauri.handle().clone()).map_err(|error| {
-                std::io::Error::other(error.detail.unwrap_or_else(|| error.kind.into()))
-            })?;
+            timing::mark("tauri");
+            let app = App::new(tauri.handle().clone()).unwrap_or_else(|error| {
+                trouble::explain(&error);
+                std::process::exit(1);
+            });
+            #[cfg(windows)]
+            if !trouble::has_browser_engine() {
+                std::process::exit(1);
+            }
+            timing::mark("library and settings");
             tauri.manage(app);
             with(tauri.handle(), |app| {
-                app.begin();
-                app.perform(&request.actions);
                 app.open_files(request.files.clone());
                 let stay_hidden = request.autostart && app.settings().start_hidden;
                 if request.wants_window() && !stay_hidden {
                     app.show_window();
                 }
+                if let Err(error) = app.create_tray() {
+                    // Some Linux desktops have no tray. The window and a second launch still work.
+                    app.problem("tray", error.to_string());
+                }
+            });
+            timing::mark("tray");
+            let (handle, actions) = (tauri.handle().clone(), request.actions.clone());
+            std::thread::spawn(move || {
+                with(&handle, |app| {
+                    app.begin();
+                    app.perform(&actions);
+                })
             });
             Ok(())
         })

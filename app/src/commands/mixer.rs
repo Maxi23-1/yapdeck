@@ -1,5 +1,8 @@
 use super::{slowly, Yapdeck};
-use crate::{error::Result, mixer::MixerView};
+use crate::{
+    error::Result,
+    mixer::{MixerView, ProgramEffect},
+};
 use tauri::{command, ipc::Response, AppHandle};
 
 /// Polled many times a second while the mixer is on screen.
@@ -30,17 +33,13 @@ pub fn set_program_muted(app: Yapdeck, id: String, muted: bool) {
     app.set_program_muted(&id, muted);
 }
 
-/// `voice` is the id of the voice whose effects to use, or none.
 #[command]
 pub async fn set_program_effect(
     handle: AppHandle,
     id: String,
-    voice: Option<String>,
+    effect: Option<ProgramEffect>,
 ) -> Result<()> {
-    slowly(handle, move |app| {
-        app.set_program_effect(&id, voice.as_deref())
-    })
-    .await
+    slowly(handle, move |app| app.set_program_effect(&id, effect)).await
 }
 
 #[command]

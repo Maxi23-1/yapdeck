@@ -3,5 +3,8 @@
   "stop": "Tüm sesleri durdur",
   "voice": "Ses efektleri",
   "hotkeys": "Kısayol tuşları",
-  "quit": "Çıkış"
+  "quit": "Çıkış",
+  "unwritable": "Yapdeck burada hiçbir şey kaydedemiyor:",
+  "moveIt": "Yapdeck klasörünü masaüstü gibi başka bir yere taşı ve tekrar aç.",
+  "needsWebview": "Yapdeck, bu bilgisayarda eksik olan ücretsiz bir Windows parçası olan WebView2'ye ihtiyaç duyuyor. Tamam'a basarak onu Microsoft'tan indir, sonra Yapdeck'i tekrar aç."
 }

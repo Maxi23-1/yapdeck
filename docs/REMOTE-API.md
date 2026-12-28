@@ -139,6 +139,10 @@ The calls below are `POST` with a JSON body (`Content-Type: application/json`). 
 | `/api/voice-on` | `{"on": boolean}` or `{}` | Switches effects on or off with the current voice. `{}` flips them. |
 | `/api/hear-self` | `{"on": boolean}` or `{}` | Lets you hear your own voice, or stops it. `{}` flips it. |
 | `/api/volume` | `{"monitor": number, "mic": number}` | Either field may be left out. Values are limited to 0 to 5. |
+| `/api/queue` | `{"sound": id, "next": boolean}` | Adds a sound to the end of the queue, or in front of what comes if `next` is true. It does not start by itself. |
+| `/api/playlist` | `{"playlist": id or name, "shuffle": boolean}` | Plays a playlist instead of the queue. Without `shuffle` that stays as it was. |
+| `/api/next`, `/api/previous` | `{}` | Moves through the queue and plays. |
+| `/api/pause` | `{"paused": boolean}` or `{}` | Pauses the queue, or goes on with it. `{}` flips it. |
 
 Example:
 

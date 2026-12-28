@@ -21,6 +21,14 @@ pub enum CliAction {
     Stop,
     /// A voice id or name, or `None` to switch effects off.
     Voice(Option<String>),
+    /// Adds a sound to the queue, by title or id.
+    Queue(String),
+    /// A playlist's name or id.
+    Playlist(String),
+    Next,
+    Previous,
+    /// Pauses the queue, or goes on with it.
+    Pause,
 }
 
 pub const AUTOSTART: &str = "--autostart";
@@ -49,6 +57,17 @@ impl Request {
                 "--play" => request
                     .actions
                     .extend(arguments.next().map(|sound| CliAction::Play(sound.into()))),
+                "--queue" => request
+                    .actions
+                    .extend(arguments.next().map(|sound| CliAction::Queue(sound.into()))),
+                "--playlist" => request.actions.extend(
+                    arguments
+                        .next()
+                        .map(|name| CliAction::Playlist(name.into())),
+                ),
+                "--next" => request.actions.push(CliAction::Next),
+                "--previous" => request.actions.push(CliAction::Previous),
+                "--pause" => request.actions.push(CliAction::Pause),
                 "--voice" => request.actions.extend(
                     arguments
                         .next()
@@ -78,6 +97,24 @@ impl App {
                 CliAction::Play(name) => self
                     .find_sound(name)
                     .and_then(|id| self.press(&id, Press::Once)),
+                CliAction::Queue(name) => self.find_sound(name).map(|id| {
+                    self.queue_add(vec![id], false);
+                }),
+                CliAction::Playlist(name) => self
+                    .find_playlist(name)
+                    .and_then(|id| self.play_playlist(&id, None, None)),
+                CliAction::Next => {
+                    self.queue_next();
+                    Ok(())
+                }
+                CliAction::Previous => {
+                    self.queue_previous();
+                    Ok(())
+                }
+                CliAction::Pause => {
+                    self.queue_toggle();
+                    Ok(())
+                }
                 CliAction::Voice(None) => self.switch_voice(Some(false)),
                 CliAction::Voice(Some(name)) => {
                     self.find_voice(name).and_then(|id| self.pick_voice(&id))
@@ -110,6 +147,27 @@ mod tests {
             ]
         );
         assert!(!request.wants_window());
+    }
+
+    #[test]
+    fn steers_the_queue() {
+        let request = parse(&[
+            "--queue",
+            "Bonk",
+            "--playlist",
+            "Party",
+            "--next",
+            "--pause",
+        ]);
+        assert_eq!(
+            request.actions,
+            [
+                CliAction::Queue("Bonk".into()),
+                CliAction::Playlist("Party".into()),
+                CliAction::Next,
+                CliAction::Pause
+            ]
+        );
     }
 
     #[test]

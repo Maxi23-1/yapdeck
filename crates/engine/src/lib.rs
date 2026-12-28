@@ -5,6 +5,7 @@
 
 mod decode;
 mod devices;
+mod feed;
 mod limiter;
 mod live;
 mod mic;
@@ -12,14 +13,17 @@ mod monitor;
 mod noise;
 mod outlet;
 mod player;
+mod priority;
 mod resample;
 mod strong;
 
 pub use decode::{analyse, bars, decode_all, write_wav, Analysis, Decoder};
 pub use devices::{list as list_devices, raw_id, DeviceInfo, DeviceList, Direction};
+pub use feed::Feed;
 pub use live::LiveOutput;
 pub use noise::{NoiseFilter, NoiseMode, NoiseSettings};
 pub use player::Stream;
+pub use priority::{lower as work_quietly, raise as work_in_time};
 pub use strong::{check_strong_filter, set_strong_filter};
 
 use limiter::Limiter;
@@ -100,9 +104,23 @@ pub struct Play {
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Event {
-    Started { id: u64, sound: String },
-    Ended { id: u64, sound: String },
-    Failed { sound: String, reason: String },
+    Started {
+        id: u64,
+        sound: String,
+    },
+    Ended {
+        id: u64,
+        sound: String,
+    },
+    Failed {
+        sound: String,
+        reason: String,
+    },
+    /// A sound is `left` seconds from its end. See [`Engine::cue`].
+    Cue {
+        id: u64,
+        left: f32,
+    },
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -175,6 +193,7 @@ impl Engine {
             volumes: volumes(&settings),
             now: now.clone(),
             events: Box::new(events),
+            cushion: 0.0,
         };
         let spawn = |name: &str, work: Box<dyn FnOnce() + Send>| {
             thread::Builder::new()
@@ -243,9 +262,25 @@ impl Engine {
     }
 
     pub fn play(&self, play: Play) -> u64 {
+        self.fade_in(play, 0.0)
+    }
+
+    /// The same, rising from silence over some seconds.
+    pub fn fade_in(&self, play: Play, seconds: f32) -> u64 {
         let id = self.next_id.fetch_add(1, Relaxed);
-        self.tell_player(PlayerMessage::Play(id, play));
+        self.tell_player(PlayerMessage::Play(id, play, seconds));
         id
+    }
+
+    /// Ends a sound with a fade as long as you like. [`Self::stop`] is for short ones.
+    pub fn fade_out(&self, id: u64, seconds: f32) {
+        self.tell_player(PlayerMessage::FadeOut(id, seconds));
+    }
+
+    /// Asks for an [`Event::Cue`] this many seconds before the end of a sound. It is sent once, at
+    /// the right moment even after pausing or seeking. `None` takes the request back.
+    pub fn cue(&self, id: u64, before_end: Option<f32>) {
+        self.tell_player(PlayerMessage::Cue(id, before_end));
     }
 
     /// Plays something that is made on the way. The file in `play` is not looked at.
@@ -253,6 +288,13 @@ impl Engine {
         let id = self.next_id.fetch_add(1, Relaxed);
         self.tell_player(PlayerMessage::PlayStream(id, play, stream));
         id
+    }
+
+    /// A way into your headphones for sound that is made live. See [`Feed`].
+    pub fn feed(&self) -> Feed {
+        let feed = Feed::new();
+        self.tell_player(PlayerMessage::Feed(feed.0.clone()));
+        feed
     }
 
     pub fn stop(&self, id: u64, fade: f32) {
@@ -312,7 +354,8 @@ impl Engine {
         self.tell_mic(MicMessage::Watch(on));
     }
 
-    /// Collects your voice, after effects, until the receiver is dropped or recording stops.
+    /// Collects your voice, after effects, until the receiver is dropped or recording stops. Mono at
+    /// [`RATE`].
     pub fn record_voice(&self) -> Receiver<Vec<f32>> {
         let (tx, rx) = channel();
         self.tell_mic(MicMessage::Record(Some(tx)));

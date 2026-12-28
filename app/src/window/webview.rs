@@ -34,6 +34,20 @@ pub fn configure(window: &WebviewWindow) {
     });
 }
 
+/// The browser's first process, which started all of its others.
+pub fn browser_process(window: &WebviewWindow, found: impl FnOnce(u32) + Send + 'static) {
+    let _ = window.with_webview(move |webview| unsafe {
+        let mut id = 0;
+        let asked = webview
+            .controller()
+            .CoreWebView2()
+            .and_then(|core| core.BrowserProcessId(&mut id));
+        if asked.is_ok() {
+            found(id);
+        }
+    });
+}
+
 /// Asks the browser to give back what it can while nobody looks.
 pub fn save_memory(window: &WebviewWindow, on: bool) {
     let level = if on {

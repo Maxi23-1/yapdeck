@@ -114,7 +114,7 @@
     border-radius: 22px;
     background: var(--pane);
     overflow: hidden;
-    animation: fade 0.14s;
+    animation: enter 0.28s var(--ease);
   }
   .cover {
     position: relative;

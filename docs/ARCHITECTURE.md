@@ -12,10 +12,20 @@ crates/strong    The strong noise filter, a library that is downloaded on demand
 crates/apo       Windows Audio Processing Object. Mixes the app's audio into the real microphone.
 crates/engine    Playback, mixing, devices, live voice chain.
 crates/studio    The sound editor: projects, their mixer, export and repairs.
+crates/beat      Listens to a song: tempo, beats, key, loudness and parts.
+crates/stretch   Changes tempo and pitch independently, live or for a whole recording.
+crates/dj        Up to four decks and a mixer: sync, scratching, effects, transitions, live mashups.
+crates/stems     Takes a song apart into voice, drums, bass and the rest.
+crates/mashup    Makes one song out of two to four.
 app              Tauri shell: commands, library, hotkeys, remote server, tray.
 ui               Svelte front end.
 integrations     Stream Deck plugin.
 ```
+
+The page is made of pieces that are loaded when they are opened, and only the sounds are there from the
+start. While the window is open but nobody uses it, the browser engine is asked to save memory. If it has
+grown far beyond what it took at first, the page is loaded again and goes back to where it was, unless that
+could lose something (`app/src/window/idle.rs`, `ui/src/lib/rest.ts`).
 
 ## Audio rules
 
@@ -25,6 +35,14 @@ integrations     Stream Deck plugin.
   same memory as a one-second clip.
 - Every sound is fed to two independent outputs: *monitor* (what you hear) and *mic* (what others
   hear). Each output has its own volume and its own clock, so there is no drift to correct.
+
+## The queue
+
+`app/src/queue/list.rs` decides what plays next and knows nothing about sound. `app/src/queue/mod.rs` carries it
+out, behind the same lock as everything else that plays, and moves on when the engine reports the end of a sound.
+To mix two sounds it asks the engine for a cue some seconds before the end. The thread that feeds the sounds is
+awake then anyway, so there is no timer, and the cue stays right after a pause or a jump. The long fades happen in
+the outlets, sample by sample.
 
 ## The real microphone (Windows)
 
@@ -52,6 +70,17 @@ Yapdeck never edits the settings of another program.
 
 If the app stops answering, the component fades back to the plain microphone.
 
+If the component stays silent instead, the app listens to the microphone itself for what it needs: recording,
+hearing yourself and the level meter. The component takes over again as soon as it delivers
+(`Turns` in `crates/engine/src/mic.rs`).
+
+## Threads that audio waits for
+
+The device callbacks and the thread that fills their buffers ask Windows for its *Pro Audio* priority
+(`crates/engine/src/priority.rs`), so that a busy window or game does not make them late. The buffers of the
+editor are short, because changes should be heard at once. If one runs dry all the same, more is made ahead of
+time from then on. Long work, such as decoding, runs at the lowest priority.
+
 ## Noise suppression
 
 `crates/engine/src/noise.rs` puts three open-source filters behind one interface that takes 10 ms at 48 kHz:
@@ -69,14 +98,68 @@ A project (`crates/studio/src/project.rs`) only says what goes where: clips poin
 and nothing that is done to them changes a file. The window owns the project, keeps its history and sends it
 whole after every change, so undo is a list of earlier projects.
 
-Recordings are decoded once to files in the cache, next to an overview that the waveforms are drawn from. The
-mixer (`mixer.rs`) reads the stretches it needs while it plays, so an hour of audio costs no more memory than a
-second. Clips, tracks and the mix can all have effects. Each stage reads ahead by the lag of its own effects,
+Recordings are decoded once to files in the cache, next to an overview that the waveforms are drawn from. They
+are named after a hash of the original file, so the same recording is never decoded twice and a changed one is
+never mistaken for it (very large files skip the hash and get a name of their own). They stay for the next time, up to 1 GB, and those not used for longest go first
+(`Store::tidy`). What is decoded already can be heard and seen while the rest is on its way. The mixer
+(`mixer.rs`) reads the stretches it needs while it plays, so an hour of audio costs no more memory than a second.
+A thread of its own fetches the next seconds from the disk, so a slow one is not heard. Clips, tracks and the mix can all have effects. Each stage reads ahead by the lag of its own effects,
 which keeps everything in time. A change while it plays builds the new arrangement and blends into it. Exporting
 runs the same mixer without waiting for the clock.
 
 Another speed or pitch is rendered in the background and kept in the cache; until it is ready, a rough version
 plays. The project is dropped from memory when the window closes, and the page is only loaded when it is opened.
+
+The timeline is a canvas that is only painted when something changed (`ui/src/studio/frames.ts`). Waveforms are
+drawn once into tiles for a few fixed zoom levels and stretched in between (`tiles.ts`), so moving around costs
+the same with ten pieces and with hundreds. The line that shows what is playing is an element of its own, and
+moving it paints nothing.
+
+A clip has three lines over time: volume, filter (`sweep`) and bass. Mixes and drops are made of nothing else than
+these lines, cuts and a few recordings, so whatever they do can be changed by hand afterwards
+(`crates/studio/src/dj`). `mix` and `drop` are plain functions: a project and what `crates/beat` knows about its
+songs go in, another project comes out, with recipes for the recordings it still needs (`sounds.rs`: risers, rolls,
+impacts, a stretch that glides from one tempo to another, a few beats played by the mixer itself). Beats are laid
+over each other by fitting a line through all of them, not only at the first. A song that comes in parts, or was cut
+into pieces, is found again by where its recording would begin (`tune.rs`).
+
+`app/src/studio_dj.rs` listens to the songs, makes these recordings and gives the project back without opening it.
+The window decides whether to keep it (`ui/src/studio/dj`). It remembers what the project was before, so another
+style is worked out from there and takes the place of the last step, and undo always leads back to the start.
+
+## The decks
+
+`crates/dj` has two layers. The `Rig` knows nothing about sound cards: it takes actions and makes blocks of 128
+frames, so all of it is tested without playing anything. The `Desk` runs one on a thread of its own, which exists
+only while something is on the decks, and writes to a ring that is kept nearly empty (`Feed`), so a hand on a
+record is heard at once. What others hear is a second ring next to it.
+
+A song is decoded once to the cache and listened to once (`crates/beat`). What was learned stays in the data
+folder in `dj`, together with cues and corrected beats. Decoded songs stay in the cache, up to 3 GB while the app
+runs and 1 GB after it. The page never sends more than an action, and asks for the state with every frame it draws.
+
+Two decks exist from the start, C and D from the moment somebody asks for them. A way from one song to another
+(`blend.rs`) is a picture of the whole mixer for every moment, written in beats, so that everything changes on a
+bar line; `mix.rs` puts the hands where the picture wants them, and `choose.rs` picks one that fits the songs and
+the evening. A drop (`drop.rs`) is tension, silence, the best strong part, a phrase in which the song is more than
+itself, and a landing at its end. The weave (`weave.rs`) plays up to four songs as one and hands their parts
+around every eight bars. Drops and weaves work on a layer of their own (`knob.rs`), so the knobs of the user stay
+where they are. What they need to know about a song, such as where somebody sings, is found out once while the
+file is read ahead (`study.rs`).
+
+The rig makes no difference between playing and testing, and while it makes sound it never asks the system for
+memory: a test counts. Whatever is done with goes into a bin that another thread empties. Effects for a whole deck
+(`look.rs`) are made before they are handed over, and a deck reads ahead by as much as they answer late, so it
+stays on the beat. A finished mashup plays through the same rig, next to the decks, so whoever hears them hears it.
+
+Synced decks do not chase each other: the follower takes its place from the beat grid of the leader and
+corrects the last thousandths by changing its speed a little. Tempo changes go through a time stretcher, and
+scratching goes around it, straight to the recording.
+
+The voice, the drums and the bass of a song are kept with 16 bits in one file next to it. The rest is the song
+minus those three, worked out while reading (`crates/studio/src/parts.rs`). So a song whose parts are all on is
+exactly the original, and turning a part down subtracts it. The network that does the work comes as a separate
+download (`app/src/stems.rs`) and is dropped from memory soon after the last song.
 
 ## Files for other programs
 

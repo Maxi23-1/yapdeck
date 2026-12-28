@@ -8,15 +8,19 @@ import type {
   ImportProgress,
   Levels,
   Playing,
+  Playlist,
+  Quick,
+  QueueState,
   Settings,
   Sound,
   Voice,
 } from "./api";
 import { call, listen, type FileDrop } from "./bridge";
-import { setLanguage, t, type Key } from "./i18n.svelte";
+import { hurryLanguage, setLanguage, t, type Key } from "./i18n.svelte";
 import { PALETTE, hashColor, paint } from "./palette";
+import { isNeutral, NEUTRAL } from "./quick";
 
-export type Page = "sounds" | "editor" | "voices" | "mixer" | "discover" | "settings";
+export type Page = "sounds" | "editor" | "voices" | "mixer" | "discover" | "dj" | "settings";
 
 /** What playback calls the project in the sound editor. */
 export const STUDIO = "studio";
@@ -34,6 +38,10 @@ const SILENT: Levels = {
 class App {
   version = $state("");
   platform = $state<Boot["platform"]>("windows");
+  portable = $state(false);
+  timing = false;
+  /** False for a moment after the start, while the system is still being asked for its devices. */
+  looked = $state(true);
   sounds = $state.raw<Sound[]>([]);
   collections = $state.raw<Collection[]>([]);
   voices = $state.raw<Voice[]>([]);
@@ -47,14 +55,20 @@ class App {
   /** How much of the strong noise filter was downloaded, while it is. */
   filterProgress = $state<number | null>(null);
   voice = $state.raw<Boot["voice"]>({ on: false, current: null, hearSelf: false });
+  quick = $state.raw<Quick>(NEUTRAL);
 
   mixer = $state.raw<Boot["mixer"]>({ micMuted: false, soundsMuted: false, sharing: [] });
+
+  playlists = $state.raw<Playlist[]>([]);
+  queue = $state.raw<QueueState>({ entries: [], at: 0, status: "stopped", playing: null, shuffle: false, repeat: "off", between: 0 });
 
   playing = $state.raw<Playing[]>([]);
   levels = $state.raw<Levels>(SILENT);
 
   page = $state<Page>("sounds");
-  /** The collection on screen, or one of "all", "favorites" and "unsorted". */
+  /** Looking for sounds online during the welcome tour, which covers the pages. */
+  exploring = $state(false);
+  /** The collection or playlist on screen, or one of "all", "favorites" and "unsorted". */
   shelf = $state<string>("all");
   settingsSection = $state<string>("audio");
   /** The dialog on top, if any. */
@@ -65,6 +79,11 @@ class App {
   dropper: ((event: FileDrop) => void) | null = null;
   imports = $state.raw<ImportProgress | null>(null);
   update = $state.raw<import("./api").Update | null>(null);
+
+  /** The quick controls are changing your voice right now. */
+  quickOn = $derived(!isNeutral(this.quick));
+  /** Something changes your voice, so what others hear is not what the microphone gives. */
+  voiceChanged = $derived(this.voice.on || this.quickOn);
 
   currentVoice = $derived(this.voices.find((voice) => voice.id === this.voice.current) ?? null);
   byId = $derived(new Map(this.sounds.map((sound) => [sound.id, sound])));
@@ -80,6 +99,7 @@ export type Sheet =
   | { type: "import"; source: import("./api").LinkImport }
   | { type: "files"; files: import("./api").LocalFile[]; title: string }
   | { type: "collection"; collection: Collection | null; adding?: Id[] }
+  | { type: "playlist"; playlist: Playlist | null; adding?: Id[] }
   | { type: "add" }
   | { type: "pack"; path: string; pack: import("./api").Pack }
   | { type: "hotkey"; sound: Id }
@@ -122,6 +142,14 @@ const ERRORS: Record<string, Key> = {
   changed: "error.changed",
   io: "error.io",
   incompatible: "error.incompatible",
+  noMic: "error.noMic",
+  micSilent: "error.micSilent",
+  noBeat: "error.noBeat",
+  nothingFits: "error.nothingFits",
+  lowMemory: "error.lowMemory",
+  stems: "error.stems",
+  tooShort: "error.tooShort",
+  needsParts: "error.needsParts",
 };
 
 export function describe(error: unknown): string {
@@ -130,30 +158,44 @@ export function describe(error: unknown): string {
 }
 
 /** Runs a command and turns a failure into a message. Resolves to undefined if it failed. */
+let working = 0;
+
+/** Whether something was asked for and is not done yet. */
+export const isWorking = () => working > 0;
+
 export async function attempt<T>(work: Promise<T>): Promise<T | undefined> {
+  working++;
   try {
     return await work;
   } catch (error) {
     if ((error as AppError)?.kind !== "declined") toast(describe(error), { tone: "bad" });
     return undefined;
+  } finally {
+    working--;
   }
 }
 
 export async function start() {
+  hurryLanguage();
   const boot = await call("boot");
   Object.assign(app, {
     version: boot.version,
     platform: boot.platform,
     sounds: boot.sounds,
     collections: boot.collections,
+    playlists: boot.playlists,
+    queue: boot.queue,
     voices: boot.voices,
     effects: boot.effects,
     clipPresets: boot.clipPresets,
     devices: boot.devices,
     mic: boot.mic,
     voice: boot.voice,
+    quick: boot.quick,
     mixer: boot.mixer,
     update: boot.update,
+    portable: boot.portable,
+    timing: boot.timing,
   });
   applySettings(boot.settings);
   await setLanguage(boot.settings.language);
@@ -168,6 +210,7 @@ export async function start() {
     app.voice = voice;
     wake();
   });
+  listen("quick", (quick) => (app.quick = quick));
   listen("settings", applySettings);
   listen("devices", (devices) => (app.devices = devices));
   listen("mic", (mic) => {
@@ -179,6 +222,8 @@ export async function start() {
     app.playing = playing;
     wake();
   });
+  listen("playlists", (playlists) => (app.playlists = playlists));
+  listen("queue", (queue) => (app.queue = queue));
   listen("import", (progress) => (app.imports = progress));
   listen("problem", ({ kind, detail }) => {
     const key = `problem.${kind}` as Key;
@@ -190,6 +235,19 @@ export async function start() {
   document.addEventListener("visibilitychange", wake);
   matchMedia("(prefers-color-scheme: light)").addEventListener("change", applyLook);
   wake();
+  if (!boot.devices.inputs.length && !boot.devices.outputs.length) lookForDevices();
+}
+
+/** The app was faster than the system, which takes its time with devices right after the start. */
+async function lookForDevices() {
+  app.looked = false;
+  try {
+    app.devices = await call("devices");
+    app.mic = await call("mic_status");
+  } catch {
+    // The settings ask again.
+  }
+  app.looked = true;
 }
 
 /** Takes the new state of a sound, or adds it if it is new. */
@@ -214,7 +272,7 @@ export function watchLevels(): () => void {
 }
 
 function isMoving(): boolean {
-  return app.playing.length > 0 || watchers > 0 || app.voice.hearSelf || (app.voice.on && app.mic.live);
+  return app.playing.length > 0 || watchers > 0 || app.voice.hearSelf || (app.voiceChanged && app.mic.live);
 }
 
 function wake() {
@@ -226,15 +284,17 @@ function wake() {
 async function poll() {
   try {
     const { levels, playing, live } = await call("tick");
+    const { levels: before } = app;
     const fall = (now: number, before: number) => Math.max(now, before * 0.72);
     app.levels = {
       ...levels,
-      mic: fall(levels.mic, app.levels.mic),
-      voice: fall(levels.voice, app.levels.voice),
-      sounds: fall(levels.sounds, app.levels.sounds),
-      monitor: fall(levels.monitor, app.levels.monitor),
+      mic: fall(levels.mic, before.mic),
+      voice: fall(levels.voice, before.voice),
+      sounds: fall(levels.sounds, before.sounds),
+      monitor: fall(levels.monitor, before.monitor),
     };
-    app.playing = playing;
+    // An empty list that replaces an empty list would still redraw every pad.
+    if (playing.length || app.playing.length) app.playing = playing;
     if (live !== app.mic.live) app.mic = { ...app.mic, live };
   } catch {
     // The next tick tries again.
@@ -246,7 +306,7 @@ async function poll() {
   }
   // Often enough for a moving mouth or a short sound, but not when there is little to show.
   const { mic, voice, sounds, monitor } = app.levels;
-  const speaking = watchers > 0 || app.voice.hearSelf || (app.voice.on && app.mic.live);
+  const speaking = watchers > 0 || app.voice.hearSelf || (app.voiceChanged && app.mic.live);
   const quiet = Math.max(mic, voice, sounds, monitor) < 0.01 && app.playing.length === 0;
   const brief = app.playing.some((item) => item.duration < BRIEF && !item.paused);
   setTimeout(poll, quiet ? 150 : speaking || brief ? 45 : 120);
@@ -347,6 +407,12 @@ export async function chooseNoise(noiseFilter: Settings["noiseFilter"]) {
 
 // Library helpers
 
+/** Opens the page that looks for sounds online, wherever the user is. */
+export function explore() {
+  if (app.settings.onboarded) app.page = "discover";
+  else app.exploring = true;
+}
+
 /** Opens a sound in the sound editor. */
 export function openEditor(id: Id) {
   app.editing = id;
@@ -430,6 +496,12 @@ export async function toggleVoice(on = !app.voice.on) {
   }
   app.voice = { ...app.voice, on };
   await attempt(call("set_voice_on", { on }));
+}
+
+export function setQuick(change: Partial<Quick>) {
+  app.quick = { ...app.quick, ...change };
+  call("set_quick", { quick: app.quick }).catch(() => {});
+  wake();
 }
 
 export async function toggleHearSelf(on = !app.voice.hearSelf) {

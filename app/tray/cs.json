@@ -3,5 +3,8 @@
   "stop": "Zastavit všechny zvuky",
   "voice": "Hlasové efekty",
   "hotkeys": "Klávesové zkratky",
-  "quit": "Ukončit"
+  "quit": "Ukončit",
+  "unwritable": "Yapdeck tu nemůže nic uložit:",
+  "moveIt": "Přesuň složku Yapdeck jinam, třeba na plochu, a otevři ho znovu.",
+  "needsWebview": "Yapdeck potřebuje WebView2, bezplatnou součást Windows, která na tomhle počítači chybí. Stiskni OK, stáhni ji od Microsoftu a pak Yapdeck znovu otevři."
 }

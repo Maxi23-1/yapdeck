@@ -1,3 +1,5 @@
+import { invoke } from "@tauri-apps/api/core";
+import * as events from "@tauri-apps/api/event";
 import type { AppError, Commands, Events } from "./api";
 
 type Arguments<K extends keyof Commands> = Commands[K][0];
@@ -11,7 +13,6 @@ export async function call<K extends keyof Commands>(
   args: Arguments<K> = {} as Arguments<K>,
 ): Promise<Result<K>> {
   if (inApp) {
-    const { invoke } = await import("@tauri-apps/api/core");
     try {
       return await invoke(command, args as Record<string, unknown>);
     } catch (error) {
@@ -29,10 +30,7 @@ export async function listen<K extends keyof Events>(
   event: K,
   handle: (payload: Events[K]) => void,
 ): Promise<() => void> {
-  if (inApp) {
-    const { listen } = await import("@tauri-apps/api/event");
-    return listen<Events[K]>(event, ({ payload }) => handle(payload));
-  }
+  if (inApp) return events.listen<Events[K]>(event, ({ payload }) => handle(payload));
   if (import.meta.env.DEV) {
     const { onMock } = await import("./mock");
     return onMock(event, handle);
