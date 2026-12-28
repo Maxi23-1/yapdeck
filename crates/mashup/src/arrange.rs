@@ -32,6 +32,8 @@ pub struct Slot {
     pub voice: Option<usize>,
     pub music: usize,
     pub drums: usize,
+    /// Whose drums it gets if nobody sings and the music would be all alone.
+    pub spare: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -62,6 +64,8 @@ pub struct Search<'a> {
     pub chaos: f32,
     /// 0 to 1.
     pub energy: f32,
+    /// No song is ever alone.
+    pub woven: bool,
     /// What the drops of earlier versions began with.
     pub avoid: &'a [Moment],
     /// Voice and music that did not sound good together after all: player and bar of each.
@@ -297,7 +301,7 @@ impl Search<'_> {
                         Backing::Own,
                         own.max(0.5),
                         // A melody without words brings its bass along: that always fits.
-                        if slot.kind == Kind::Break || !voice.sings {
+                        if slot.kind == Kind::Break || !voice.sings || self.woven {
                             0.03
                         } else {
                             0.12
@@ -309,6 +313,10 @@ impl Search<'_> {
                     let possible = match backing {
                         Backing::Full => true,
                         Backing::Bass => !chords && voice.sings,
+                        // Something of another song has to stay.
+                        Backing::Own if self.woven => {
+                            singer != slot.music && singer != slot.drums && !chords
+                        }
                         Backing::Own => singer != slot.music,
                     };
                     if !possible {
@@ -410,7 +418,8 @@ impl Search<'_> {
         if last.is_some_and(|last| {
             last.slot.section == next.slot.section && last.backing != next.backing
         }) {
-            score -= 0.06;
+            // Chords that come and go are what keeps it moving.
+            score += if self.woven { 0.05 } else { -0.06 };
         }
         Some(score)
     }
@@ -428,7 +437,8 @@ impl Search<'_> {
                     _ => 0.6,
                 }
         };
-        let mut options: HashMap<(Kind, usize, Option<usize>, usize), Vec<Cell>> = HashMap::new();
+        type Role = (Kind, usize, Option<usize>, usize, usize);
+        let mut options: HashMap<Role, Vec<Cell>> = HashMap::new();
         let mut states = vec![State {
             cells: Vec::new(),
             score: 0.0,
@@ -436,7 +446,7 @@ impl Search<'_> {
             music: vec![[0; 8]; self.stage.players.len()],
         }];
         for (number, slot) in slots.iter().enumerate() {
-            let kind = (slot.kind, slot.bars, slot.voice, slot.music);
+            let kind = (slot.kind, slot.bars, slot.voice, slot.music, slot.drums);
             let cells = options
                 .entry(kind)
                 .or_insert_with(|| self.options(*slot, number as u64));
@@ -513,6 +523,12 @@ impl Search<'_> {
         };
         let best = states.into_iter().find(ends)?;
         let mut cells = best.cells;
+        for cell in &mut cells {
+            let slot = &mut cell.slot;
+            if slot.voice.is_none() && slot.drums == slot.music {
+                slot.drums = slot.spare.unwrap_or(slot.drums);
+            }
+        }
         self.lend_drums(&mut cells);
         Some((cells, best.score / total))
     }

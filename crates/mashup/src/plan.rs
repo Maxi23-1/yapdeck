@@ -77,6 +77,21 @@ pub struct Section {
     /// 0 to 1.
     pub fit: f32,
     pub harmony: f32,
+    /// Who does what in it, one after the other.
+    pub turns: Vec<Turn>,
+}
+
+/// A stretch in which everybody keeps their part.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Turn {
+    /// Seconds.
+    pub from: f64,
+    pub to: f64,
+    pub voice: Option<usize>,
+    pub drums: Option<usize>,
+    pub bass: Option<usize>,
+    pub music: Option<usize>,
 }
 
 /// How a stretch of a song is brought into the mashup.
@@ -252,7 +267,7 @@ pub struct Plan {
 }
 
 /// Goes up whenever the same wish gives something else.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// Loudness that the music is brought to before the mix is mastered, in LUFS.
 pub const LEVEL: f32 = -18.0;
@@ -391,16 +406,17 @@ fn compose(
             seed: taste.seed,
             chaos: taste.chaos,
             energy: taste.energy,
+            woven: taste.is_woven(),
             avoid,
             banned,
         };
-        let (cells, fit) = search.fill(&slots(&parts, stage, cast))?;
+        let (cells, fit) = search.fill(&slots(&parts, stage, cast, taste))?;
         let mut plan = write_down(stage, cast, taste, &cells);
-        let mut heard = listen(stage, &plan);
+        let mut heard = listen(stage, &plan, taste.is_woven());
         // Some variety between versions that are equally good.
         let luck = share(&[taste.seed, 81, variant as u64]) * 0.05;
         heard.score += 0.6 * fit + 0.4 * cast.score + luck;
-        judge(&mut plan, &heard, taste.preset == Preset::Medley);
+        judge(&mut plan, &heard, taste);
         Some(Draft {
             cast: at,
             variant,
@@ -485,6 +501,27 @@ fn write_down(stage: &Stage, cast: &Cast, taste: &Taste, cells: &[Cell]) -> Plan
                 }
             }
             let source = |part: usize| cells.iter().find_map(|cell| base.source(cell, part));
+            let mut turns: Vec<Turn> = Vec::new();
+            for (cell, at) in cells.iter().zip(base.starts[span.first..].windows(2)) {
+                let plays = |part: usize| base.source(cell, part).map(|x| song(x.0));
+                let lead = cell.slot.voice;
+                let voice = lead.filter(|player| base.view(*player).sings);
+                // An instrument may have the lead as well.
+                let melody = lead.filter(|_| voice.is_none());
+                let turn = Turn {
+                    from: base.pulse.time(at[0]),
+                    to: base.pulse.time(at[1]),
+                    voice: voice.map(song),
+                    drums: plays(DRUMS),
+                    bass: plays(BASS),
+                    music: melody.map(song).or_else(|| plays(REST)),
+                };
+                let who = |turn: &Turn| (turn.voice, turn.drums, turn.bass, turn.music);
+                match turns.last_mut().filter(|last| who(last) == who(&turn)) {
+                    Some(last) => last.to = turn.to,
+                    None => turns.push(turn),
+                }
+            }
             let melody = first.slot.voice.map(|voice| (voice, 0));
             Section {
                 kind: span.kind,
@@ -500,6 +537,7 @@ fn write_down(stage: &Stage, cast: &Cast, taste: &Taste, cells: &[Cell]) -> Plan
                     .sum::<f32>()
                     .clamp(0.0, 1.0),
                 harmony: cells.iter().map(|cell| cell.harmony * share).sum(),
+                turns,
             }
         })
         .collect();
@@ -738,7 +776,7 @@ fn notes(
 }
 
 /// How well the songs go together, from what is heard and what had to be done to them.
-fn judge(plan: &mut Plan, heard: &Heard, is_medley: bool) {
+fn judge(plan: &mut Plan, heard: &Heard, taste: &Taste) {
     let mixed: Vec<f32> = plan
         .sections
         .iter()
@@ -755,8 +793,9 @@ fn judge(plan: &mut Plan, heard: &Heard, is_medley: bool) {
         - 0.3 * heard.strain
         - 0.8 * (heard.clash - 0.5).max(0.0)
         - 0.6 * tuned;
-    if !is_medley {
-        verdict -= 0.5 * (0.5 - heard.mixed).max(0.0);
+    if taste.preset != Preset::Medley {
+        let least = if taste.is_woven() { 0.8 } else { 0.5 };
+        verdict -= 0.5 * (least - heard.mixed).max(0.0);
     }
     for reason in &plan.reasons {
         verdict -= match reason {

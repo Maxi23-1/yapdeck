@@ -4,7 +4,7 @@
   import { call, pickSavePath } from "../lib/bridge";
   import { clock, number, t, type Key } from "../lib/i18n.svelte";
   import { app, attempt, toast } from "../lib/state.svelte";
-  import type { Mashup, MashupNote, Side } from "./api";
+  import type { Mashup, MashupNote, MashupTurn, Side } from "./api";
   import { COLORS, added, decks } from "./decks.svelte";
   import { painted } from "./frames";
   import { make, mash, pause, play, restart, stopMaking } from "./maker.svelte";
@@ -26,10 +26,22 @@
   const SAID = ["noParts", "leftOut", "leadSilent", "beatUnfit", "oneVoice", "tempoBent", "unsureBeat", "shortSong", "oneCarries", "tempoChanges", "farTempo", "keysClash", "keysFit", "keysTuned", "tempoClose", "tempoDouble", "bothSing", "tempoFar", "nobodySings"] as const satisfies MashupNote[];
   const notes = $derived(SAID.filter((note) => mashup.notes.includes(note)).slice(0, 2));
   const rows = $derived([
-    { name: t("dj.stem.voice"), of: (part: Mashup["parts"][number]) => part.voices },
-    { name: t("dj.stem.rest"), of: (part: Mashup["parts"][number]) => (part.music === null ? [] : [part.music]) },
-    { name: t("dj.stem.drums"), of: (part: Mashup["parts"][number]) => (part.drums === null ? [] : [part.drums]) },
-  ]);
+    { name: t("dj.stem.voice"), who: "voice" },
+    { name: t("dj.stem.rest"), who: "music" },
+    { name: t("dj.stem.bass"), who: "bass" },
+    { name: t("dj.stem.drums"), who: "drums" },
+  ] as const);
+  /** One bar for as long as nobody else takes over. */
+  function runs(turns: MashupTurn[], who: "voice" | "music" | "bass" | "drums") {
+    const runs: { song: number | null; long: number }[] = [];
+    for (const turn of turns) {
+      const last = runs.at(-1);
+      const long = turn.to - turn.from;
+      if (last && last.song === turn[who]) last.long += long;
+      else runs.push({ song: turn[who], long });
+    }
+    return runs;
+  }
 
   const toggle = () => (desk ? pause(desk.playing) : play(0));
   let busy = $state(false);
@@ -138,7 +150,7 @@
         <div class={["part", { now: desk && at >= part.from && at < part.to }]} style:flex-grow={part.to - part.from}>
           <span><small>{t(`dj.mash.part.${part.kind}` as Key)}</small></span>
           {#each rows as row (row.name)}
-            <i>{#each row.of(part) as who (who)}<b style:background={COLORS[who as Side]}></b>{/each}</i>
+            <i>{#each runs(part.turns, row.who) as run, at (at)}<b style:flex-grow={run.long} style:background={run.song === null ? undefined : COLORS[run.song as Side]}></b>{/each}</i>
           {/each}
         </div>
       {/each}
@@ -217,7 +229,7 @@
   .names,
   .part {
     display: grid;
-    grid-template-rows: 18px repeat(3, clamp(20px, 3vh, 40px));
+    grid-template-rows: 18px repeat(4, clamp(16px, 2.6vh, 34px));
     gap: 3px;
   }
   .names span {
@@ -259,14 +271,13 @@
   }
   .part i {
     display: flex;
-    flex-direction: column;
     gap: 2px;
     border-radius: 7px;
     background: var(--raised);
     overflow: hidden;
   }
   .part b {
-    flex: 1;
+    flex: 1 1 0;
     opacity: 0.82;
     transition: opacity 0.2s;
   }

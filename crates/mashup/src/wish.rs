@@ -61,6 +61,18 @@ pub enum Speed {
     Fast,
 }
 
+/// How closely the songs are woven into each other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Weave {
+    /// Something changes hands every few bars, and every song is there all the time.
+    Always,
+    /// The same, in longer turns.
+    Often,
+    /// Every section has its own singer and its own band.
+    Parts,
+}
+
 /// How a drop is announced.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -100,6 +112,7 @@ pub struct Wish {
     /// 0 is safe, 1 is wild.
     pub chaos: Option<f32>,
     pub voices: Option<Voices>,
+    pub weave: Option<Weave>,
     /// Who sings first, or all the time if there is only one voice.
     pub lead: Option<usize>,
     /// Whose drums are used.
@@ -127,6 +140,7 @@ impl Default for Wish {
             preset: Preset::Auto,
             chaos: None,
             voices: None,
+            weave: None,
             lead: None,
             beat: None,
             muted: Vec::new(),
@@ -149,6 +163,7 @@ pub struct Taste {
     pub chaos: f32,
     /// Nothing if it is up to the songs.
     pub voices: Option<Voices>,
+    pub weave: Weave,
     pub lead: Option<usize>,
     pub beat: Option<usize>,
     pub muted: [bool; MOST_SONGS],
@@ -158,6 +173,12 @@ pub struct Taste {
     pub drops: Option<usize>,
     pub drop_kind: Option<DropKind>,
     pub effects: f32,
+}
+
+impl Taste {
+    pub fn is_woven(&self) -> bool {
+        self.weave != Weave::Parts
+    }
 }
 
 /// A number from outside, which may be anything.
@@ -204,6 +225,12 @@ impl Wish {
             Preset::Duel | Preset::Medley => Some(Voices::Turns),
             _ => None,
         });
+        let weave = match self.preset {
+            // One song after the other is what it is about.
+            Preset::Medley => Weave::Parts,
+            Preset::Chill => self.weave.unwrap_or(Weave::Often),
+            _ => self.weave.unwrap_or(Weave::Always),
+        };
         let place = |song: Option<usize>| song.filter(|song| *song < songs.min(MOST_SONGS));
         let mut muted = [false; MOST_SONGS];
         for song in self.muted.iter().filter(|song| **song < MOST_SONGS) {
@@ -214,6 +241,7 @@ impl Wish {
             preset: self.preset,
             chaos: within(self.chaos, chaos, 0.0, 1.0),
             voices,
+            weave,
             lead: place(self.lead),
             beat: place(self.beat),
             muted,

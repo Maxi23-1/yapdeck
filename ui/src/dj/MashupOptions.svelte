@@ -3,7 +3,7 @@
   import Icon, { type IconName } from "../components/Icon.svelte";
   import Slider from "../components/Slider.svelte";
   import { clock, number, t, type Key } from "../lib/i18n.svelte";
-  import { DROPS, PACES } from "./api";
+  import { DROPS, PACES, WEAVES } from "./api";
   import { DROP_ICONS } from "./choices";
   import { percent } from "./time";
   import type { Choices } from "./wish";
@@ -59,6 +59,13 @@
       </div>
     </div>
   {/if}
+  <div class="line full">
+    <span class="name">{t("dj.mash.weave")}</span>
+    <div class="chips">
+      {@render option(t("dj.mash.auto"), choices.weave === null, () => (choices.weave = null))}
+      {#each WEAVES as weave (weave)}{@render option(t(`dj.mash.weave.${weave}` as Key), choices.weave === weave, () => (choices.weave = weave))}{/each}
+    </div>
+  </div>
   <div class="line">
     <span class="name">{t("dj.mash.beat")}</span>
     <div class="chips">

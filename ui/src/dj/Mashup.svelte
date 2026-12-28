@@ -26,7 +26,9 @@
   const singing = $derived.by(() => {
     const { mashup } = decks.state;
     if (!result || !mashup?.playing) return [];
-    return result.parts.find((part) => mashup.at >= part.from && mashup.at < part.to)?.voices ?? [];
+    const now = (stretch: { from: number; to: number }) => mashup.at >= stretch.from && mashup.at < stretch.to;
+    const voice = result.parts.find(now)?.turns.find(now)?.voice ?? null;
+    return voice === null ? [] : [voice];
   });
   const mouth = (place: number) => (singing.includes(place) ? 0.45 + 0.4 * Math.sin((decks.state.mashup?.at ?? 0) * 11) : making ? 0.25 : 0);
 

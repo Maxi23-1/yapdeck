@@ -56,7 +56,7 @@ struct Track<'a> {
     high: Reader<'a>,
 }
 
-pub fn listen(stage: &Stage, plan: &Plan) -> Heard {
+pub fn listen(stage: &Stage, plan: &Plan, woven: bool) -> Heard {
     let pulse = plan.pulse();
     let end = plan.sections.last();
     let end = end.map_or(0.0, |last| pulse.beat(last.to));
@@ -237,7 +237,7 @@ pub fn listen(stage: &Stage, plan: &Plan) -> Heard {
         - 0.18 * strain
         - 0.015 * weak / hits
         - 0.02 * same
-        + 0.25 * mixed
+        + if woven { 0.7 } else { 0.25 } * mixed
         + 0.2 * least
         - 0.15 * missing;
     Heard {

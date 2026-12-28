@@ -359,20 +359,26 @@ fn write_down(
             set(&mut lane.gain, at, LEVEL - other.loud - 3.0);
             set(&mut lane.low_cut, at, 20.0);
         }
+        let voice = Some(turn.song).filter(|_| sung(view, turn.bar, turn.bars) > 0.15);
+        let ground = Some(turn.under.map_or(turn.song, |under| under.0));
         sections.push(Section {
             kind: turn.kind,
             from: pulse.time(at),
             to: pulse.time(end),
-            voices: if sung(view, turn.bar, turn.bars) > 0.15 {
-                vec![turn.song]
-            } else {
-                Vec::new()
-            },
-            drums: Some(turn.under.map_or(turn.song, |under| under.0)),
+            voices: voice.into_iter().collect(),
+            drums: ground,
             music: Some(turn.song),
             bpm: bpms[turn.song],
             fit: turn.fit,
             harmony: 1.0,
+            turns: vec![Turn {
+                from: pulse.time(at),
+                to: pulse.time(end),
+                voice,
+                drums: ground,
+                bass: ground,
+                music: Some(turn.song),
+            }],
         });
         at = end;
     }

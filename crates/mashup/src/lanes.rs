@@ -17,6 +17,8 @@ pub const CLOSED: f32 = -60.0;
 pub const OFF: f32 = -90.0;
 /// Seconds before a bar line in which one piece of music gives way to another.
 const JOIN: f64 = 0.012;
+/// Beats in which the chords of one song rise out of those of another, or sink into them.
+const BLEND: f64 = 2.0;
 /// Lines closer than this, in seconds, are one long breath that was only cut in two.
 const TOUCH: f64 = 0.12;
 
@@ -194,6 +196,22 @@ impl<'a> Lanes<'a> {
         runs
     }
 
+    /// Beats before and after the start of a cell in which chords come and go slowly. Nothing if it
+    /// begins with a hit.
+    fn blend(&self, cell: usize) -> f64 {
+        if !self.taste.is_woven() || cell == 0 || cell >= self.cells.len() {
+            return 0.0;
+        }
+        let span = self.span_at(self.starts[cell] + 0.5);
+        let is_sharp = self.spans[span].first == cell
+            && (self.spans[span].hits || span > 0 && self.spans[span - 1].breath > 0.0);
+        if is_sharp {
+            0.0
+        } else {
+            BLEND
+        }
+    }
+
     /// The drums, the bass or the chords of a player, wherever they are used.
     pub fn music(&self, player: usize, part: usize) -> Option<Lane> {
         let view = self.view(player);
@@ -212,11 +230,34 @@ impl<'a> Lanes<'a> {
             } else {
                 0.0
             };
-            let lead = if first == 0 { 0.0 } else { join };
+            // Its own chords, but from another place, would only be a mess on top of each other.
+            let whose = |cell: Option<&Cell>| {
+                let source = cell.and_then(|cell| self.source(cell, part));
+                source.map(|source| source.0)
+            };
+            let before = whose(first.checked_sub(1).map(|n| &self.cells[n]));
+            let (enters, leaves) = if part == REST {
+                let enters = if before == Some(player) {
+                    0.0
+                } else {
+                    self.blend(first)
+                };
+                let leaves = if whose(self.cells.get(last)) == Some(player) {
+                    0.0
+                } else {
+                    self.blend(last)
+                };
+                (enters, leaves)
+            } else {
+                (0.0, 0.0)
+            };
+            let lead = if first == 0 { 0.0 } else { enters.max(join) };
+            let rings = rings.max(leaves);
             clips.push(Clip {
                 from: view.bar_beat(bar) - lead,
                 at: at - lead,
                 beats: end - at + lead + rings,
+                // It is there when the bar begins, and only then the other one goes.
                 fade_in: lead,
                 fade_out: rings.max(join),
                 way: Way::Tied,
