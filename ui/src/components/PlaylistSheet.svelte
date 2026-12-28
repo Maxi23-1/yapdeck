@@ -5,6 +5,7 @@
   import { changePlaylist } from "../lib/queue.svelte";
   import { app, attempt, toast } from "../lib/state.svelte";
   import EmojiPicker from "./EmojiPicker.svelte";
+  import KindPicker from "./KindPicker.svelte";
   import Modal from "./Modal.svelte";
   import Swatches from "./Swatches.svelte";
 
@@ -21,17 +22,22 @@
     const { color, emoji } = draft;
     const name = draft.name.trim();
     if (!name) return;
-    onclose();
-    if (playlist) return void changePlaylist(playlist.id, { name, color, emoji });
+    // Closing takes away what this was opened with, so that comes last.
+    if (playlist) {
+      changePlaylist(playlist.id, { name, color, emoji });
+      return onclose();
+    }
     const made = await attempt(call("create_playlist", { name, color, emoji, sounds: adding }));
     if (!made) return;
     if (adding.length) toast(tn("playlist.added", adding.length, { name }));
     else (app.shelf = made.id), (app.page = "sounds");
+    onclose();
   }
 </script>
 
-<Modal title={playlist ? t("playlist.edit") : t("playlist.new")} width={460} {onclose}>
+<Modal title={playlist ? t("playlist.edit") : t("playlist.new")} width={playlist ? 460 : 520} {onclose}>
   <div class="form">
+    {#if !playlist}<KindPicker kind="playlist" color={draft.color} {adding} />{/if}
     <!-- svelte-ignore a11y_autofocus -->
     <input class="field" dir="auto" placeholder={t("playlist.name")} aria-label={t("playlist.name")} bind:value={draft.name} onkeydown={(event) => event.key === "Enter" && save()} autofocus />
     <Swatches value={draft.color} onchange={(color) => (draft.color = color ?? 0)} />
