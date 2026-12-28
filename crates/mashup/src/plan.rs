@@ -266,8 +266,9 @@ pub struct Plan {
     pub drops: Vec<Moment>,
 }
 
-/// Goes up whenever the same wish gives something else.
-pub const VERSION: u32 = 3;
+/// Goes up whenever the same wish gives something else. What is known about the songs has a version
+/// of its own, see [`crate::DETAILS`].
+pub const VERSION: u32 = 4;
 
 /// Loudness that the music is brought to before the mix is mastered, in LUFS.
 pub const LEVEL: f32 = -18.0;
@@ -407,12 +408,14 @@ fn compose(
             chaos: taste.chaos,
             energy: taste.energy,
             woven: taste.is_woven(),
+            mixed: taste.preset != Preset::Medley,
+            lends: taste.beat.is_none(),
             avoid,
             banned,
         };
         let (cells, fit) = search.fill(&slots(&parts, stage, cast, taste))?;
         let mut plan = write_down(stage, cast, taste, &cells);
-        let mut heard = listen(stage, &plan, taste.is_woven());
+        let mut heard = listen(stage, &plan, taste.preset != Preset::Medley);
         // Some variety between versions that are equally good.
         let luck = share(&[taste.seed, 81, variant as u64]) * 0.05;
         heard.score += 0.6 * fit + 0.4 * cast.score + luck;
@@ -443,7 +446,13 @@ fn compose(
             }
         }
     }
-    let better = |a: &Draft, b: &Draft| b.heard.score.total_cmp(&a.heard.score);
+    // Whatever else is good about it: one song alone for long is no mashup.
+    let is_medley = taste.preset == Preset::Medley;
+    let better = |a: &Draft, b: &Draft| {
+        let lonely = |draft: &Draft| !is_medley && !draft.heard.lonely.is_empty();
+        let first = lonely(a).cmp(&lonely(b));
+        first.then(b.heard.score.total_cmp(&a.heard.score))
+    };
     drafts.sort_by(better);
     drafts.truncate(REPAIRS);
     // Where voice and music rub after all, something else has to take their place.
@@ -456,7 +465,7 @@ fn compose(
             }
             banned.extend(bad);
             if let Some(other) = make(draft.cast, draft.variant, &banned) {
-                if other.heard.score > draft.heard.score {
+                if better(&other, draft).is_lt() {
                     *draft = other;
                 }
             }
@@ -489,7 +498,8 @@ fn write_down(stage: &Stage, cast: &Cast, taste: &Taste, cells: &[Cell]) -> Plan
     let sections: Vec<Section> = base
         .spans
         .iter()
-        .map(|span| {
+        .zip(&base.bpms)
+        .map(|(span, bpm)| {
             let cells = &cells[span.first..span.last];
             let first = &cells[0];
             let share = 1.0 / cells.len() as f32;
@@ -500,10 +510,11 @@ fn write_down(stage: &Stage, cast: &Cast, taste: &Taste, cells: &[Cell]) -> Plan
                     voices.push(singer);
                 }
             }
-            let source = |part: usize| cells.iter().find_map(|cell| base.source(cell, part));
+            let source = |part: usize| cells.iter().find_map(|cell| base.heard(cell, part));
             let mut turns: Vec<Turn> = Vec::new();
             for (cell, at) in cells.iter().zip(base.starts[span.first..].windows(2)) {
-                let plays = |part: usize| base.source(cell, part).map(|x| song(x.0));
+                // What is silent just now is not shown, whoever it belongs to.
+                let plays = |part: usize| base.heard(cell, part).map(song);
                 let lead = cell.slot.voice;
                 let voice = lead.filter(|player| base.view(*player).sings);
                 // An instrument may have the lead as well.
@@ -522,15 +533,14 @@ fn write_down(stage: &Stage, cast: &Cast, taste: &Taste, cells: &[Cell]) -> Plan
                     None => turns.push(turn),
                 }
             }
-            let melody = first.slot.voice.map(|voice| (voice, 0));
             Section {
                 kind: span.kind,
                 from: base.pulse.time(span.from),
                 to: base.pulse.time(span.to),
                 voices,
-                drums: source(DRUMS).map(|x| song(x.0)),
-                music: source(REST).or(melody).or(source(BASS)).map(|x| song(x.0)),
-                bpm: cast.acts[first.slot.act].bpm,
+                drums: source(DRUMS).map(song),
+                music: source(REST).or(first.slot.voice).or(source(BASS)).map(song),
+                bpm: *bpm,
                 fit: cells
                     .iter()
                     .map(|cell| cell.fit * share)
@@ -552,16 +562,17 @@ fn write_down(stage: &Stage, cast: &Cast, taste: &Taste, cells: &[Cell]) -> Plan
         .map(|(n, source)| {
             let off = (reference - source.song.tuning) / 100.0;
             // As far as it goes in any section that it has a part in.
-            let most = cells
-                .iter()
-                .filter(|cell| {
-                    let players = [cell.slot.music, cell.slot.drums];
-                    players
-                        .into_iter()
-                        .chain(cell.slot.voice)
-                        .any(|p| song(p) == n)
+            let has_part = |cell: &Cell| {
+                let players = [cell.slot.music, cell.slot.drums];
+                let mut players = players.into_iter().chain(cell.slot.voice);
+                players.any(|player| song(player) == n)
+            };
+            let most = (0..base.spans.len())
+                .filter(|at| {
+                    let span = &base.spans[*at];
+                    cells[span.first..span.last].iter().any(has_part)
                 })
-                .map(|cell| cast.acts[cell.slot.act].seats[n].off)
+                .map(|at| base.off(at, n))
                 .max_by(|a, b| a.abs().total_cmp(&b.abs()));
             Change {
                 id: source.id.clone(),
@@ -572,21 +583,16 @@ fn write_down(stage: &Stage, cast: &Cast, taste: &Taste, cells: &[Cell]) -> Plan
         })
         .collect();
 
-    let mut tempo: Vec<(f64, f64)> = Vec::new();
     let mut lengths: Vec<(f64, f64)> = Vec::new();
-    for (cell, start) in cells.iter().zip(&base.starts) {
-        let bpm = cast.acts[cell.slot.act].bpm;
-        if tempo.last().is_none_or(|last| last.1 != bpm) {
-            tempo.push((*start, bpm));
-        }
-        let long = cell.slot.bars as f64 / bpm;
-        match lengths.iter_mut().find(|length| length.0 == bpm) {
+    for (span, bpm) in base.spans.iter().zip(&base.bpms) {
+        let long = (span.to - span.from) / bpm;
+        match lengths.iter_mut().find(|length| length.0 == *bpm) {
             Some(length) => length.1 += long,
-            None => lengths.push((bpm, long)),
+            None => lengths.push((*bpm, long)),
         }
     }
     let usual = lengths.iter().max_by(|a, b| a.1.total_cmp(&b.1));
-    let bpm = usual.map_or(tempo[0].1, |x| x.0);
+    let bpm = usual.map_or(base.bpms[0], |x| x.0);
 
     let pump = cells
         .iter()
@@ -616,7 +622,7 @@ fn write_down(stage: &Stage, cast: &Cast, taste: &Taste, cells: &[Cell]) -> Plan
         seed: taste.seed,
         duration: base.pulse.time(end) + rings,
         bpm,
-        tempo,
+        tempo: base.tempo.clone(),
         key: key.map(|key| key.shifted(cast.shifts[lead])),
         used,
         songs,
@@ -657,7 +663,9 @@ fn notes(
             .chain(voice)
         {
             players.push(part);
-            most = most.max(seats[part].off.abs());
+            if !seats[part].is_cut() {
+                most = most.max(seats[part].off.abs());
+            }
         }
     }
     singers.sort_unstable();

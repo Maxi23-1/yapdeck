@@ -2,13 +2,13 @@
 //! what is taken out of it.
 
 use crate::{
-    arrange::{Backing, Cell},
-    cast::{Cast, Stage},
+    arrange::{source, Cell},
+    cast::{strain, Cast, Stage, WIDE_ROOM},
     plan::{mood, Clip, Curve, Kind, Lane, Stem, Way, LEVEL},
     pulse::Pulse,
     study::{db, BASS, DRUMS, REST, VOICE},
     view::View,
-    wish::Taste,
+    wish::{Preset, Taste},
 };
 
 /// Level between two lines, in decibels.
@@ -86,6 +86,10 @@ pub struct Lanes<'a> {
     /// Beat at which each cell begins, and the end.
     pub starts: Vec<f64>,
     pub spans: Vec<Span>,
+    /// Beats in a minute in each of those.
+    pub bpms: Vec<f64>,
+    /// All tempos, with the beat at which each one begins.
+    pub tempo: Vec<(f64, f64)>,
     pub pulse: Pulse,
 }
 
@@ -124,13 +128,8 @@ impl<'a> Lanes<'a> {
                 spans[n - 1].breath = if is_long { 2.0 } else { 1.0 };
             }
         }
-        let mut tempo: Vec<(f64, f64)> = Vec::new();
-        for (cell, start) in cells.iter().zip(&starts) {
-            let bpm = cast.acts[cell.slot.act].bpm;
-            if tempo.last().is_none_or(|last| last.1 != bpm) {
-                tempo.push((*start, bpm));
-            }
-        }
+        let bpms = pace(stage, cast, taste, cells, &spans);
+        let tempo = tempo(&spans, &bpms);
         Self {
             stage,
             cast,
@@ -139,6 +138,20 @@ impl<'a> Lanes<'a> {
             starts,
             spans,
             pulse: Pulse::new(&tempo),
+            bpms,
+            tempo,
+        }
+    }
+
+    /// How far a song is from its own speed in a section, as a logarithm. Nothing if its beats are
+    /// only set in one by one.
+    pub fn off(&self, span: usize, song: usize) -> f32 {
+        let act = &self.cast.acts[self.cells[self.spans[span].first].slot.act];
+        let seat = &act.seats[song];
+        if seat.is_cut() {
+            0.0
+        } else {
+            seat.off + (self.bpms[span] / act.bpm).ln() as f32
         }
     }
 
@@ -166,26 +179,14 @@ impl<'a> Lanes<'a> {
 
     /// Which player and bar a part of the music comes from in a cell, if it plays.
     pub fn source(&self, cell: &Cell, part: usize) -> Option<(usize, usize)> {
-        let slot = &cell.slot;
-        let music = (slot.music, cell.music);
-        if !has_drums(slot.kind) && part != REST {
-            return None;
-        }
-        // The melody that takes the place of a voice needs the room.
-        let instrumental = slot.voice.is_some_and(|voice| !self.view(voice).sings);
-        match (cell.backing, part) {
-            (_, DRUMS) => Some((slot.drums, cell.drums)),
-            // It plays on its own, with everything it has.
-            (Backing::Full, REST) if instrumental && slot.voice == Some(slot.music) => None,
-            (backing, REST)
-                if instrumental && (has_drums(slot.kind) || backing == Backing::Own) =>
-            {
-                None
-            }
-            (Backing::Own, _) => slot.voice.map(|voice| (voice, cell.voice)),
-            (Backing::Bass, REST) => None,
-            _ => Some(music),
-        }
+        source(self.stage, cell, part)
+    }
+
+    /// The same, but only if it can really be heard.
+    pub fn heard(&self, cell: &Cell, part: usize) -> Option<usize> {
+        let (player, bar) = self.source(cell, part)?;
+        let there = self.view(player).there(part, bar, cell.slot.bars);
+        (there > 0.2).then_some(player)
     }
 
     /// How strong some parts of the music are in a cell.
@@ -322,6 +323,14 @@ impl<'a> Lanes<'a> {
         if clips.is_empty() {
             return None;
         }
+        let song = self.stage.players[player].song;
+        let act = self.cells[0].slot.act;
+        if part == DRUMS && self.cast.acts[act].seats[song].is_cut() {
+            clips = clips
+                .iter()
+                .flat_map(|clip| self.beat_by_beat(player, clip))
+                .collect();
+        }
 
         let own = LEVEL - view.loud;
         let mut gain: Curve = Vec::new();
@@ -426,6 +435,31 @@ impl<'a> Lanes<'a> {
             },
             ..self.lane(player)
         })
+    }
+
+    /// The same clip, with every beat on its own at the speed it always had. Drums are heard as
+    /// they were played, at any tempo.
+    fn beat_by_beat(&self, player: usize, clip: &Clip) -> Vec<Clip> {
+        let first = (clip.from + 0.5).floor();
+        let begins = clip.at + first - clip.from;
+        let own = 60.0 / self.stage.players[player].bpm;
+        (0..clip.beats as usize)
+            .map(|n| {
+                let at = begins + n as f64;
+                let lead = if at > 0.0 { JOIN } else { 0.0 };
+                let length = self.pulse.length(at);
+                // The next hit of the song must not be heard before its time.
+                let beats = (own / length).min(1.0) - 0.03;
+                Clip {
+                    from: first + n as f64 - lead / own,
+                    at: at - lead / length,
+                    beats,
+                    fade_in: 0.5 * lead / length,
+                    fade_out: 0.08,
+                    way: Way::Loose,
+                }
+            })
+            .collect()
     }
 
     /// An empty lane of a player.
@@ -622,6 +656,100 @@ impl<'a> Lanes<'a> {
             ..self.lane(player)
         })
     }
+}
+
+/// The tempo of every section. Where the songs come from different tempos, each section goes a little
+/// towards those that are heard most in it, and the last big moment may be a little faster.
+fn pace(stage: &Stage, cast: &Cast, taste: &Taste, cells: &[Cell], spans: &[Span]) -> Vec<f64> {
+    /// Less than this is not worth a change.
+    const LEAST: f32 = 0.012;
+    let act = |span: &Span| &cast.acts[cells[span.first].slot.act];
+    let same = spans
+        .windows(2)
+        .all(|pair| act(&pair[0]).bpm == act(&pair[1]).bpm);
+    let far = |span: &Span| act(span).seats.iter().any(|seat| seat.off.abs() > 0.02);
+    if !same || taste.preset == Preset::Medley || !spans.iter().any(far) {
+        return spans.iter().map(|span| act(span).bpm).collect();
+    }
+    let last = spans
+        .iter()
+        .rposition(|span| matches!(span.kind, Kind::Drop | Kind::Final));
+    let mut now = 0.0f32;
+    let mut paces = Vec::with_capacity(spans.len());
+    for (n, span) in spans.iter().enumerate() {
+        let seats = &act(span).seats;
+        // How much each part is worth, how far it is from its own tempo, and whether it is sung.
+        let mut parts: Vec<(f32, f32, bool)> = Vec::new();
+        for cell in &cells[span.first..span.last] {
+            let slot = &cell.slot;
+            let of = |player: usize| seats[stage.players[player].song];
+            let roles = [
+                (1.0, Some(slot.music)),
+                (0.4, Some(slot.drums)),
+                (1.3, slot.voice),
+            ];
+            for (n, (worth, player)) in roles.into_iter().enumerate() {
+                let Some(player) = player else { continue };
+                let seat = of(player);
+                if !seat.is_cut() {
+                    let sings = n == 2 && stage.players[player].view.sings;
+                    parts.push((worth * slot.bars as f32, seat.off, sings));
+                }
+            }
+        }
+        let all: f32 = parts.iter().map(|part| part.0).sum::<f32>().max(1.0);
+        let lift = if Some(n) == last && taste.energy > 0.55 {
+            0.025
+        } else {
+            0.0
+        };
+        let cost = |by: f32| {
+            let hurts = parts
+                .iter()
+                .map(|(worth, off, sings)| worth * strain(off + by, *sings));
+            hurts.sum::<f32>() / all + 250.0 * (by - lift).powi(2) + 60.0 * (by - now).powi(2)
+        };
+        let fits = |by: &f32| {
+            let mut offs = parts.iter().map(|part| (part.1 + by).abs());
+            // Whoever is at the edge already can only come back from it.
+            offs.all(|off| off < WIDE_ROOM - 0.003) || *by == 0.0
+        };
+        let best = (-9..=9)
+            .map(|step| step as f32 * 0.005)
+            .filter(fits)
+            .min_by(|a, b| cost(*a).total_cmp(&cost(*b)))
+            .unwrap_or(0.0);
+        if (best - now).abs() >= LEAST || !fits(&now) {
+            now = best;
+        }
+        paces.push(act(span).bpm * f64::from(now).exp());
+    }
+    paces
+}
+
+/// All tempos of a mashup. A change that is not a new song's own tempo comes beat by beat.
+fn tempo(spans: &[Span], bpms: &[f64]) -> Vec<(f64, f64)> {
+    let mut tempo: Vec<(f64, f64)> = Vec::new();
+    for (n, (span, bpm)) in spans.iter().zip(bpms).enumerate() {
+        let last = n.checked_sub(1).map(|n| (spans[n], bpms[n]));
+        if let Some((last, before)) = last.filter(|last| last.1 != *bpm) {
+            let step = (bpm / before).ln();
+            let long = (last.to - last.from).min(8.0);
+            if step.abs() < 0.06 {
+                for beat in 1..long as usize {
+                    let share = beat as f64 / long;
+                    tempo.push((
+                        span.from - long + beat as f64,
+                        before * (step * share).exp(),
+                    ));
+                }
+            }
+        }
+        if tempo.last().is_none_or(|last| last.1 != *bpm) {
+            tempo.push((span.from, *bpm));
+        }
+    }
+    tempo
 }
 
 /// How much louder than its music a voice should be, in decibels. Released songs are between -4

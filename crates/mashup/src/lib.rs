@@ -46,6 +46,9 @@ use yapdeck_studio::Pcm;
 
 pub type Frame = [f32; 2];
 
+/// Goes up whenever [`Details`] would come out differently, so that kept ones are made again.
+pub const DETAILS: u32 = 3;
+
 const RATE: f32 = 48_000.0;
 
 /// Lanes that are worked on at once. More would be quicker, but the user is doing other things too.

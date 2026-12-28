@@ -4,7 +4,7 @@
 use crate::{
     chance::share,
     fit::{shift_cost, Harmony, MOST_SHIFT},
-    study::Details,
+    study::{Details, BASS, DRUMS, REST},
     view::View,
     wish::{Preset, Speed, Taste, Voices},
     Source,
@@ -17,7 +17,7 @@ const MUSIC_ROOM: f32 = 0.115;
 const VOICE_ROOM: [f32; 2] = [0.14, 0.17];
 /// The same for songs that are to be heard together, whatever it takes. Any two songs can meet
 /// within this, if one of them may count twice as fast.
-const WIDE_ROOM: f32 = 0.18;
+pub const WIDE_ROOM: f32 = 0.18;
 
 const SHIFTS: usize = 2 * MOST_SHIFT as usize + 1;
 
@@ -29,6 +29,15 @@ pub struct Player<'a> {
     pub bpm: f64,
     /// Whether it has drums and a bass that can carry somebody else.
     pub plays: bool,
+    /// Whether there is a stretch of each of its parts that another song can use.
+    pub offers: [bool; 4],
+}
+
+impl Player<'_> {
+    /// Whether it has anything that a voice can be sung over.
+    pub fn has_tones(&self) -> bool {
+        self.offers[REST] || self.offers[BASS]
+    }
 }
 
 /// All songs, with everything that was worked out about them and their pairs.
@@ -77,6 +86,7 @@ impl<'a> Stage<'a> {
             song,
             bpm: view.bpm(),
             plays: plays(&view),
+            offers: std::array::from_fn(|part| view.offers(part)),
             view,
         });
         self.players.len() - 1
@@ -130,6 +140,11 @@ impl Seat {
     pub fn can_sing(&self) -> bool {
         self.wide && self.off.abs() <= WIDE_ROOM
             || (-VOICE_ROOM[0]..=VOICE_ROOM[1]).contains(&self.off)
+    }
+
+    /// Whether its drums can only join if every beat of them is cut out and set in on its own.
+    pub fn is_cut(&self) -> bool {
+        self.wide && !self.can_play()
     }
 }
 
@@ -272,7 +287,15 @@ fn orders(count: usize) -> Vec<Vec<usize>> {
 #[derive(Clone, Debug, PartialEq)]
 struct Pairs(Vec<(Option<usize>, usize)>);
 
-fn pairs(order: &[usize], voices: Voices, taste: &Taste, sings: &[bool], plays: &[bool]) -> Pairs {
+/// `tones` are the songs that have anything to sing over, even if it is only a piano.
+fn pairs(
+    order: &[usize],
+    voices: Voices,
+    taste: &Taste,
+    sings: &[bool],
+    plays: &[bool],
+    tones: &[bool],
+) -> Pairs {
     let someone = sings.iter().any(|x| *x);
     // Where nobody sings, an instrument carries the melody.
     let singers: Vec<usize> = order
@@ -291,14 +314,19 @@ fn pairs(order: &[usize], voices: Voices, taste: &Taste, sings: &[bool], plays: 
         let others: Vec<usize> = (1..order.len())
             .map(|n| order[(place + n) % order.len()])
             .collect();
-        let good: Vec<usize> = others.iter().copied().filter(|song| plays[*song]).collect();
-        match (good.is_empty(), plays[singer]) {
-            (false, _) => good[at % good.len()],
-            (true, true) => singer,
-            (true, false) => others[at % others.len()],
+        // Another song without drums or a bass still has chords, and can borrow the rest. A song
+        // over itself is the very last resort.
+        let mut good: Vec<usize> = others.iter().copied().filter(|song| plays[*song]).collect();
+        if good.is_empty() {
+            good.extend(others.iter().copied().filter(|song| tones[*song]));
+        }
+        match good.is_empty() {
+            false => good[at % good.len()],
+            true if tones[singer] => singer,
+            true => others[at % others.len()],
         }
     };
-    let list = match voices {
+    let mut list: Vec<(Option<usize>, usize)> = match voices {
         Voices::One => {
             let singer = singers[0];
             (0..order.len().max(3) - 1)
@@ -315,6 +343,25 @@ fn pairs(order: &[usize], voices: Voices, taste: &Taste, sings: &[bool], plays: 
                 .collect()
         }
     };
+    // Nobody is forgotten only because others play better.
+    for song in order.iter().copied().filter(|song| tones[*song]) {
+        let singer = singers[list.len() % singers.len()];
+        let is_in = |pair: &(Option<usize>, usize)| pair.0 == Some(song) || pair.1 == song;
+        if !list.iter().any(is_in) && singer != song {
+            list.push((Some(singer), song));
+        }
+    }
+    // Whoever has nothing to sing over but itself does so only if the others would be lost.
+    let mixed: Vec<_> = list
+        .iter()
+        .copied()
+        .filter(|(voice, music)| *voice != Some(*music))
+        .collect();
+    let lead = taste.lead.filter(|song| sings[*song]);
+    let begins = mixed.first().and_then(|pair| pair.0);
+    if !mixed.is_empty() && (lead.is_none() || begins == lead) {
+        list = mixed;
+    }
     Pairs(list)
 }
 
@@ -324,6 +371,10 @@ pub fn casts(stage: &mut Stage, taste: &Taste) -> Vec<Cast> {
     let first: Vec<usize> = (0..count).map(|song| stage.player(song, 1.0)).collect();
     let own: Vec<f64> = first.iter().map(|at| stage.players[*at].bpm).collect();
     let plays: Vec<bool> = first.iter().map(|at| stage.players[*at].plays).collect();
+    let tones: Vec<bool> = first
+        .iter()
+        .map(|at| stage.players[*at].has_tones())
+        .collect();
     let sings: Vec<bool> = (0..count).map(|song| stage.sings(song)).collect();
     let lead = taste.lead.filter(|song| sings[*song]);
 
@@ -336,7 +387,7 @@ pub fn casts(stage: &mut Stage, taste: &Taste) -> Vec<Cast> {
     let mut lists: Vec<Pairs> = Vec::new();
     for order in orders(count) {
         for voices in &wanted {
-            let list = pairs(&order, *voices, taste, &sings, &plays);
+            let list = pairs(&order, *voices, taste, &sings, &plays, &tones);
             let begins = list.0.first().and_then(|pair| pair.0);
             let is_fine = lead.is_none() || begins == lead;
             if is_fine && !lists.contains(&list) {
@@ -355,7 +406,7 @@ pub fn casts(stage: &mut Stage, taste: &Taste) -> Vec<Cast> {
     let mut casts: Vec<Cast> = Vec::new();
     for Pairs(list) in lists {
         // Songs that each keep their own tempo are never heard together.
-        let ways: &[bool] = if taste.is_woven() {
+        let ways: &[bool] = if taste.preset != Preset::Medley {
             &[false]
         } else {
             &[false, true]
@@ -389,7 +440,23 @@ fn seat(
 ) -> Option<Cast> {
     let count = own.len();
     let is_medley = taste.preset == Preset::Medley;
-    let wide = taste.is_woven();
+    let wide = !is_medley;
+    let tones: Vec<bool> = (0..count)
+        .map(|song| {
+            stage
+                .players
+                .iter()
+                .any(|x| x.song == song && x.has_tones())
+        })
+        .collect();
+    let drums: Vec<bool> = (0..count)
+        .map(|song| {
+            stage
+                .players
+                .iter()
+                .any(|x| x.song == song && x.offers[DRUMS])
+        })
+        .collect();
     let needs = |list: &[(Option<usize>, usize)]| -> Needs {
         let mut needs = vec![[0.0f32; 2]; count];
         for (voice, music) in list {
@@ -480,23 +547,38 @@ fn seat(
         let mut voice = voice.filter(|song| keeps_up(*song));
         let mut music = *music;
         if !seats[music].can_play() {
-            // Whoever sings can also play for itself.
-            music = voice
-                .filter(|song| carries(*song))
+            let others = || (0..count).filter(|song| Some(*song) != voice && !is_medley);
+            let helps = |song: &usize| tones[*song] && seats[*song].can_play();
+            // Whoever sings can also play for itself, if nobody else can.
+            music = others()
+                .find(|song| carries(*song))
+                .or_else(|| others().find(helps))
+                .or_else(|| voice.filter(|song| carries(*song)))
                 .or_else(|| (0..count).find(|song| carries(*song)))
                 .or_else(|| (0..count).find(|song| seats[*song].can_play()))?;
         }
         if voice.is_none() && !is_medley {
             let free = |song: &usize| keeps_up(*song) && Some(*song) != taste.lead;
-            let singer = (0..count).filter(|song| stage.sings(*song)).find(free);
-            voice = singer.or_else(|| (0..count).find(|song| *song != music && keeps_up(*song)));
+            let singers = || (0..count).filter(|song| stage.sings(*song)).filter(free);
+            let singer = singers().find(|song| *song != music);
+            voice = singer
+                .or_else(|| (0..count).find(|song| *song != music && keeps_up(*song)))
+                .or_else(|| singers().next());
         }
         let beat = taste.beat.filter(|song| seats[*song].can_play());
+        // Chords without a beat get one from whoever sings, or from anybody else.
+        let lent = || {
+            let has = |song: &usize| drums[*song] && seats[*song].can_play();
+            Some(music)
+                .filter(has)
+                .or_else(|| voice.filter(has))
+                .or_else(|| (0..count).find(has))
+        };
         scenes.push(Scene {
             act,
             voice,
             music,
-            drums: beat.unwrap_or(music),
+            drums: beat.or_else(lent).unwrap_or(music),
         });
     }
     if taste.voices == Some(Voices::One) || taste.lead.is_some() && list.len() == 1 {
@@ -530,17 +612,17 @@ fn seat(
     // With three songs, one can lend its drums to the other two.
     if taste.beat.is_none() && !is_medley {
         for (n, scene) in scenes.iter_mut().enumerate() {
-            let free = (0..count).find(|song| {
-                Some(*song) != scene.voice
-                    && *song != scene.music
-                    && plays[*song]
-                    && acts[scene.act].seats[*song].can_play()
-            });
+            // Drums can be cut into beats, so they get along with any tempo.
+            let mut free: Vec<usize> = (0..count)
+                .filter(|song| Some(*song) != scene.voice && *song != scene.music)
+                .filter(|song| drums[*song])
+                .collect();
+            free.sort_by_key(|song| used[*song]);
             let chance = 0.25 + 0.4 * taste.chaos;
             let wants = |song: usize| {
                 !used[song] || share(&[taste.seed, 31, n as u64, song as u64]) < chance
             };
-            if let Some(song) = free.filter(|song| wants(*song)) {
+            if let Some(song) = free.first().copied().filter(|song| wants(*song)) {
                 scene.drums = song;
                 used[song] = true;
             }

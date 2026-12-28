@@ -5,6 +5,7 @@ use crate::{
     cast::{Cast, Stage},
     chance::share,
     plan::Kind,
+    study::DRUMS,
     wish::{DropKind, Preset, Taste, Weave},
 };
 
@@ -461,7 +462,7 @@ fn woven(parts: &[Part], stage: &Stage, cast: &Cast, taste: &Taste) -> Vec<Slot>
         let other = (0..seats.len())
             .map(|n| (n + section) % seats.len())
             .filter(|song| *song != begins.music && seats[*song].can_play())
-            .find(|song| stage.players[player(*song)].plays);
+            .find(|song| stage.players[player(*song)].offers[DRUMS]);
         let is_sung = |bar: usize| match part.sung {
             Sung::Nobody => false,
             Sung::From(from) => bar >= from,
