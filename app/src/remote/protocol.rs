@@ -195,9 +195,10 @@ pub enum Command {
         #[serde(default)]
         next: bool,
     },
-    Playlist {
+    /// Plays all of it instead of the queue.
+    Collection {
         /// Its name or id.
-        playlist: String,
+        collection: String,
         shuffle: Option<bool>,
     },
     Next,
@@ -218,7 +219,7 @@ impl Command {
         "hear-self",
         "volume",
         "queue",
-        "playlist",
+        "collection",
         "next",
         "previous",
         "pause",

@@ -27,7 +27,6 @@ mod packs;
 mod patch;
 mod paths;
 mod playback;
-mod playlists;
 mod profiles;
 mod queue;
 mod recording;

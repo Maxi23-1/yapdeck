@@ -8,7 +8,6 @@
   import HotkeySheet from "./HotkeySheet.svelte";
   import ImportSheet from "./ImportSheet.svelte";
   import PackSheet from "./PackSheet.svelte";
-  import PlaylistSheet from "./PlaylistSheet.svelte";
   import ToolsSheet from "./ToolsSheet.svelte";
   import UpdateSheet from "./UpdateSheet.svelte";
 
@@ -22,7 +21,6 @@
     {:else if app.sheet.type === "import"}<ImportSheet link={app.sheet.source} title={app.sheet.source.title} onclose={close} />
     {:else if app.sheet.type === "files"}<ImportSheet files={app.sheet.files} title={app.sheet.title} onclose={close} />
     {:else if app.sheet.type === "collection"}<CollectionSheet collection={app.sheet.collection} adding={app.sheet.adding} onclose={close} />
-    {:else if app.sheet.type === "playlist"}<PlaylistSheet playlist={app.sheet.playlist} adding={app.sheet.adding} onclose={close} />
     {:else if app.sheet.type === "pack"}<PackSheet path={app.sheet.path} pack={app.sheet.pack} onclose={close} />
     {:else if app.sheet.type === "add"}<AddSheet onclose={close} />
     {:else if app.sheet.type === "hotkey" && app.byId.has(app.sheet.sound)}<HotkeySheet sound={app.byId.get(app.sheet.sound)!} onclose={close} />

@@ -8,13 +8,12 @@
   import { keyLabel } from "../lib/keys";
   import { PALETTE } from "../lib/palette";
   import { openPaths } from "../lib/paths";
-  import { addToQueue, aimDrop, dropSounds, playlistMenu, queue, queueItems } from "../lib/queue.svelte";
+  import { addToQueue, aimDrop, dropSounds, playAll, queueItems } from "../lib/queue.svelte";
   import { app, attempt, deleteSounds, describe, dismiss, openEditor, patchSound, press, saveSettings, toast, toasts } from "../lib/state.svelte";
   import BulkPanel from "../components/BulkPanel.svelte";
   import Grid from "../components/Grid.svelte";
   import Icon from "../components/Icon.svelte";
   import Pad from "../components/Pad.svelte";
-  import PlaylistView from "../components/PlaylistView.svelte";
   import SelectionBar, { type BarAction } from "../components/SelectionBar.svelte";
   import SoundPanel from "../components/SoundPanel.svelte";
 
@@ -45,7 +44,6 @@
   const size = $derived(SIZES[app.settings.padSize]);
   const cell = $derived(list ? { width: 9999, height: 52, gap: 6 } : { width: size[0], height: size[1], gap: 12 });
   const collection = $derived(app.collectionById.get(shelf) ?? null);
-  const playlist = $derived(app.playlists.find((item) => item.id === app.shelf) ?? null);
 
   const plain = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
   const words = $derived(plain(query).split(/\s+/).filter(Boolean));
@@ -59,8 +57,6 @@
   };
 
   const shown = $derived.by(() => {
-    // A playlist has an order of its own and may repeat a sound, so it is not made of pads.
-    if (playlist && !words.length) return [];
     const found = app.sounds.filter((sound) => {
       // Searching looks everywhere, whatever shelf is open.
       if (words.length) {
@@ -432,11 +428,17 @@
     ];
   });
 
+  const playItems = (ids: Id[]): MenuItem[] => [
+    { label: t("collection.play"), icon: "play", run: () => playAll(ids) },
+    { label: t("collection.shuffle"), icon: "shuffle", run: () => playAll(ids, true) },
+    ...queueItems(ids, true),
+  ];
+
   function shelfMenu(item: Collection): MenuItem[] {
     // In the order they have on screen.
     const inside = app.sounds.filter((sound) => sound.collections.includes(item.id)).sort(compare[order]);
     return [
-      ...(inside.length ? queueItems(inside.map((sound) => sound.id)) : []),
+      ...(inside.length ? playItems(inside.map((sound) => sound.id)) : []),
       { label: t("action.edit"), icon: "pencil", divided: inside.length > 0, run: () => (app.sheet = { type: "collection", collection: item }) },
       { label: t("collection.random"), icon: "shuffle", run: () => attempt(call("play_random", { collection: item.id })) },
       ...(counts.get(item.id) ? [{ label: t("collection.share"), icon: "share" as const, run: () => share(item) }] : []),
@@ -553,7 +555,7 @@
 {#snippet shelfButton(id: Shelf, name: string, emoji: string | null, color: string | null)}
   <button
     class={["shelf", { over: drag?.over === id }]}
-    aria-current={shelf === id && !playlist && !words.length ? "true" : undefined}
+    aria-current={shelf === id && !words.length ? "true" : undefined}
     data-shelf={app.collectionById.has(id) ? id : undefined}
     onclick={() => ((app.shelf = id), (query = ""), clear())}
     oncontextmenu={(event) => {
@@ -582,23 +584,6 @@
     {/each}
     <button class="shelf new" onclick={() => (app.sheet = { type: "collection", collection: null })}>
       <span class="mark"><Icon name="plus" size={16} /></span>{t("collection.new")}
-    </button>
-    <h3>{t("playlist.title")}</h3>
-    {#each app.playlists as item (item.id)}
-      <button
-        class={["shelf", { over: queue.drop && "playlist" in queue.drop && queue.drop.playlist === item.id }]}
-        aria-current={playlist === item && !words.length ? "true" : undefined}
-        data-playlist={item.id}
-        onclick={() => ((app.shelf = item.id), (query = ""), (opened = null), leave())}
-        oncontextmenu={(event) => openMenu(event, () => playlistMenu(item), true)}
-      >
-        <span class="mark" style:background={PALETTE[item.color % PALETTE.length]}>{#if item.emoji}{item.emoji}{:else}<Icon name="playlist" size={16} />{/if}</span>
-        <span class="grow clip" dir="auto">{item.name}</span>
-        <span class="count num">{number(item.sounds.filter((id) => app.byId.has(id)).length)}</span>
-      </button>
-    {/each}
-    <button class="shelf new" onclick={() => (app.sheet = { type: "playlist", playlist: null })}>
-      <span class="mark"><Icon name="plus" size={16} /></span>{t("playlist.new")}
     </button>
   </aside>
 
@@ -631,24 +616,23 @@
       >
         <span class="ring"><Icon name="check" size={13} /></span><span class="word">{t("sounds.select")}</span>
       </button>
-      <button class="btn icon" aria-label={t("sort.label")} title={t("sort.label")} disabled={!!playlist && !words.length} onclick={(event) => openMenu(event, () => ORDERS.map(([value, key]) => ({ label: t(key), checked: order === value, run: () => (order = value) })))}>
+      <button class="btn icon" aria-label={t("sort.label")} title={t("sort.label")} onclick={(event) => openMenu(event, () => ORDERS.map(([value, key]) => ({ label: t(key), checked: order === value, run: () => (order = value) })))}>
         <Icon name="sort" />
       </button>
-      <button class="btn icon" aria-label={t("pads.view")} title={t("pads.view")} disabled={!!playlist && !words.length} onclick={(event) => openMenu(event, viewMenu)}>
+      <button class="btn icon" aria-label={t("pads.view")} title={t("pads.view")} onclick={(event) => openMenu(event, viewMenu)}>
         <Icon name={list ? "list" : "grid"} />
       </button>
       <button class="btn main add" aria-label={t("sounds.add")} title={t("sounds.add")} onclick={() => (app.sheet = { type: "add" })}><Icon name="plus" /><span class="word">{t("sounds.add")}</span></button>
     </div>
 
-    {#if playlist && !words.length}
-      {#key playlist.id}<PlaylistView {playlist} {soundMenu} />{/key}
-    {:else if shown.length}
+    {#if shown.length}
       <Grid items={shown} minWidth={cell.width} height={cell.height} gap={cell.gap} room={64}>
         {#snippet header()}
           <div class="heading">
             <h1 class="clip" dir="auto">{title}</h1>
             <span class="dim num">{tn("sounds.count", shown.length)}</span>
             {#if collection && !words.length}
+              <button class="btn small main" title={t("collection.playAbout")} onclick={() => playAll(shown.map((sound) => sound.id))}><Icon name="play" size={16} />{t("collection.play")}</button>
               <button class="btn small" title={t("collection.share")} onclick={() => share(collection)}><Icon name="share" size={16} />{t("share.action")}</button>
             {/if}
           </div>
@@ -775,14 +759,6 @@
   }
   .gap {
     height: 14px;
-  }
-  aside h3 {
-    margin: 18px 0 6px 8px;
-    font-size: 15px;
-    font-weight: 700;
-  }
-  :global([dir="rtl"]) aside h3 {
-    margin: 18px 8px 6px 0;
   }
   .mark[style*="background"] {
     color: var(--ink);

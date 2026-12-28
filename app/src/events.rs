@@ -47,10 +47,6 @@ impl App {
         });
     }
 
-    pub fn announce_playlists(&self) {
-        self.tell_window("playlists", || lock(&self.library).playlists.clone());
-    }
-
     pub fn announce_queue(&self) {
         self.tell_window("queue", || self.queue_state());
     }

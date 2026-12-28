@@ -84,7 +84,7 @@ impl App {
         let settings = store::load::<SettingsFile>(&paths.settings()).ready();
         let voices = VoiceBook::new(store::load(&paths.voices()));
         let mut library: Library = store::load(&paths.library());
-        library.tidy_playlists();
+        library.adopt_playlists();
         let mut playback = Playback::default();
         playback.queue = store::load::<Queue>(&paths.queue()).ready(&library.known());
         let live_voice = LiveVoice::new(&voices);

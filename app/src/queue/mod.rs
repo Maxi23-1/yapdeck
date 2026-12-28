@@ -187,6 +187,23 @@ impl App {
         ids
     }
 
+    /// Plays a whole collection, given its name or id, instead of what was in the queue. Shuffle
+    /// stays as it is unless something is asked for.
+    pub fn play_collection(&self, name: &str, shuffle: Option<bool>) -> Result<()> {
+        let sounds: Vec<Id> = {
+            let library = lock(&self.library);
+            let wanted = name.to_lowercase();
+            let all = &library.collections;
+            let by_id = all.iter().find(|c| c.id == name);
+            let by_name = || all.iter().find(|c| c.name.to_lowercase() == wanted);
+            let found = by_id.or_else(by_name).ok_or_else(AppError::not_found)?;
+            let inside = library.in_collection(&found.id);
+            inside.map(|sound| sound.id.clone()).collect()
+        };
+        self.queue_replace(sounds, None, shuffle);
+        Ok(())
+    }
+
     /// Plays these sounds instead of what was in the queue.
     pub fn queue_replace(&self, sounds: Vec<Id>, first: Option<usize>, shuffle: Option<bool>) {
         let mut playback = lock(&self.playback);

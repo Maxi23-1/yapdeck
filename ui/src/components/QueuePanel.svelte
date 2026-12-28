@@ -1,13 +1,13 @@
 <script lang="ts">
-  // The queue and the playlists, in a panel over whatever page is open.
+  // The queue, in a panel over whatever page is open.
   import { onMount } from "svelte";
   import { cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
   import { call } from "../lib/bridge";
-  import { clock, number, t, tn } from "../lib/i18n.svelte";
+  import { clock, number, t } from "../lib/i18n.svelte";
   import { openMenu, type MenuItem } from "../lib/menu.svelte";
   import { PALETTE } from "../lib/palette";
-  import { clearQueue, deletePlaylist, isRunning, movePlaylist, moveEntries, placesOf, playPlaylist, playlistMenu, queue, queueItems, removeEntries, setQueue, togglePause, totalTime, type Turn } from "../lib/queue.svelte";
+  import { clearQueue, isRunning, moveEntries, queue, queueItems, removeEntries, setQueue, togglePause, type Turn } from "../lib/queue.svelte";
   import { app, attempt, openEditor, soundColor } from "../lib/state.svelte";
   import Bars from "./Bars.svelte";
   import Icon from "./Icon.svelte";
@@ -28,7 +28,6 @@
   const position = $derived(queue.playing?.position ?? 0);
   const recent = $derived(list === "played" ? queue.played.toReversed() : []);
   const everything = $derived([...queue.played, ...(current ? [current] : []), ...queue.coming]);
-  const playlists = $derived(app.playlists.map((playlist) => ({ key: playlist.id, playlist })));
   const pause = $derived(between ?? app.queue.between);
 
   // Shown again once there is nothing left to look back at.
@@ -56,8 +55,6 @@
     { label: t("sound.openEditor"), icon: "wave", divided: true, run: () => openEditor(turn.sound) },
     ...(played || turn.key !== current?.key ? [{ label: t("queue.remove"), icon: "close" as const, divided: true, run: () => removeEntries([turn.id]) }] : []),
   ];
-
-  const save = () => (app.sheet = { type: "playlist", playlist: null, adding: everything.map((turn) => turn.sound) });
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
@@ -65,7 +62,7 @@
   bind:this={node}
   tabindex="-1"
   aria-label={t("queue.title")}
-  data-queue={queue.tab === "queue" ? "" : undefined}
+  data-queue=""
   transition:fly={slide}
   onkeydown={(event) => {
     if (event.key !== "Escape") return;
@@ -74,59 +71,22 @@
   }}
 >
   <header>
-    <div class="tabs" role="tablist">
-      <button class="chip" role="tab" aria-selected={queue.tab === "queue"} onclick={() => (queue.tab = "queue")}>{t("queue.title")}</button>
-      <button class="chip" role="tab" aria-selected={queue.tab === "playlists"} onclick={() => (queue.tab = "playlists")}>{t("playlist.title")}</button>
-    </div>
+    <h2>{t("queue.title")}</h2>
     <button class="btn icon small bare" aria-label={t("action.close")} title={t("action.close")} onclick={() => (queue.open = false)}><Icon name="close" /></button>
   </header>
 
-  {#if queue.tab === "playlists"}
-    <SortList
-      items={playlists}
-      height={64}
-      label={t("playlist.title")}
-      title={({ playlist }) => `${playlist.name}, ${tn("sounds.count", placesOf(playlist).length)}`}
-      dropping={({ playlist }) => ({ "data-playlist": playlist.id })}
-      onactivate={({ playlist }) => ((app.shelf = playlist.id), (app.page = "sounds"))}
-      onmove={({ playlist }, before) => movePlaylist(playlist.id, before?.playlist.id ?? null)}
-      onremove={({ playlist }) => deletePlaylist(playlist)}
-      onmenu={(event, { playlist }, atPointer) => openMenu(event, () => playlistMenu(playlist), atPointer)}
-    >
-      {#snippet header()}
-        <button class="new" onclick={() => (app.sheet = { type: "playlist", playlist: null })}><span><Icon name="plus" size={20} /></span>{t("playlist.new")}</button>
-      {/snippet}
-      {#snippet row({ playlist })}
-        {const sounds = $derived(placesOf(playlist).map(({ item }) => item))}
-        <span class={["disc", { aimed: queue.drop && "playlist" in queue.drop && queue.drop.playlist === playlist.id }]} style:background={PALETTE[playlist.color % PALETTE.length]}>
-          {#if playlist.emoji}{playlist.emoji}{:else}<Icon name="playlist" size={22} />{/if}
-        </span>
-        <span class="grow name">
-          <strong class="clip" dir="auto">{playlist.name}</strong>
-          <span class="dim small-text num">{tn("sounds.count", sounds.length)}{#if sounds.length}, {totalTime(sounds)}{/if}</span>
-        </span>
-      {/snippet}
-      {#snippet actions({ playlist })}
-        <button class="btn icon small go" tabindex="-1" disabled={!placesOf(playlist).length} aria-label="{t('playlist.play')}: {playlist.name}" title={t("playlist.play")} onclick={() => playPlaylist(playlist)}><Icon name="play" size={17} /></button>
-        <button class="btn icon small bare" tabindex="-1" aria-label="{t('playlist.options')}: {playlist.name}" title={t("playlist.options")} onclick={(event) => openMenu(event, () => playlistMenu(playlist))}><Icon name="more" /></button>
-      {/snippet}
-      {#snippet empty()}
-        <div class="nothing"><h2>{t("playlist.none")}</h2><p class="dim">{t("playlist.noneHint")}</p></div>
-      {/snippet}
-    </SortList>
-  {:else if !everything.length}
+  {#if !everything.length}
     <div class={["nothing", "whole", { aimed: queue.drop }]}>
       <div class="ghosts" aria-hidden="true">{#each [9, 2, 6] as color, at (at)}<i style:background={PALETTE[color]} style:--at={at}></i>{/each}</div>
       <h2>{t("queue.empty")}</h2>
       <p class="dim">{t("queue.emptyHint")}</p>
-      {#if app.playlists.length}<button class="btn" onclick={() => (queue.tab = "playlists")}><Icon name="playlist" />{t("queue.pickPlaylist")}</button>{/if}
     </div>
   {:else}
     <SortList
       items={list === "coming" ? queue.coming : recent}
       label={list === "coming" ? t("queue.coming") : t("queue.played")}
       title={(turn) => t("sound.play", { title: turn.item.title })}
-      target={queue.drop && "queue" in queue.drop && list === "coming" ? queue.drop.queue : undefined}
+      target={queue.drop && list === "coming" ? queue.drop.queue : undefined}
       dropping={(turn) => (list === "coming" ? { "data-queue": turn.id } : {})}
       onactivate={(turn) => attempt(call("queue_play", { entry: turn.id }))}
       onmove={list === "coming" ? (turn, before) => moveEntries([turn.id], before?.id ?? null) : undefined}
@@ -163,7 +123,6 @@
           {#if queue.played.length}<button class="which" aria-pressed={list === "played"} onclick={() => (list = "played")}>{t("queue.played")} <span class="num">{number(queue.played.length)}</span></button>{/if}
           <span class="grow"></span>
           <button class={["btn icon small bare", { on: app.queue.between !== 0 }]} aria-expanded={tuning} aria-label={t("queue.between")} title={t("queue.between")} onclick={() => (tuning = !tuning)}><Icon name="sliders" /></button>
-          <button class="btn icon small bare" aria-label={t("queue.save")} title={t("queue.save")} onclick={save}><Icon name="playlist" /></button>
           <button class="btn icon small bare" aria-label={t("queue.clear")} title={t("queue.clear")} onclick={clearQueue}><Icon name="trash" /></button>
         </div>
         {#if tuning}
@@ -216,9 +175,8 @@
     justify-content: space-between;
     padding: 12px 12px 10px;
   }
-  .tabs {
-    display: flex;
-    gap: 2px;
+  header h2 {
+    padding-inline-start: 8px;
   }
   .cover {
     position: relative;
@@ -393,59 +351,6 @@
   aside .btn.small.bare:hover:not(.on) {
     background: var(--hover);
   }
-  .go {
-    background: var(--hover);
-  }
-  .go:hover {
-    background: var(--solid);
-    color: var(--on-solid);
-  }
-  .go + .btn {
-    margin-inline: 2px 6px;
-  }
-  .new {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    height: 60px;
-    padding-inline: 8px;
-    border-radius: 14px;
-    font-weight: 620;
-    font-size: 14.5px;
-  }
-  .new:hover {
-    background: var(--raised);
-  }
-  .new span,
-  .disc {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 48px;
-    height: 48px;
-    border-radius: 14px;
-  }
-  .new span {
-    background: var(--hover);
-  }
-  .disc {
-    color: var(--ink);
-    font-size: 25px;
-    transition: transform 0.16s var(--ease);
-  }
-  .disc.aimed {
-    transform: scale(1.12);
-    box-shadow: 0 0 0 3px var(--text);
-  }
-  .name strong,
-  .name span {
-    display: block;
-  }
-  .name strong {
-    font-size: 14.5px;
-    font-weight: 640;
-  }
   .nothing {
     display: grid;
     justify-items: center;
@@ -453,9 +358,6 @@
     gap: 8px;
     padding: 34px 24px;
     text-align: center;
-  }
-  .nothing .btn {
-    margin-top: 10px;
   }
   .whole {
     flex: 1;

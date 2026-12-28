@@ -75,16 +75,6 @@ export interface Collection {
   hotkey: string | null;
 }
 
-/** Sounds in an order of their own. The same one may be in it several times. */
-export interface Playlist {
-  id: Id;
-  name: string;
-  color: number;
-  emoji: string | null;
-  /** May still name sounds that were deleted, in case they come back. */
-  sounds: Id[];
-}
-
 /** One turn of a sound in the queue, which may have several. */
 export interface QueueEntry {
   id: number;
@@ -368,7 +358,6 @@ export interface Boot {
   platform: "windows" | "macos" | "linux";
   sounds: Sound[];
   collections: Collection[];
-  playlists: Playlist[];
   queue: QueueState;
   voices: Voice[];
   effects: EffectSpec[];
@@ -719,15 +708,6 @@ export interface Commands extends DjCommands {
   queue_undo: [{}, void];
   queue_options: [{ options: Partial<Pick<QueueState, "shuffle" | "repeat" | "between">> }, void];
 
-  // Playlists. Every change comes back as a "playlists" event.
-  create_playlist: [{ name: string; color: number; emoji: string | null; sounds: Id[] }, Playlist];
-  update_playlist: [{ id: Id; patch: Partial<Playlist> }, void];
-  delete_playlist: [{ id: Id }, void];
-  restore_playlist: [{ playlist: Playlist; at: number }, void];
-  reorder_playlists: [{ ids: Id[] }, void];
-  /** From the sound at place `first`, or from the start. */
-  play_playlist: [{ id: Id; first: number | null; shuffle: boolean | null }, void];
-
   // Library
   update_sound: [{ id: Id; patch: Partial<Sound> }, Sound];
   update_sounds: [{ ids: Id[]; patch: Partial<Sound> }, void];
@@ -920,7 +900,6 @@ export interface Events extends DjEvents {
   quick: Quick;
   settings: Settings;
   playing: Playing[];
-  playlists: Playlist[];
   queue: QueueState;
   devices: Boot["devices"];
   mic: MicStatus;

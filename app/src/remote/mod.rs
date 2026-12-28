@@ -193,10 +193,10 @@ impl App {
                 self.queue_add(vec![id], next);
                 Ok(())
             }
-            Command::Playlist { playlist, shuffle } => {
-                let id = self.find_playlist(&playlist)?;
-                self.play_playlist(&id, None, shuffle)
-            }
+            Command::Collection {
+                collection,
+                shuffle,
+            } => self.play_collection(&collection, shuffle),
             Command::Next => {
                 self.queue_next();
                 Ok(())

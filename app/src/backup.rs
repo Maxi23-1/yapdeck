@@ -109,7 +109,8 @@ impl App {
     /// Adds what the backup has and the library lacks. Nothing existing is touched.
     pub fn import_backup(&self, path: &Path) -> Result<()> {
         let mut zip = open_archive(path)?;
-        let backup: Library = read_json(&mut zip, LIBRARY)?;
+        let mut backup: Library = read_json(&mut zip, LIBRARY)?;
+        backup.adopt_playlists();
         let voices: VoiceFile = match read_json(&mut zip, VOICES) {
             Ok(voices) => voices,
             Err(error) if error == AppError::not_found() => VoiceFile::default(),
@@ -140,14 +141,7 @@ impl App {
                 }
             }
             library.sounds.extend(restored);
-            for playlist in backup.playlists {
-                if library.playlist_mut(&playlist.id).is_none() {
-                    library.playlists.push(playlist);
-                }
-            }
-            library.tidy_playlists();
         }
-        self.announce_playlists();
         lock(&self.voices).merge(voices);
         self.library_changed();
         self.voices_changed();

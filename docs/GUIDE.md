@@ -4,7 +4,7 @@
 - [Noise suppression](#noise-suppression)
 - [Adding sounds](#adding-sounds)
 - [Playing sounds](#playing-sounds)
-- [The queue and playlists](#the-queue-and-playlists)
+- [The queue](#the-queue)
 - [Sharing a collection](#sharing-a-collection)
 - [Changing many sounds at once](#changing-many-sounds-at-once)
 - [Trimming and effects](#trimming-and-effects)
@@ -112,7 +112,7 @@ a selected sound copies it as a file, and Ctrl+V in the library adds files you c
 
 Move the mouse along the bar at the bottom to see the time under it. Click to jump there, or drag.
 
-## The queue and playlists
+## The queue
 
 The queue plays sounds one after another while your pads keep working on top. Right-click a sound, several
 selected ones or a whole collection and choose **Play next** or **Add to queue**, or drag sounds onto the button at the
@@ -125,10 +125,10 @@ bottom right. That button opens the queue: press a sound to jump to it, drag it 
 - A sound that cannot be played is skipped and marked.
 - The queue is still there after a restart, but does not start by itself.
 
-**Playlists** are below the collections. Make one there, from **Add to playlist** in any menu, or by saving the
-queue. Playing one takes the place of the queue, and **Undo** brings the old queue back.
+**Play all** in a collection plays its sounds one after another. That takes the place of the queue, and **Undo**
+brings the old queue back.
 
-In a list, the arrow keys move between sounds, Alt with an arrow moves the sound itself, and Del removes it.
+In the queue, the arrow keys move between sounds, Alt with an arrow moves the sound itself, and Del removes it.
 **Settings, Hotkeys** has keys for next, previous and pause that work inside games.
 
 ## Sharing a collection
@@ -286,11 +286,17 @@ a cover to listen first, only in your headphones.
   It sounds best with songs that are split.
 - **Mix by itself** plays your queue and mixes every song into the next. *Best parts* plays only the best of
   each, *Never stop* goes on with songs that fit.
-- **The slider on each deck** is the volume of that song alone, and the button next to it silences it.
+- **The two sliders on each deck** are the volume and the speed of that song alone. They are always there, whatever
+  drawer is open. The button next to each one silences the song, or gives it back its own speed.
 - **Fits** in the list tells you which songs go well with the one that is playing.
 - **DROP**: hold it to build up tension, let go, and the best part hits. The button next to it chooses the kind.
-- **Effects, looks, speed and tricks** are in the drawers of each deck. A look is a ready-made sound, such as
-  Nightcore. *More effects* opens all of them.
+- **Effects, looks, pitch and tricks** are in the drawers of each deck. A look is a ready-made sound, such as
+  Nightcore. *More effects* opens all of them. *Reverse* plays backwards and *Scratch* scratches to the beat, both for
+  as long as you hold them, and then the song goes on in time.
+- **Listen to any song of the list** with the play button in front of it, only in your headphones. It begins with the best
+  part, and the bar next to it takes you anywhere else.
+- **Hide the songs** with the arrow at the right of the list when you want to see only the decks. The bar at the bottom
+  brings them back.
 - **Right click on a song**, or **...**, to trim it, change its speed and pitch, put effects on it, rename it, correct its
   tempo, open it in the editor or delete it. Deleting removes everything Yapdeck has downloaded of it. Files of your
   own always stay.
@@ -341,7 +347,7 @@ A second launch passes its request to the running app:
 yapdeck --play "Air horn"
 yapdeck --stop
 yapdeck --queue "Bonk"
-yapdeck --playlist "Party"
+yapdeck --collection "Party"
 yapdeck --pause
 yapdeck --next
 yapdeck --previous

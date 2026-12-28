@@ -5,7 +5,7 @@ mod quick;
 mod settings;
 mod voices;
 
-pub use library::{AddOptions, Collection, Library, Origin, PlayMode, Playlist, Sound, Target};
+pub use library::{AddOptions, Collection, Library, Origin, PlayMode, Sound, Target};
 pub use quick::Quick;
 pub use settings::{NoiseFilter, Profile, Route, Settings, SettingsFile, Theme};
 pub use voices::{Voice, VoiceBook, VoiceFile};

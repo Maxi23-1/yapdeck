@@ -85,7 +85,7 @@ In a hurry? **Pitch, speed, size, echo, reverse and invert** are right at the to
 - **Trim it and ruin it**: Demon, Nightcore, Deep Fried, Underwater and over forty more, before you add it.
 - **Moving in?** It brings your sounds from Soundpad and Soundux.
 - **Share a collection** with your friends as one file. They double-click it and have every sound.
-- **Line them up.** A queue plays sounds one after the other, with playlists you can save, shuffle and repeat.
+- **Line them up.** A queue plays sounds or whole collections one after the other, in order or shuffled.
 - **Play as many as you like at once.** Each one has its own pause and stop, on its pad and in a list of
   everything that is playing.
 - Global hotkeys that work inside games, collections, favorites, push to talk that presses itself, and

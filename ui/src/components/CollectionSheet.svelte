@@ -5,7 +5,6 @@
   import { app, attempt } from "../lib/state.svelte";
   import EmojiPicker from "./EmojiPicker.svelte";
   import Hotkey from "./Hotkey.svelte";
-  import KindPicker from "./KindPicker.svelte";
   import Modal from "./Modal.svelte";
   import Swatches from "./Swatches.svelte";
 
@@ -33,9 +32,8 @@
   }
 </script>
 
-<Modal title={collection ? t("collection.edit") : t("collection.new")} width={collection ? 460 : 520} {onclose}>
+<Modal title={collection ? t("collection.edit") : t("collection.new")} width={460} {onclose}>
   <div class="form">
-    {#if !collection}<KindPicker kind="collection" color={draft.color} {adding} />{/if}
     <!-- svelte-ignore a11y_autofocus -->
     <input class="field" dir="auto" placeholder={t("collection.name")} aria-label={t("collection.name")} bind:value={draft.name} onkeydown={(event) => event.key === "Enter" && save()} autofocus />
     <Swatches value={draft.color} onchange={(color) => (draft.color = color ?? 0)} />

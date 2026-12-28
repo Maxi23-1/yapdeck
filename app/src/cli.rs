@@ -23,8 +23,8 @@ pub enum CliAction {
     Voice(Option<String>),
     /// Adds a sound to the queue, by title or id.
     Queue(String),
-    /// A playlist's name or id.
-    Playlist(String),
+    /// Plays a whole collection, by name or id.
+    Collection(String),
     Next,
     Previous,
     /// Pauses the queue, or goes on with it.
@@ -60,10 +60,10 @@ impl Request {
                 "--queue" => request
                     .actions
                     .extend(arguments.next().map(|sound| CliAction::Queue(sound.into()))),
-                "--playlist" => request.actions.extend(
+                "--collection" => request.actions.extend(
                     arguments
                         .next()
-                        .map(|name| CliAction::Playlist(name.into())),
+                        .map(|name| CliAction::Collection(name.into())),
                 ),
                 "--next" => request.actions.push(CliAction::Next),
                 "--previous" => request.actions.push(CliAction::Previous),
@@ -100,9 +100,7 @@ impl App {
                 CliAction::Queue(name) => self.find_sound(name).map(|id| {
                     self.queue_add(vec![id], false);
                 }),
-                CliAction::Playlist(name) => self
-                    .find_playlist(name)
-                    .and_then(|id| self.play_playlist(&id, None, None)),
+                CliAction::Collection(name) => self.play_collection(name, None),
                 CliAction::Next => {
                     self.queue_next();
                     Ok(())
@@ -154,7 +152,7 @@ mod tests {
         let request = parse(&[
             "--queue",
             "Bonk",
-            "--playlist",
+            "--collection",
             "Party",
             "--next",
             "--pause",
@@ -163,7 +161,7 @@ mod tests {
             request.actions,
             [
                 CliAction::Queue("Bonk".into()),
-                CliAction::Playlist("Party".into()),
+                CliAction::Collection("Party".into()),
                 CliAction::Next,
                 CliAction::Pause
             ]

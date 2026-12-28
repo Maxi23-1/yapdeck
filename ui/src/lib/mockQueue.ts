@@ -1,6 +1,6 @@
-// The queue's part of the stand-in for the Rust side. `?queue=500` fills it, `?playlists` adds some.
+// The queue's part of the stand-in for the Rust side. `?queue=500` fills it.
 
-import type { Commands, Events, Playlist, QueueState, Sound } from "./api";
+import type { Commands, Events, QueueState, Sound } from "./api";
 
 interface Player {
   sounds: () => Sound[];
@@ -23,16 +23,8 @@ export function queueTable(player: Player) {
     entries: Array.from({ length: Number(params.get("queue") ?? 0) }, (_, at) => entry(pick(at))),
     at: 0, status: "stopped", playing: null, shuffle: false, repeat: "off", between: 0,
   };
-  let playlists: Playlist[] = params.has("playlists")
-    ? [
-        { id: "party", name: "Party", color: 1, emoji: "🎉", sounds: ["s14", "s20", "s0", "s18", "s15", "s0"] },
-        { id: "boss", name: "Boss fight", color: 8, emoji: "👻", sounds: ["s11", "s4", "s18", "s21"] },
-        { id: "calm", name: "Waiting room", color: 5, emoji: null, sounds: ["s14", "s20"] },
-      ]
-    : [];
 
   const say = () => player.emit("queue", (state = { ...state }));
-  const tell = () => player.emit("playlists", (playlists = [...playlists]));
   const live = () => state.status !== "stopped";
   const from = () => Math.min(state.entries.length, state.at + (live() ? 1 : 0));
 
@@ -132,34 +124,11 @@ export function queueTable(player: Player) {
       Object.assign(state, options);
       say();
     },
-    create_playlist: ({ name, color, emoji, sounds }) => {
-      const made = { id: `list${nextId++}`, name, color, emoji, sounds };
-      playlists.push(made);
-      tell();
-      return made;
-    },
-    update_playlist: ({ id, patch }) => {
-      playlists = playlists.map((item) => (item.id === id ? { ...item, ...patch } : item));
-      tell();
-    },
-    delete_playlist: ({ id }) => {
-      playlists = playlists.filter((item) => item.id !== id);
-      tell();
-    },
-    restore_playlist: ({ playlist, at }) => {
-      playlists.splice(at, 0, playlist);
-      tell();
-    },
-    reorder_playlists: ({ ids }) => {
-      playlists.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
-      tell();
-    },
-    play_playlist: ({ id, first, shuffle }) => replace(playlists.find((item) => item.id === id)!.sounds, first, shuffle),
   };
 
   return {
     table,
-    boot: () => ({ playlists, queue: state }),
+    boot: () => ({ queue: state }),
     /** A sound of the queue played to its end. */
     ended: (id: number) => {
       if (id !== state.playing) return;

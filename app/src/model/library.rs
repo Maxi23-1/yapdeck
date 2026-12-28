@@ -161,20 +161,15 @@ impl Collection {
     pub const EDITABLE: &[&str] = &["name", "color", "emoji", "hotkey"];
 }
 
-/// Sounds in an order of their own. The same one may be in it several times.
+/// Version 0.4 had playlists next to the collections.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct Playlist {
-    pub id: Id,
-    pub name: String,
-    pub color: u8,
-    pub emoji: Option<String>,
-    /// Deleted sounds stay in here until the app is started again, so that they can come back.
-    pub sounds: Vec<Id>,
-}
-
-impl Playlist {
-    pub const EDITABLE: &[&str] = &["name", "color", "emoji", "sounds"];
+#[serde(default)]
+struct Playlist {
+    id: Id,
+    name: String,
+    color: u8,
+    emoji: Option<String>,
+    sounds: Vec<Id>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -183,7 +178,9 @@ pub struct Library {
     version: u32,
     pub sounds: Vec<Sound>,
     pub collections: Vec<Collection>,
-    pub playlists: Vec<Playlist>,
+    /// Only read. See [`Library::adopt_playlists`].
+    #[serde(skip_serializing)]
+    playlists: Vec<Playlist>,
 }
 
 impl Default for Library {
@@ -295,24 +292,31 @@ impl Library {
         self.sounds.iter().map(|sound| sound.id.as_str()).collect()
     }
 
-    /// Takes sounds that are gone out of the playlists.
-    pub fn tidy_playlists(&mut self) {
-        let mut playlists = std::mem::take(&mut self.playlists);
-        let known = self.known();
-        for playlist in &mut playlists {
-            playlist.sounds.retain(|id| known.contains(id.as_str()));
+    /// Turns the playlists of an older version into collections, so that nobody loses one. They keep
+    /// their ids, so it makes no difference how often this happens before the library is saved.
+    pub fn adopt_playlists(&mut self) {
+        for playlist in std::mem::take(&mut self.playlists) {
+            let is_inside = |sound: &Sound| playlist.sounds.contains(&sound.id);
+            if !self.sounds.iter().any(is_inside) {
+                continue;
+            }
+            let same = self.collections.iter().find(|c| c.name == playlist.name);
+            let id = same.map_or(&playlist.id, |known| &known.id).clone();
+            for sound in self.sounds.iter_mut().filter(|sound| is_inside(sound)) {
+                if !sound.collections.contains(&id) {
+                    sound.collections.push(id.clone());
+                }
+            }
+            if self.collection_mut(&id).is_none() {
+                self.collections.push(Collection {
+                    id,
+                    name: playlist.name,
+                    color: playlist.color,
+                    emoji: playlist.emoji,
+                    hotkey: None,
+                });
+            }
         }
-        self.playlists = playlists;
-    }
-
-    pub fn playlist_mut(&mut self, id: &str) -> Option<&mut Playlist> {
-        self.playlists.iter_mut().find(|p| p.id == id)
-    }
-
-    /// Playlists missing from `ids` keep their order at the end.
-    pub fn order_playlists(&mut self, ids: &[Id]) {
-        self.playlists
-            .sort_by_key(|p| ids.iter().position(|id| *id == p.id).unwrap_or(usize::MAX));
     }
 
     /// Collections missing from `ids` keep their order at the end.
@@ -394,15 +398,23 @@ mod tests {
     }
 
     #[test]
-    fn playlists_lose_only_sounds_that_are_gone() {
-        let mut library = library(&["a", "b"]);
-        library.playlists.push(Playlist {
-            id: "p".into(),
-            sounds: ids(&["b", "x", "a", "b"]),
-            ..Playlist::default()
-        });
-        library.tidy_playlists();
-        assert_eq!(library.playlists[0].sounds, ids(&["b", "a", "b"]));
+    fn playlists_of_an_older_version_become_collections() {
+        let text = r#"{ "sounds": [{ "id": "a" }, { "id": "b", "collections": ["m"] }],
+            "collections": [{ "id": "m", "name": "Memes" }],
+            "playlists": [
+                { "id": "p", "name": "Party", "color": 4, "sounds": ["b", "gone", "a", "b"] },
+                { "id": "q", "name": "Memes", "sounds": ["a", "b"] },
+                { "id": "r", "name": "Empty", "sounds": [] }
+            ] }"#;
+        let mut library: Library = serde_json::from_str(text).unwrap();
+        library.adopt_playlists();
+        let names: Vec<_> = library.collections.iter().map(|c| &*c.name).collect();
+        assert_eq!(names, ["Memes", "Party"]);
+        assert_eq!(library.collections[1].color, 4);
+        assert_eq!(library.sounds[0].collections, ids(&["p", "m"]));
+        assert_eq!(library.sounds[1].collections, ids(&["m", "p"]));
+        let saved = serde_json::to_string(&library).unwrap();
+        assert!(!saved.contains("playlists"));
     }
 
     #[test]

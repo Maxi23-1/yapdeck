@@ -1,5 +1,5 @@
 use super::Yapdeck;
-use crate::{error::Result, model::Playlist, patch::Patch, queue::Options, util::Id};
+use crate::{error::Result, queue::Options, util::Id};
 use tauri::command;
 
 #[command]
@@ -55,51 +55,4 @@ pub fn queue_undo(app: Yapdeck) {
 #[command]
 pub fn queue_options(app: Yapdeck, options: Options) {
     app.queue_options(options);
-}
-
-#[command]
-pub fn create_playlist(
-    app: Yapdeck,
-    name: String,
-    color: u8,
-    emoji: Option<String>,
-    sounds: Vec<Id>,
-) -> Playlist {
-    app.create_playlist(Playlist {
-        name,
-        color,
-        emoji,
-        sounds,
-        ..Playlist::default()
-    })
-}
-
-#[command]
-pub fn update_playlist(app: Yapdeck, id: Id, patch: Patch) -> Result<()> {
-    app.update_playlist(&id, &patch)
-}
-
-#[command]
-pub fn delete_playlist(app: Yapdeck, id: Id) {
-    app.delete_playlist(&id);
-}
-
-#[command]
-pub fn restore_playlist(app: Yapdeck, playlist: Playlist, at: usize) {
-    app.restore_playlist(playlist, at);
-}
-
-#[command]
-pub fn reorder_playlists(app: Yapdeck, ids: Vec<Id>) {
-    app.reorder_playlists(&ids);
-}
-
-#[command]
-pub fn play_playlist(
-    app: Yapdeck,
-    id: Id,
-    first: Option<usize>,
-    shuffle: Option<bool>,
-) -> Result<()> {
-    app.play_playlist(&id, first, shuffle)
 }
