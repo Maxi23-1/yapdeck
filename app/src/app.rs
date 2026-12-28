@@ -172,7 +172,7 @@ impl App {
         self.restart_remote();
         self.wake_mixer();
         self.follow_portable_program();
-        updates::watch(self.handle.clone());
+        updates::look_at_start(self.handle.clone());
         timing::mark("everything else");
     }
 

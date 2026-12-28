@@ -13,8 +13,9 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 const NO_KEY: &str = "REPLACE_WITH_UPDATER_PUBLIC_KEY";
 /// Where the portable version sends the user, because there the installer would make a second Yapdeck.
 const DOWNLOADS: &str = "https://github.com/Maxi23-1/yapdeck/releases/latest";
-const FIRST_LOOK: Duration = Duration::from_secs(20);
-const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+/// Seconds to wait before each try. The first lets the app start in peace, and the others are for a
+/// computer that has only just been switched on and has no connection yet.
+const TRIES: [u64; 4] = [2, 20, 60, 300];
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Available {
@@ -91,20 +92,19 @@ pub async fn install(handle: &AppHandle) -> Result<()> {
     handle.restart()
 }
 
-/// Looks a few times a day while the user wants that.
-pub fn watch(handle: AppHandle) {
+/// Looks once whenever the app starts, if the user wants that. Bringing its window back from the tray
+/// is not a start.
+pub fn look_at_start(handle: AppHandle) {
     if !is_configured(&handle) {
         return;
     }
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(FIRST_LOOK).await;
-        loop {
+        for wait in TRIES {
+            tokio::time::sleep(Duration::from_secs(wait)).await;
             let wanted = app::with(&handle, |app| app.settings().check_updates);
-            // Without a connection there will be another chance later.
-            if wanted {
-                let _ = check(&handle).await;
+            if !wanted || check(&handle).await.is_ok() {
+                return;
             }
-            tokio::time::sleep(EVERY).await;
         }
     });
 }
