@@ -323,7 +323,7 @@ pub fn listen(stage: &Stage, plan: &Plan, together: bool) -> Heard {
         + if together { 0.7 } else { 0.4 } * mixed
         + 0.2 * least
         - 0.15 * missing
-        - if together { 0.3 * lopsided } else { 0.0 }
+        - if together { lopsided } else { 0.0 }
         - 0.3 * dull
         - 0.3 * mud
         - 0.3 * (away - 0.4).max(0.0)
