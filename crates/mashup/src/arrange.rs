@@ -90,7 +90,9 @@ pub fn weights(stage: &Stage, cell: &Cell) -> [f32; MOST_SONGS] {
     for part in [DRUMS, BASS, REST] {
         if let Some((player, bar)) = source(stage, cell, part) {
             let player = &stage.players[player];
-            weights[player.song] += player.view.weight(part, bar, bars);
+            if player.view.there(part, bar, bars) > 0.2 {
+                weights[player.song] += player.view.weight(part, bar, bars);
+            }
         }
     }
     if let Some(voice) = cell.slot.voice {
@@ -676,7 +678,8 @@ impl Search<'_> {
         }
         if !ways.iter().any(|way| is_mixed(self.stage, way)) {
             let last = n.checked_sub(1).map(|n| cells[n]);
-            for seat in others().filter(|seat| seat.can_play()) {
+            let has_tones = |player: usize| self.stage.players[player].has_tones();
+            for seat in others().filter(|seat| seat.can_play() && has_tones(seat.player)) {
                 let mut way = cell;
                 way.slot.music = seat.player;
                 way.backing = Backing::Full;

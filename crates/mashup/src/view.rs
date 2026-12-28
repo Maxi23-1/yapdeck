@@ -186,7 +186,12 @@ impl<'a> View<'a> {
             since: Vec::new(),
             entries: Vec::new(),
             exits: Vec::new(),
-            loud: details.music,
+            // Where there is hardly anything but a voice, what is left of the music stays quiet.
+            loud: if details.split {
+                details.music.max(lufs(details.voice_top) - 12.0)
+            } else {
+                details.music
+            },
             bars,
         };
         let moves: Vec<f32> = ticks
@@ -298,8 +303,7 @@ impl<'a> View<'a> {
             around.iter().map(value).sum::<f32>() / around.len() as f32
         };
         // What is left in an empty part after a song was taken apart must not pass for music.
-        let music = 10f32.powf((self.loud + 0.691) / 10.0);
-        let traces = music.max(0.3 * self.details.voice_top) * 0.004;
+        let traces = 10f32.powf((self.loud + 0.691) / 10.0) * 0.004;
         let level = |value: &dyn Fn(&Bar) -> f32| -> Vec<bool> {
             let top = high(bars.iter().map(value), 0.9);
             let floor = (top * 0.05).max(3e-6).max(traces);
