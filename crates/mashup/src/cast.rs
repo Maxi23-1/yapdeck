@@ -15,6 +15,9 @@ use std::collections::HashMap;
 /// logarithm of the ratio. A voice that is slowed down suffers more than one that is hurried.
 const MUSIC_ROOM: f32 = 0.115;
 const VOICE_ROOM: [f32; 2] = [0.14, 0.17];
+/// The same for songs that are to be heard together, whatever it takes. Any two songs can meet
+/// within this, if one of them may count twice as fast.
+const WIDE_ROOM: f32 = 0.18;
 
 const SHIFTS: usize = 2 * MOST_SHIFT as usize + 1;
 
@@ -115,15 +118,18 @@ pub struct Seat {
     pub player: usize,
     /// Logarithm of the change of its speed.
     pub off: f32,
+    /// To be together is worth more than to sound untouched.
+    pub wide: bool,
 }
 
 impl Seat {
     pub fn can_play(&self) -> bool {
-        self.off.abs() <= MUSIC_ROOM
+        self.off.abs() <= if self.wide { WIDE_ROOM } else { MUSIC_ROOM }
     }
 
     pub fn can_sing(&self) -> bool {
-        (-VOICE_ROOM[0]..=VOICE_ROOM[1]).contains(&self.off)
+        self.wide && self.off.abs() <= WIDE_ROOM
+            || (-VOICE_ROOM[0]..=VOICE_ROOM[1]).contains(&self.off)
     }
 }
 
@@ -176,8 +182,14 @@ pub fn strain(off: f32, sings: bool) -> f32 {
 /// How much every song is needed for its music and for its voice, 0 to 1.
 type Needs = Vec<[f32; 2]>;
 
-/// The tempo that hurts least, and how the beats of each song are counted there.
-pub fn tempo(own: &[f64], needs: &[[f32; 2]], wanted: Option<(f64, f64)>) -> (f64, Vec<f32>) {
+/// The tempo that hurts least, and how the beats of each song are counted there. `together` for
+/// songs that must all be able to keep up with it.
+pub fn tempo(
+    own: &[f64],
+    needs: &[[f32; 2]],
+    wanted: Option<(f64, f64)>,
+    together: bool,
+) -> (f64, Vec<f32>) {
     /// A song that hurts more than this is better left out than allowed to spoil the others.
     const MOST: f32 = 2.0;
     let seat = |bpm: f64, song: usize| -> (f32, f32, f32) {
@@ -201,7 +213,13 @@ pub fn tempo(own: &[f64], needs: &[[f32; 2]], wanted: Option<(f64, f64)>) -> (f6
         (0..own.len())
             .map(|song| {
                 let most = MOST * needs[song][0].max(needs[song][1]);
-                seat(bpm, song).0.min(most)
+                let (hurts, _, off) = seat(bpm, song);
+                if together {
+                    let is_lost = most > 0.0 && off.abs() > WIDE_ROOM - 0.004;
+                    hurts + if is_lost { 50.0 } else { 0.0 }
+                } else {
+                    hurts.min(most)
+                }
             })
             .sum()
     };
@@ -226,7 +244,11 @@ pub fn tempo(own: &[f64], needs: &[[f32; 2]], wanted: Option<(f64, f64)>) -> (f6
         .filter(|(seat, _)| seat.2.abs() < 0.022)
         .max_by(|a, b| part(a.1).total_cmp(&part(b.1)));
     if let Some(((_, times, _), song)) = near {
-        bpm = own[song] * f64::from(times);
+        let exact = own[song] * f64::from(times);
+        // Not if that is where another one cannot follow.
+        if !together || cost(exact) < cost(bpm) + 25.0 {
+            bpm = exact;
+        }
     }
     (bpm, (0..own.len()).map(|song| seat(bpm, song).1).collect())
 }
@@ -305,7 +327,9 @@ pub fn casts(stage: &mut Stage, taste: &Taste) -> Vec<Cast> {
     let sings: Vec<bool> = (0..count).map(|song| stage.sings(song)).collect();
     let lead = taste.lead.filter(|song| sings[*song]);
 
+    let several = sings.iter().filter(|x| **x).count() > 1;
     let wanted: Vec<Voices> = match taste.voices {
+        None if taste.is_woven() && several => vec![Voices::Turns],
         Some(Voices::None) | None => vec![Voices::Turns, Voices::One],
         Some(voices) => vec![voices],
     };
@@ -330,7 +354,13 @@ pub fn casts(stage: &mut Stage, taste: &Taste) -> Vec<Cast> {
     };
     let mut casts: Vec<Cast> = Vec::new();
     for Pairs(list) in lists {
-        for changes in [false, true] {
+        // Songs that each keep their own tempo are never heard together.
+        let ways: &[bool] = if taste.is_woven() {
+            &[false]
+        } else {
+            &[false, true]
+        };
+        for changes in ways.iter().copied() {
             if let Some(cast) = seat(stage, taste, &list, &own, &plays, goal, changes) {
                 let same = |other: &Cast| {
                     other.scenes == cast.scenes
@@ -359,6 +389,7 @@ fn seat(
 ) -> Option<Cast> {
     let count = own.len();
     let is_medley = taste.preset == Preset::Medley;
+    let wide = taste.is_woven();
     let needs = |list: &[(Option<usize>, usize)]| -> Needs {
         let mut needs = vec![[0.0f32; 2]; count];
         for (voice, music) in list {
@@ -378,12 +409,13 @@ fn seat(
     if changes {
         let mut alone: Vec<usize> = Vec::new();
         for pair in list {
-            let found = tempo(own, &needs(&[*pair]), goal);
+            let found = tempo(own, &needs(&[*pair]), goal, false);
             let off = |song: usize| (found.0 / (own[song] * f64::from(found.1[song]))).ln() as f32;
             let keeps_up = |song: usize, sings: bool| {
                 let seat = Seat {
                     player: song,
                     off: off(song),
+                    wide,
                 };
                 if sings {
                     seat.can_sing()
@@ -399,10 +431,10 @@ fn seat(
             // Too far apart to be heard at once, so both get their own time.
             let next = if alone.contains(&voice) { music } else { voice };
             alone.push(next);
-            tempos.push(tempo(own, &needs(&[(Some(next), next)]), goal));
+            tempos.push(tempo(own, &needs(&[(Some(next), next)]), goal, false));
         }
     } else {
-        tempos.push(tempo(own, &needs(list), goal));
+        tempos.push(tempo(own, &needs(list), goal, wide));
     }
     let mut acts: Vec<Act> = Vec::new();
     let mut act_of: Vec<usize> = Vec::new();
@@ -423,7 +455,7 @@ fn seat(
             .map(|song| {
                 let player = stage.player(song, times[song]);
                 let off = (bpm / stage.players[player].bpm).ln() as f32;
-                Seat { player, off }
+                Seat { player, off, wide }
             })
             .collect();
         acts.push(Act { bpm, seats });
@@ -658,7 +690,7 @@ mod tests {
     use super::*;
 
     fn both(bpm: [f64; 2], needs: [[f32; 2]; 2]) -> (f64, [f32; 2]) {
-        let (tempo, times) = tempo(&bpm, &needs, None);
+        let (tempo, times) = tempo(&bpm, &needs, None, false);
         let off = [0, 1].map(|n| (tempo / (bpm[n] * f64::from(times[n]))).ln() as f32);
         (tempo, off)
     }
@@ -682,6 +714,22 @@ mod tests {
                     off[0].abs().min(off[1].abs()) < 0.03,
                     "{a} {b}: {bpm} {off:?}"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn any_two_songs_can_meet() {
+        for a in (60..180).step_by(3) {
+            for b in (60..180).step_by(3) {
+                let own = [f64::from(a), f64::from(b)];
+                for goal in [None, Some((84.0, 0.1)), Some((140.0, 0.1))] {
+                    let (bpm, times) = tempo(&own, &[[1.0, 1.0]; 2], goal, true);
+                    for (own, times) in own.iter().zip(times) {
+                        let off = (bpm / (own * f64::from(times))).ln() as f32;
+                        assert!(off.abs() <= WIDE_ROOM, "{a} {b} {goal:?}: {bpm} {off}");
+                    }
+                }
             }
         }
     }

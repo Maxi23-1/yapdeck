@@ -5,7 +5,7 @@
   import Modal from "../components/Modal.svelte";
   import SourceIcon from "../components/SourceIcon.svelte";
   import ToolsCard from "../components/ToolsCard.svelte";
-  import type { SoundHit, SourceId } from "../lib/api";
+  import type { LinkImport, SoundHit, SourceId } from "../lib/api";
   import { call } from "../lib/bridge";
   import { Finder, keyOf, orTools } from "../lib/finder.svelte";
   import { clock, t, tn } from "../lib/i18n.svelte";
@@ -17,8 +17,8 @@
 
   let { onclose }: { onclose: () => void } = $props();
 
-  /** Those that have whole songs. */
-  const MUSIC: SourceId[] = ["youtubemusic", "youtube", "soundcloud"];
+  /** Those that are about songs. */
+  const MUSIC: SourceId[] = ["youtubemusic", "spotify", "deezer", "tidal", "youtube", "soundcloud"];
   const finder = new Finder();
   let resolving = $state(false);
   const owned = $derived(new Set(decks.songs.map((song) => song.source?.url).filter(Boolean)));
@@ -36,15 +36,20 @@
       then?.(song.id);
     });
 
+  /** Some services only say what a song is called. It is found by that, the way their search results are. */
+  const byName = ({ title, artist, duration, thumbnail }: LinkImport["tracks"][number], pageUrl: string): SoundHit =>
+    ({ source: "spotify", id: `${artist} - ${title}`, title, author: artist, duration, pageUrl, audioUrl: null, thumbnail, license: null });
+
   async function openLink() {
     if (resolving) return;
     resolving = true;
-    const found = await attempt(orTools(call("resolve_link", { url: finder.query.trim() }), openLink));
+    const url = finder.query.trim();
+    const found = await attempt(orTools(call("resolve_link", { url }), openLink));
     if (!found) {
       resolving = false;
       return;
     }
-    const hits = found.tracks.map((track) => track.hit).filter((hit): hit is SoundHit => !!hit);
+    const hits = found.tracks.map((track) => track.hit ?? byName(track, found.tracks.length > 1 ? "" : url));
     let count = 0;
     // One after another, so that no service takes it for an attack.
     for (const hit of hits) {
@@ -62,7 +67,7 @@
   const submit = () => (finder.isLink ? openLink() : finder.submit());
 </script>
 
-<Modal title={t("dj.addOnline")} width={680} tall {onclose}>
+<Modal title={t("dj.addOnline")} width={700} tall {onclose}>
   {#snippet top()}
     <label class="find">
       <Icon name={finder.isLink ? "link" : "search"} size={19} />
@@ -136,6 +141,7 @@
   }
   .places {
     display: flex;
+    flex-wrap: wrap;
     gap: 2px;
     padding-top: 9px;
   }

@@ -8,7 +8,7 @@ export const MOST = 4;
 export type Choices = Omit<Wish, "seed" | "preset">;
 /** Everything as the preset says. */
 export const untouched = (): Choices => ({
-  chaos: null, voices: null, lead: null, beat: null, muted: [], seconds: null, energy: null, tempo: null, drops: null, dropKind: null, effects: null,
+  chaos: null, voices: null, weave: null, lead: null, beat: null, muted: [], seconds: null, energy: null, tempo: null, drops: null, dropKind: null, effects: null,
 });
 
 export const newSeed = () => Math.floor(Math.random() * 2 ** 31);

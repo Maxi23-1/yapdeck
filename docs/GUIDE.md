@@ -183,8 +183,8 @@ right place, and the recording goes on either way. Wear headphones, or the song 
 voice, or a chain of your own. Below, **Clean up** has the repairs. When the noise is unusual, choose a moment
 where only the noise is heard and press **This part is the noise**.
 
-**Karaoke** and **Only the singer** use the difference between both sides of a recording. They work on most songs
-from a studio and not on recordings that sound the same on both sides, such as voice messages.
+**Karaoke** takes the singer out of a song and leaves the music as it was. It takes the song apart like the DJ does, so it
+needs the same download of about 35 MB the first time, and about a minute per song.
 
 ### DJ
 
@@ -297,7 +297,8 @@ The keyboard is a controller: hold Alt to see which key does what. A and L play,
 
 **Mashup** makes a new song out of two to four. Put them in, pick one of the eight kinds, and press the button. *More
 options* decides whose voices are heard, who gives the beat, the length, the energy, the drops, the effects, and how wild
-it gets. You see how long it takes, and can do something else meanwhile. *Another version* tries again. Save the result, add
+it gets. *How they blend* says how often something changes hands between the songs: all the time, in longer turns, or part by
+part, where each song has a stretch of its own. You see how long it takes, and can do something else meanwhile. *Another version* tries again. Save the result, add
 it to your sounds or songs, or open it in the editor to change anything about it. One that you do not keep is gone when you
 make the next one, start over, or close Yapdeck.
 

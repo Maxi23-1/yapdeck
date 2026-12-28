@@ -677,8 +677,8 @@ export type Tool =
   | { type: "voice"; filter: "light" | "balanced" | "strong"; strength: number }
   /** `sample` is where only the noise is heard. */
   | { type: "noise"; strength: number; sample: [number, number] | null }
-  | { type: "karaoke"; strength: number }
-  | { type: "singer"; strength: number };
+  /** Takes a minute, and needs what splits songs. */
+  | { type: "karaoke" };
 
 /** Command name: [arguments, result]. Argument names are exactly the ones Tauri receives. */
 export interface Commands extends DjCommands {

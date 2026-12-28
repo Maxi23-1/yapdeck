@@ -129,7 +129,14 @@ pub fn dress(base: &Lanes, mut lanes: Vec<Lane>) -> Dressed {
             }
         }
         dresser.land(n);
-        dresser.throw(&span, next.as_ref());
+        let first = if base.taste.is_woven() {
+            span.first
+        } else {
+            span.last - 1
+        };
+        for cell in first..span.last {
+            dresser.throw(cell);
+        }
     }
     dresser.end();
     dresser.answers(&mut lanes);
@@ -456,20 +463,21 @@ impl Dresser<'_> {
         }
     }
 
-    /// The last word before a change of singer or before silence rings on.
-    fn throw(&mut self, span: &Span, next: Option<&Span>) {
+    /// The last word of a cell rings on before a change of singer or before silence.
+    fn throw(&mut self, cell: usize) {
         let base = self.base;
-        let last = &base.cells[span.last - 1];
-        let next = next.map(|next| &base.cells[next.first]);
+        let last = &base.cells[cell];
+        let next = base.cells.get(cell + 1);
+        let end = base.starts[cell + 1];
         let changes = next.is_none_or(|next| next.slot.voice != last.slot.voice);
         let Some(player) = last.slot.voice else {
             return;
         };
         let view = base.view(player);
         let bar = last.voice + last.slot.bars;
-        let wants = self.chance(61, span.first) < base.taste.effects;
+        let wants = self.chance(61, cell) < base.taste.effects;
         if let (true, Some(exit)) = (view.sings, view.exits[bar]) {
-            let at = span.to + exit.over;
+            let at = end + exit.over;
             // Another singer who comes in right away should not have to fight it.
             let follows = !self.is_free(at + 0.25, at + 3.0);
             if !changes && (follows || !wants) {
@@ -500,6 +508,7 @@ impl Dresser<'_> {
         let base = self.base;
         let often = match base.taste.voices {
             Some(Voices::Together) => 1.0,
+            None if base.taste.is_woven() => 0.9,
             None if matches!(base.taste.preset, Preset::Auto | Preset::Party) => 0.45,
             _ => 0.0,
         };
@@ -510,7 +519,8 @@ impl Dresser<'_> {
             let is_place = matches!(
                 cell.slot.kind,
                 Kind::Verse | Kind::Chorus | Kind::Drop | Kind::Duel | Kind::Final
-            );
+            ) || base.taste.is_woven()
+                && matches!(cell.slot.kind, Kind::Intro | Kind::Break);
             let (from, to) = (base.starts[n], base.starts[n + 1]);
             if !is_place {
                 continue;

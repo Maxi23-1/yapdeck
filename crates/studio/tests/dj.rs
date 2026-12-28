@@ -252,7 +252,8 @@ fn clicks(audio: &[Frame], hertz: f64) -> Vec<f64> {
         .iter()
         .map(|frame| filters.iter_mut().fold(frame[0], |x, f| f.next(x)).abs())
         .collect();
-    // In windows of a quarter of a second, everything against the loudest there.
+    // In windows of a quarter of a second, everything against the loudest there. A stretched click
+    // has less than half of the edge of its neighbours at worst.
     let mut found: Vec<f64> = Vec::new();
     for (piece, window) in heard.chunks(12_000).enumerate() {
         let from = (piece * 12_000).saturating_sub(12_000);
@@ -260,7 +261,7 @@ fn clicks(audio: &[Frame], hertz: f64) -> Vec<f64> {
         let top = heard[from..to].iter().copied().fold(0.0, f32::max);
         for (n, x) in window.iter().enumerate() {
             let at = (piece * 12_000 + n) as f64 / RATE;
-            if top > 0.01 && *x > top * 0.4 && found.last().is_none_or(|last| at > last + 0.2) {
+            if top > 0.01 && *x > top * 0.3 && found.last().is_none_or(|last| at > last + 0.2) {
                 found.push(at);
             }
         }

@@ -51,9 +51,8 @@ pub struct MashupPart {
     kind: Kind,
     from: f64,
     to: f64,
-    voices: Vec<usize>,
-    music: Option<usize>,
-    drums: Option<usize>,
+    /// Who does what, one after the other.
+    turns: Vec<yapdeck_mashup::Turn>,
 }
 
 /// Something to say about it.
@@ -614,9 +613,7 @@ impl App {
             kind: section.kind,
             from: section.from,
             to: section.to,
-            voices: section.voices.clone(),
-            music: section.music,
-            drums: section.drums,
+            turns: section.turns.clone(),
         };
         let reasons = plan.reasons.iter().map(|reason| Note::Reason(*reason));
         let warnings = plan.warnings.iter().map(|warning| Note::Warning(*warning));

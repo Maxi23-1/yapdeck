@@ -285,6 +285,18 @@ class StudioDj {
     else if (done) toast(tn("studio.dj.splitDone", done));
   }
 
+  /** Takes the singer out of what is chosen. Asks for the download first if it is missing. */
+  async karaoke() {
+    const ready = await attempt(call("dj_stems_ready"));
+    if (ready === undefined) return;
+    if (ready) return studio.run({ type: "karaoke" }, "studio.splitting");
+    this.asking = () => {
+      studio.showPanel("adjust");
+      this.karaoke();
+    };
+    this.show("split");
+  }
+
   #unsplit(media: Id) {
     this.splitting = new Set([...this.splitting].filter((other) => other !== media));
   }

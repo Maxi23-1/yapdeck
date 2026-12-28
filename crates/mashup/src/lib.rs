@@ -29,14 +29,14 @@ mod view;
 mod wish;
 
 pub use plan::{
-    plan, Change, Clip, Curve, Effect, Kind, Lane, Plan, Reason, Section, Stem, Warning, Way,
+    plan, Change, Clip, Curve, Effect, Kind, Lane, Plan, Reason, Section, Stem, Turn, Warning, Way,
     VERSION,
 };
 pub use project::{project, Words};
 pub use pulse::Pulse;
 pub use render::{render, Rendered, Track};
 pub use study::Details;
-pub use wish::{DropKind, Preset, Speed, Voices, Wish, MOST_SONGS};
+pub use wish::{DropKind, Preset, Speed, Voices, Weave, Wish, MOST_SONGS};
 
 use std::{
     fmt, io,

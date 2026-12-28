@@ -110,7 +110,10 @@ export const studioTable = (play: (length: number, at: number) => void, emit: <K
     return pairs.buffer;
   },
   studio_play: ({ at, to }) => play(to ?? Math.max(0, ...project!.tracks.flatMap((track) => track.clips.map((clip) => clip.start + clip.length))), at),
-  studio_tool: ({ media: id, from, to }) => make(media.get(id)!.name, to - from),
+  studio_tool: async ({ media: id, from, to, tool }) => {
+    if (tool.type === "karaoke") await studioDjTable(emit, make).studio_split!({ media: media.get(id)! });
+    return make(media.get(id)!.name, to - from);
+  },
   studio_make: ({ seconds }) => make("", seconds),
   studio_silences: ({ from }) => [[from + 1, from + 1.6], [from + 3, from + 3.5]],
   studio_loudness: () => ({ loudness: -20, peak: 0.5 }),

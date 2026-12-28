@@ -2,7 +2,7 @@
 // while the page is loaded again, and its first guesses are wrong. `slow` and `fail` in the address
 // make it slow and make it fail.
 
-import type { DjSong, DjState, Mashup, MashupPlace, MashupState, MashupStep, Wish } from "../dj/api";
+import type { DjSong, DjState, Mashup, MashupTurn, MashupPlace, MashupState, MashupStep, Wish } from "../dj/api";
 import type { Commands, Events } from "./api";
 
 const params = new URLSearchParams(location.search);
@@ -29,7 +29,7 @@ function mashupOf({ songs, wish, place }: Job): Mashup {
     if (wish.voices === "none") return [];
     const who = Array.from({ length: count }, (_, step) => (lead + at + step) % count).filter((song) => !wish.muted.includes(song));
     if (wish.voices === "one" || wish.preset === "vocal") return who.includes(lead) ? [lead] : who.slice(0, 1);
-    return who.slice(0, wish.voices === "together" ? 2 : 1);
+    return who.slice(0, 1);
   };
   const plays = (at: number) => (lead + 1 + at) % count;
   const drums = (at: number) => wish.beat ?? plays(at);
@@ -40,7 +40,17 @@ function mashupOf({ songs, wish, place }: Job): Mashup {
   const plan = wish.preset === "short" ? long.slice(1, 5) : long;
   const stretch = wish.seconds ? wish.seconds / plan.reduce((sum, part) => sum + part[1], 0) : 1;
   let from = 0;
-  const parts = plan.map(([kind, length, voices, music, drums]) => ({ kind, from, to: (from += length * stretch), voices, music, drums }));
+  const parts = plan.map(([kind, length, voices, , drums], at) => {
+    const [begin, count] = [from, wish.weave === "parts" || wish.preset === "medley" ? 1 : Math.max(1, Math.round(length / 7.5))];
+    from += length * stretch;
+    const turns = Array.from({ length: count }, (_, turn): MashupTurn => {
+      const voice = voices.length ? (sings(at + turn)[0] ?? null) : null;
+      const music = turn % 3 === 2 && voice !== null ? voice : ((voice ?? at) + 1) % songs.length;
+      const step = (length * stretch) / count;
+      return { from: begin + turn * step, to: begin + (turn + 1) * step, voice, music, bass: drums === null ? null : music, drums };
+    });
+    return { kind, from: begin, to: from, turns };
+  });
   return { id: `mash${wish.seed}`, place, songs, duration: from, bpm: 126, verdict: 0.86, notes: ["tempoClose", "keysTuned", "bothSing"], parts, wish };
 }
 

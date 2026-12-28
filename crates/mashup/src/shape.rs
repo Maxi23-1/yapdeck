@@ -3,8 +3,9 @@
 use crate::{
     arrange::Slot,
     cast::{Cast, Stage},
+    chance::share,
     plan::Kind,
-    wish::{DropKind, Preset, Taste},
+    wish::{DropKind, Preset, Taste, Weave},
 };
 
 /// Which of the two lists of a [`Cast`] it is taken from.
@@ -430,8 +431,73 @@ fn scene(cast: &Cast, who: Who) -> &crate::cast::Scene {
     }
 }
 
+/// Bars after which somebody else sings, over the music of somebody else.
+fn turn(part: &Part, taste: &Taste, section: usize) -> usize {
+    let usual = match (taste.weave, part.kind) {
+        (Weave::Always, Kind::Drop | Kind::Duel | Kind::Final) => 4,
+        // Always the same would soon be boring.
+        (Weave::Always, _) if share(&[taste.seed, 21, section as u64]) < 0.55 => 4,
+        _ => 8,
+    };
+    match part.sung {
+        Sung::Turns(turn) => usual.min(turn.max(4)),
+        _ => usual,
+    }
+}
+
+/// Slots in which every song is there all the time: whoever sings does it over somebody else's
+/// music, and after a few bars they change places. The beat stays through a section.
+fn woven(parts: &[Part], stage: &Stage, cast: &Cast, taste: &Taste) -> Vec<Slot> {
+    let mut slots = Vec::new();
+    for (section, part) in parts.iter().enumerate() {
+        let Who::Scene(first) = part.who else {
+            continue;
+        };
+        let scene = |turn: usize| &cast.scenes[(first + turn) % cast.scenes.len()];
+        let begins = scene(0);
+        let seats = &cast.acts[begins.act].seats;
+        let player = |song: usize| seats[song].player;
+        // Somebody whose drums carry the music of the first one.
+        let other = (0..seats.len())
+            .map(|n| (n + section) % seats.len())
+            .filter(|song| *song != begins.music && seats[*song].can_play())
+            .find(|song| stage.players[player(*song)].plays);
+        let is_sung = |bar: usize| match part.sung {
+            Sung::Nobody => false,
+            Sung::From(from) => bar >= from,
+            Sung::Until(to) => bar < to,
+            _ => true,
+        };
+        let is_silent = (0..part.bars).step_by(4).any(|bar| !is_sung(bar));
+        let swaps = is_silent || share(&[taste.seed, 22, section as u64]) < 0.5;
+        let drums = match other {
+            Some(other) if swaps && taste.beat.is_none() => other,
+            _ => begins.drums,
+        };
+        let turn = turn(part, taste, section);
+        for bar in (0..part.bars).step_by(4) {
+            let sung = is_sung(bar);
+            let scene = scene(if sung { bar / turn } else { 0 });
+            slots.push(Slot {
+                kind: part.kind,
+                section,
+                bars: 4,
+                act: begins.act,
+                voice: scene.voice.filter(|_| sung).map(player),
+                music: player(scene.music),
+                drums: player(drums),
+                spare: other.filter(|_| taste.beat.is_none()).map(player),
+            });
+        }
+    }
+    slots
+}
+
 /// Cuts the sections into pieces of four or eight bars that can be filled one by one.
-pub fn slots(parts: &[Part], stage: &Stage, cast: &Cast) -> Vec<Slot> {
+pub fn slots(parts: &[Part], stage: &Stage, cast: &Cast, taste: &Taste) -> Vec<Slot> {
+    if taste.is_woven() {
+        return woven(parts, stage, cast, taste);
+    }
     let mut slots = Vec::new();
     for (section, part) in parts.iter().enumerate() {
         let scene = scene(cast, part.who);
@@ -476,6 +542,7 @@ pub fn slots(parts: &[Part], stage: &Stage, cast: &Cast) -> Vec<Slot> {
                 voice,
                 music: player(scene.music),
                 drums: player(scene.drums),
+                spare: None,
             });
             done += bars;
         }
@@ -492,7 +559,11 @@ mod tests {
     };
 
     fn cast(bpm: f64, songs: usize, medley: bool) -> Cast {
-        let seat = |player| Seat { player, off: 0.0 };
+        let seat = |player| Seat {
+            player,
+            off: 0.0,
+            wide: false,
+        };
         let scenes: Vec<Scene> = (0..songs)
             .map(|song| Scene {
                 act: 0,

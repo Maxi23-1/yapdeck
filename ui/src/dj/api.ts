@@ -179,6 +179,7 @@ export const PRESETS = ["auto", "vocal", "duel", "party", "festival", "chill", "
 export type Preset = (typeof PRESETS)[number];
 const VOICES = ["one", "turns", "together", "none"] as const;
 export const PACES = ["slow", "middle", "fast"] as const;
+export const WEAVES = ["always", "often", "parts"] as const;
 
 /** What a mashup should be like. Null means what the preset says. Songs are places in the list. */
 export interface Wish {
@@ -187,6 +188,8 @@ export interface Wish {
   /** 0 is safe, 1 is wild. */
   chaos: number | null;
   voices: (typeof VOICES)[number] | null;
+  /** How often the songs change places. In "parts" they do so only from one part to the next. */
+  weave: (typeof WEAVES)[number] | null;
   /** Whose voice is the main one. */
   lead: number | null;
   /** Who gives the beat. */
@@ -207,10 +210,17 @@ export interface MashupPart {
   /** Seconds. */
   from: number;
   to: number;
-  /** Who sings, whose music and whose drums, as places in the list of songs. */
-  voices: number[];
-  music: number | null;
+  turns: MashupTurn[];
+}
+
+/** Who sings and whose drums, bass and music are heard for a while, as places in the list of songs. */
+export interface MashupTurn {
+  from: number;
+  to: number;
+  voice: number | null;
   drums: number | null;
+  bass: number | null;
+  music: number | null;
 }
 
 export interface Mashup {

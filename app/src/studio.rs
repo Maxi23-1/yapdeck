@@ -25,7 +25,7 @@ use tauri::AppHandle;
 use yapdeck_engine::{work_quietly, Decoder, NoiseMode, Play};
 use yapdeck_studio::{
     link_or_copy,
-    tools::{self, Made, Part, Stretch},
+    tools::{self, Made, Stretch},
     Clip, Format, Live, Media, Mixer, Pcm, Project, Region, Store, Track,
 };
 
@@ -134,10 +134,8 @@ pub enum Tool {
         strength: f32,
         sample: Option<(f64, f64)>,
     },
-    /// The singer goes.
-    Karaoke { strength: f32 },
-    /// Everything but the singer goes.
-    Singer { strength: f32 },
+    /// The singer goes. Slow, as the song is taken apart for it.
+    Karaoke,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -734,10 +732,11 @@ impl App {
         let project = open.live.project();
         let known = project.media.iter().find(|known| known.id == media);
         let name = known.map(|known| known.name.clone()).unwrap_or_default();
-        let is_split = matches!(tool, Tool::Karaoke { .. } | Tool::Singer { .. });
-        if is_split && tools::is_mono(&pcm, stretch) {
-            return Err(AppError::new("mono", "both sides are the same"));
-        }
+        let singer = match (tool, known) {
+            (Tool::Karaoke, Some(known)) => Some(self.studio_singer(known)?),
+            (Tool::Karaoke, None) => return Err(AppError::not_found()),
+            _ => None,
+        };
         self.keep_media(&open, name, |out| match tool {
             Tool::Voice { filter, strength } => {
                 let mode = match filter {
@@ -751,12 +750,9 @@ impl App {
                 let sample = sample.map(|(from, to)| Stretch { from, to });
                 tools::reduce_noise(&pcm, stretch, sample, strength, out)
             }
-            Tool::Karaoke { strength } => {
-                tools::split_voice(&pcm, stretch, Part::Music, strength, out)
-            }
-            Tool::Singer { strength } => {
-                tools::split_voice(&pcm, stretch, Part::Voice, strength, out)
-            }
+            Tool::Karaoke => singer.map_or(Ok(()), |singer| {
+                tools::take_out(&pcm, &singer, stretch, out)
+            }),
         })
     }
 

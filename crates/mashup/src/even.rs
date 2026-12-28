@@ -157,6 +157,7 @@ mod tests {
                 bpm: 120.0,
                 fit: 1.0,
                 harmony: 1.0,
+                turns: Vec::new(),
             })
             .collect();
         let moves = even(&sections, 1.0, |from, _| levels[(from / 10.0) as usize]);

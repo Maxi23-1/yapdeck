@@ -9,6 +9,7 @@
   import Icon, { type IconName } from "../components/Icon.svelte";
   import Slider from "../components/Slider.svelte";
   import Toggle from "../components/Toggle.svelte";
+  import { dj } from "./dj/dj.svelte";
   import { label } from "./draw";
   import * as edit from "./edit";
   import { SHORTEST, pulse } from "./beats.svelte";
@@ -156,12 +157,11 @@
         {@render slider(t("studio.strength"), percent(strength), strength, { max: 1, step: 0.05, reset: 0.8 }, (value) => (strength = value))}
         <div class="repairs">
           {@render repair("mic", t("studio.voiceOnly"), t("studio.voiceOnlyAbout"), () => studio.keepVoice(strength))}
+          {@render repair("headphones", t("studio.karaoke"), t("studio.karaokeAbout"), () => dj.karaoke())}
           {@render repair("noise", t("studio.hiss"), t("studio.hissAbout"), () => studio.run({ type: "noise", strength, sample: null }, "studio.removingNoise"))}
           {#if studio.range}{@render repair("ear", t("studio.learnNoise"), t("studio.learnNoiseAbout"), () => studio.learnNoise(strength))}{/if}
           {@render repair("scissors", t("studio.cutSilences"), t("studio.cutSilencesAbout"), () => studio.cutSilences())}
           {@render repair("sliders", t("studio.evenOut"), t("studio.evenOutAbout"), () => studio.evenOut())}
-          {@render repair("headphones", t("studio.karaoke"), t("studio.karaokeAbout"), () => studio.run({ type: "karaoke", strength: 1 }, "studio.splitting"))}
-          {@render repair("people", t("studio.singer"), t("studio.singerAbout"), () => studio.run({ type: "singer", strength: 1 }, "studio.splitting"))}
         </div>
       {/if}
 

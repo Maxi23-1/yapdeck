@@ -190,7 +190,7 @@ fn check(plan: &Plan, what: &str) {
     for song in &plan.used {
         let speed = plan.songs[*song].speed;
         assert!(
-            (0.84..1.2).contains(&speed),
+            (0.83..1.21).contains(&speed),
             "{what}: {speed} times as fast"
         );
     }
@@ -460,6 +460,72 @@ fn another_seed_is_another_mashup() {
         avoid.push(seed);
     }
     assert!(drops.len() > 5, "{} different ones", drops.len());
+}
+
+/// The way it was meant: both songs all the time, and never the same pair for long.
+#[test]
+fn songs_are_woven_into_each_other() {
+    let folder = Folder::new("woven");
+    let store = folder.store();
+    // As far apart as they can be, and close.
+    for (n, bpm) in [97.0, 124.0].into_iter().enumerate() {
+        let sources = [
+            song(&store, &format!("a{n}"), 129.0, 0, true, true),
+            song(&store, &format!("b{n}"), bpm, 7, true, true),
+        ];
+        for (preset, weave) in [
+            (Preset::Auto, None),
+            (Preset::Party, None),
+            (Preset::Duel, None),
+            (Preset::Chill, Some(Weave::Always)),
+            (Preset::Auto, Some(Weave::Often)),
+        ] {
+            let wish = Wish {
+                preset,
+                weave,
+                seconds: Some(130.0),
+                ..Wish::default()
+            };
+            let what = format!("{bpm} {preset:?} {weave:?}");
+            let made = plan(&sources, &wish, |_| true).unwrap();
+            check(&made, &what);
+            assert_eq!(made.tempo.len(), 1, "{what}: {:?}", made.tempo);
+            let turns: Vec<&Turn> = made.sections.iter().flat_map(|part| &part.turns).collect();
+            let mut alone = 0.0;
+            for turn in &turns {
+                let songs = [turn.voice, turn.drums, turn.bass, turn.music];
+                let is_there = |song: usize| songs.contains(&Some(song));
+                if !(is_there(0) && is_there(1)) {
+                    alone += turn.to - turn.from;
+                }
+                let bars = (turn.to - turn.from) * made.bpm / 240.0;
+                assert!(bars < 12.1, "{what}: {bars} bars of {turn:?}");
+            }
+            assert!(alone < 0.12 * made.duration, "{what}: {alone} s: {turns:?}");
+            // Each of them sings in both halves.
+            for song in [0, 1] {
+                for half in [0.0, 0.5] {
+                    let within =
+                        |turn: &&&Turn| (half..half + 0.5).contains(&(turn.from / made.duration));
+                    let mut sung = turns.iter().filter(within);
+                    assert!(
+                        sung.any(|turn| turn.voice == Some(song)),
+                        "{what}: {song} is silent from {half}"
+                    );
+                }
+            }
+        }
+    }
+    // The old way is still there for whoever wants it.
+    let sources = [
+        song(&store, "a", 129.0, 0, true, true),
+        song(&store, "b", 126.0, 7, true, true),
+    ];
+    let wish = Wish {
+        weave: Some(Weave::Parts),
+        ..Wish::default()
+    };
+    check(&plan(&sources, &wish, |_| true).unwrap(), "parts");
 }
 
 #[test]

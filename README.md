@@ -125,9 +125,10 @@ the key and where the best part begins, so the change lands on the beat, whoever
 
 Pick two to four songs, choose what it should be, and press one button. A **duel** where the singers take turns? A
 **festival** with endless build-ups and huge drops? A **chill** one, a **medley**, or something under a minute that goes
-straight to the hook? Yapdeck brings the songs to the same tempo and key and builds a real one out of them. You can also
-say who sings, who gives the beat, how long it gets and how wild. Then save it, let your friends hear it, or open it
-in the editor with every part on a track of its own.
+straight to the hook? Yapdeck brings the songs to the same tempo and key and weaves them into each other: one sings over the
+other's music, the drums and the bass change hands, and every few bars something new comes in. You can also say who
+sings, who gives the beat, how long it gets and how wild. Then save it, let your friends hear it, or open it in the
+editor with every part on a track of its own.
 
 The songs are taken apart on your computer, not on somebody's server. That needs one download of about 35 MB,
 and only if you want it.
