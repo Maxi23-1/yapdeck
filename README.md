@@ -89,8 +89,9 @@ In a hurry? **Pitch, speed, size, echo, reverse and invert** are right at the to
 ## A mixer for everything else
 
 On Windows, every app gets its own strip: how loud it is, up to **500%**, where it plays, and whether **your
-friends hear it too**. Any of the 202 voices works on an app as well: turn the whole call into goats, or your
-favorite song into a walkie-talkie. Send your music into the call without a virtual cable, keep the game in
+friends hear it too**. Give an app **effects of its own, while it plays**: change its pitch and speed, put on
+any of the 202 voices, a ready-made look like Slowed + Reverb, or a chain of the 33 effects with every knob.
+Turn the whole call into goats, or your favorite song into nightcore. Send your music into the call without a virtual cable, keep the game in
 your headphones and the music on your speakers, and mute your microphone with one key.
 
 ## A DJ booth that already knows every song

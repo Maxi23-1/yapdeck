@@ -245,7 +245,11 @@ hear in your microphone.
   speakers and keep the game in your headphones.
 - **Above 100%**, up to five times as loud, for the friend whose mic is too quiet. Windows does not allow it,
   so Yapdeck plays the app in its place, and it reaches you about 50 ms later.
-- **The wand** puts an app through the effects of any voice. Others hear the effect too if you share it.
+- **The wand** opens the effects of an app. At the top are pitch, speed, size, echo and the other quick controls.
+  Below them, choose a voice, a ready-made look, or **build your own** from all 33 effects and turn every knob
+  while it plays. **Save as a voice** keeps what you made. Others hear the effects too if you share the app.
+- **Speed on a live app** cannot run ahead of the app or fall behind forever, so Yapdeck skips or repeats short
+  pieces that sound alike. That is good for music. For a song that is really slower or faster, use the editor.
 - **Let others hear it** adds an app to your microphone, such as your music or a video. It keeps
   playing for you as before, and turning it down for yourself does not turn it down for others.
 
