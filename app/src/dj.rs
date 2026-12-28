@@ -311,7 +311,9 @@ impl App {
             let (ears, others) = (self.handle.clone(), self.handle.clone());
             let desk = Desk::new(Outputs {
                 ears: Box::new(move || app::with(&ears, |app| app.engine.feed())),
-                others: Box::new(move |level| app::with(&others, |app| app.engine.share(level))),
+                others: Box::new(move |level, delay| {
+                    app::with(&others, |app| app.engine.share(level, delay))
+                }),
             });
             desk.set_others(self.dj_level());
             desk

@@ -367,13 +367,14 @@ impl Engine {
     }
 
     /// Sends a program's audio to others along with your voice, until the result is dropped.
-    /// Returns where to write it: mono at [`RATE`].
-    pub fn share(&self, gain: f32) -> (rtrb::Producer<f32>, Share) {
+    /// Returns where to write it: mono at [`RATE`]. Whoever writes may be late by up to `delay`
+    /// seconds without anybody hearing it, and that is how much later it is heard.
+    pub fn share(&self, gain: f32, delay: f32) -> (rtrb::Producer<f32>, Share) {
         // Half a second, which is only ever used while nothing records.
         let (tx, rx) = rtrb::RingBuffer::new(RATE as usize / 2);
         let id = self.next_id.fetch_add(1, Relaxed);
         let gain = Arc::new(AtomicF32::new(gain));
-        self.tell_mic(MicMessage::Share(id, rx, gain.clone()));
+        self.tell_mic(MicMessage::Share(id, rx, gain.clone(), delay));
         let mic = self.mic.clone();
         (tx, Share { id, gain, mic })
     }

@@ -41,8 +41,9 @@ pub enum MicMessage {
     Watch(bool),
     /// Collect the finished voice, at [`RATE`], until the sender is replaced or dropped.
     Record(Option<std::sync::mpsc::Sender<Vec<f32>>>),
-    /// Adds what a program plays, as mono at [`RATE`], until [`MicMessage::Unshare`].
-    Share(u64, Consumer<f32>, Arc<AtomicF32>),
+    /// Adds what a program plays, as mono at [`RATE`], until [`MicMessage::Unshare`]. The last is
+    /// the queue kept for it, in seconds.
+    Share(u64, Consumer<f32>, Arc<AtomicF32>, f32),
     Unshare(u64),
     Quit,
 }
@@ -174,9 +175,9 @@ impl State {
                 self.mixer.recorder = sink.map(|sink| Recorder::new(sink, rate));
                 self.close();
             }
-            MicMessage::Share(id, ring, gain) => self.mixer.shared.push(Shared {
+            MicMessage::Share(id, ring, gain, delay) => self.mixer.shared.push(Shared {
                 id,
-                feed: LiveFeed::new(ring, RATE, self.mixer.rate, SHARED_DELAY),
+                feed: LiveFeed::new(ring, RATE, self.mixer.rate, delay),
                 gain,
             }),
             MicMessage::Unshare(id) => self.mixer.shared.retain(|shared| shared.id != id),
@@ -277,9 +278,6 @@ impl State {
         port.wait_after(frames, rate)
     }
 }
-
-/// Queue kept for a program's audio, in seconds. Windows delivers it every 10 ms.
-const SHARED_DELAY: f32 = 0.025;
 
 /// A program whose audio goes out with your voice.
 struct Shared {

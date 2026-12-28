@@ -21,15 +21,22 @@ const READY: usize = RATE as usize / 48;
 const MOST_READY: usize = RATE as usize / 12;
 /// With nothing to play the devices are let go after this long.
 const IDLE: Duration = Duration::from_secs(4);
+/// How late the mix may be on its way to others, in seconds. They do not see the hands on the decks,
+/// so it is worth more that nothing ever breaks up.
+const CUSHION: f32 = 0.12;
+/// Headphones that take nothing for so long are stuck. No device takes its audio in larger pieces.
+const STUCK: Duration = Duration::from_millis(95);
+/// Some, such as wireless ones, have to wake up first.
+const WAKING: Duration = Duration::from_millis(600);
 /// Pieces in which a recording is handed over, in frames.
 const PIECE: usize = BLOCK * 64;
 
 /// Opens the ways out. Both are only asked for while something plays.
 pub struct Outputs {
     pub ears: Box<dyn Fn() -> Feed + Send>,
-    /// Towards the microphone, at this level.
+    /// Towards the microphone, at this level, and with so many seconds in between.
     #[allow(clippy::type_complexity)]
-    pub others: Box<dyn Fn(f32) -> (rtrb::Producer<f32>, Share) + Send>,
+    pub others: Box<dyn Fn(f32, f32) -> (rtrb::Producer<f32>, Share) + Send>,
 }
 
 enum Message {
@@ -78,8 +85,7 @@ impl Desk {
             level: None,
             ears: None,
             others: None,
-            ready: READY,
-            clock: None,
+            pace: Pace::new(Instant::now()),
             tape: None,
             piece: Vec::new(),
         };
@@ -180,6 +186,93 @@ fn lock(state: &Mutex<State>) -> MutexGuard<'_, State> {
     state.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Decides how much is made. The headphones set the pace. While they are stuck or missing, the clock
+/// does, so that a hiccup there is nothing that others hear.
+struct Pace {
+    /// Frames to keep ready for the headphones.
+    ready: usize,
+    /// Frames that waited for them after the last look.
+    left: usize,
+    /// When they took something for the last time, or began to wait.
+    pulled: Instant,
+    awake: bool,
+    /// Going by the clock: since when, and frames made since.
+    clock: Option<(Instant, usize)>,
+}
+
+/// What is to be made now.
+#[derive(Debug, PartialEq)]
+struct Need {
+    blocks: usize,
+    for_ears: bool,
+}
+
+impl Pace {
+    fn new(now: Instant) -> Self {
+        Self {
+            ready: READY,
+            left: 0,
+            pulled: now,
+            awake: false,
+            clock: None,
+        }
+    }
+
+    /// Nothing plays any more.
+    fn rest(&mut self, now: Instant) {
+        *self = Self {
+            ready: self.ready,
+            ..Self::new(now)
+        };
+    }
+
+    /// `waiting` are the frames that the headphones have yet to take, if there are any headphones.
+    /// `is_heard` tells whether anybody else depends on the mix.
+    fn next(&mut self, waiting: Option<usize>, is_heard: bool, now: Instant) -> Need {
+        let Some(waiting) = waiting else {
+            (self.left, self.pulled, self.awake) = (0, now, false);
+            return self.by_clock(now);
+        };
+        if waiting < self.left {
+            self.awake = true;
+        }
+        if waiting < self.left || self.left == 0 {
+            self.pulled = now;
+        }
+        let patience = if self.awake { STUCK } else { WAKING };
+        if is_heard && now.duration_since(self.pulled) > patience {
+            // What was made ahead for the headphones went out to the others as well.
+            let missed = (self.pulled, self.left);
+            self.clock
+                .get_or_insert(if self.awake { missed } else { (now, 0) });
+            return self.by_clock(now);
+        }
+        // Without a clock it was already playing here, and ran dry.
+        if waiting == 0 && self.clock.is_none() {
+            self.ready = (self.ready + BLOCK * 2).min(MOST_READY);
+        }
+        self.clock = None;
+        let blocks = self.ready.saturating_sub(waiting).div_ceil(BLOCK);
+        self.left = waiting + blocks * BLOCK;
+        Need {
+            blocks,
+            for_ears: true,
+        }
+    }
+
+    fn by_clock(&mut self, now: Instant) -> Need {
+        let (since, made) = self.clock.get_or_insert((now, 0));
+        let due = (now.duration_since(*since).as_secs_f64() * f64::from(RATE)) as usize;
+        let blocks = due.saturating_sub(*made) / BLOCK;
+        *made += blocks * BLOCK;
+        Need {
+            // After the computer slept, there is nothing to catch up with.
+            blocks: blocks.min(RATE as usize / 4 / BLOCK),
+            for_ears: false,
+        }
+    }
+}
+
 struct Work {
     rig: Rig,
     /// Somebody takes apart what lands here.
@@ -190,9 +283,7 @@ struct Work {
     level: Option<f32>,
     ears: Option<Feed>,
     others: Option<(rtrb::Producer<f32>, Share)>,
-    ready: usize,
-    /// Goes on without headphones, by the clock: since when, and frames made since.
-    clock: Option<(Instant, usize)>,
+    pace: Pace,
     tape: Option<Sender<Vec<Frame>>>,
     piece: Vec<Frame>,
 }
@@ -276,7 +367,7 @@ impl Work {
         self.hand_over_piece();
         self.ears = None;
         self.others = None;
-        self.clock = None;
+        self.pace.rest(Instant::now());
         self.show(0.0);
     }
 
@@ -285,42 +376,31 @@ impl Work {
             self.ears = Some((self.outputs.ears)());
         }
         if let (Some(level), None) = (self.level, &self.others) {
-            self.others = Some((self.outputs.others)(level));
+            self.others = Some((self.outputs.others)(level, CUSHION));
         }
     }
 
     /// Makes what is needed. Returns how many seconds later the last of it is heard.
     fn fill(&mut self) -> f64 {
         let waiting = self.ears.as_ref().and_then(Feed::waiting);
-        let Some(waiting) = waiting else {
-            // No headphones, but others may listen, and the song goes on.
-            let (since, made) = self.clock.get_or_insert((Instant::now(), 0));
-            let due = (since.elapsed().as_secs_f32() * RATE) as usize;
-            let blocks = due.saturating_sub(*made) / BLOCK;
-            *made += blocks * BLOCK;
-            // After the computer slept, there is nothing to catch up with.
-            for _ in 0..blocks.min(RATE as usize / 4 / BLOCK) {
-                self.make();
-            }
-            return 0.0;
-        };
-        // Without a clock it was already playing here, and ran dry.
-        if waiting == 0 && self.clock.is_none() {
-            self.ready = (self.ready + BLOCK * 2).min(MOST_READY);
+        let is_heard = self.others.is_some() || self.tape.is_some();
+        let need = self.pace.next(waiting, is_heard, Instant::now());
+        for _ in 0..need.blocks {
+            self.make(need.for_ears);
         }
-        self.clock = None;
-        let blocks = self.ready.saturating_sub(waiting).div_ceil(BLOCK);
-        for _ in 0..blocks {
-            self.make();
+        let queued = waiting.unwrap_or(0) + need.blocks * BLOCK;
+        if need.for_ears {
+            queued as f64 / f64::from(RATE)
+        } else {
+            0.0
         }
-        (waiting + blocks * BLOCK) as f64 / f64::from(RATE)
     }
 
-    fn make(&mut self) {
+    fn make(&mut self, for_ears: bool) {
         let mut main = [[0.0; 2]; BLOCK];
         let mut ears = [[0.0; 2]; BLOCK];
         self.rig.render(&mut main, &mut ears);
-        if let Some(feed) = &self.ears {
+        if let Some(feed) = self.ears.as_ref().filter(|_| for_ears) {
             feed.write(&ears);
         }
         if let Some((ring, _)) = &mut self.others {
@@ -364,5 +444,58 @@ impl Work {
             new.level = new.level.max(old.level);
         }
         *state = next;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Runs a pace against headphones that take 480 frames each 10 ms, but only while `pulls` says
+    /// so. Returns the frames made for others, and the most they were ever behind the time.
+    fn run(ms: u64, pulls: impl Fn(u64) -> bool) -> (usize, i64) {
+        let begin = Instant::now();
+        let mut pace = Pace::new(begin);
+        let (mut waiting, mut made, mut behind) = (0usize, 0usize, 0i64);
+        for ms in (0..ms).step_by(2) {
+            if ms % 10 == 0 && ms > 0 && pulls(ms) {
+                waiting = waiting.saturating_sub(480);
+            }
+            let need = pace.next(Some(waiting), true, begin + Duration::from_millis(ms));
+            made += need.blocks * BLOCK;
+            if need.for_ears {
+                waiting += need.blocks * BLOCK;
+            }
+            behind = behind.max(ms as i64 * 48 - made as i64);
+        }
+        (made, behind)
+    }
+
+    #[test]
+    fn others_do_not_notice_when_the_headphones_are_stuck() {
+        let cushion = (CUSHION * RATE) as i64;
+        let (made, behind) = run(3000, |_| true);
+        assert!((made as i64 - 144_000).abs() < 2500 && behind < 700);
+        let (made, behind) = run(3000, |ms| !(1000..1800).contains(&ms));
+        assert!((made as i64 - 144_000).abs() < 6000, "{made}");
+        assert!(behind < cushion, "{behind}");
+    }
+
+    #[test]
+    fn headphones_get_a_moment_to_wake_up() {
+        let made = |ms| run(ms, |ms| ms > 2000).0;
+        assert_eq!(made(500), run(20, |_| false).0);
+        assert!((made(1600) as i64 - 48_000).abs() < 2500);
+    }
+
+    #[test]
+    fn nobody_waits_for_a_mix_that_only_the_headphones_play() {
+        let begin = Instant::now();
+        let mut pace = Pace::new(begin);
+        let first = pace.next(Some(0), false, begin);
+        assert!(first.for_ears && first.blocks > 0);
+        let waiting = Some(first.blocks * BLOCK);
+        let later = pace.next(waiting, false, begin + Duration::from_secs(5));
+        assert_eq!((later.blocks, later.for_ears), (0, true));
     }
 }

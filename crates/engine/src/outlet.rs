@@ -239,6 +239,8 @@ pub struct LiveFeed<F = f32, const C: usize = 1> {
     /// Queue length to aim for, in input frames.
     target: f64,
     longest: f64,
+    /// Input frames beyond the target that are too many to catch up with bit by bit.
+    spare: f64,
     fill: f64,
     primed: bool,
 }
@@ -251,7 +253,8 @@ impl<F: Frame<C>, const C: usize> LiveFeed<F, C> {
             resampler: Resampler::new(from as f64, to as f64),
             step: from as f64 / to as f64,
             target,
-            longest: target.max(from as f64 * 0.08),
+            longest: (target * 2.5).max(from as f64 * 0.08),
+            spare: from as f64 * 0.15,
             fill: target,
             primed: false,
         }
@@ -272,7 +275,7 @@ impl<F: Frame<C>, const C: usize> LiveFeed<F, C> {
             self.primed = true;
             self.fill = queued;
         }
-        if queued > self.target * 6.0 {
+        if queued > (self.target * 6.0).min(self.target + self.spare) {
             let excess = (queued - self.target) as usize;
             if let Ok(chunk) = self.ring.read_chunk(excess) {
                 chunk.commit_all();

@@ -54,6 +54,8 @@ use yapdeck_engine::{LiveOutput, Share, RATE};
 
 /// Programs come and go; this is how soon the list notices.
 const REFRESH: Duration = Duration::from_secs(1);
+/// Queue kept for an app on its way to others, in seconds. Windows delivers it every 10 ms.
+const DELAY: f32 = 0.025;
 /// Stands for the system's own beeps, which belong to no program.
 const SYSTEM: &str = "system";
 /// The volume of a program that Yapdeck plays in its place: 60 dB down. Not zero, because then there
@@ -276,7 +278,7 @@ impl Instance {
         match (tap.shared, &self.share) {
             (Some(level), Some(share)) => share.set_gain(level),
             (Some(level), None) => {
-                let (ring, share) = app::with(&tap.handle, |app| app.engine.share(level));
+                let (ring, share) = app::with(&tap.handle, |app| app.engine.share(level, DELAY));
                 self.capture.order(Order::Share(Some(ring)));
                 self.share = Some(share);
             }
