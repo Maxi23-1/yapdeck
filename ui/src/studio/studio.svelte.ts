@@ -62,6 +62,8 @@ class Studio {
   scope = $state<Scope>("clips");
   /** What is being worked on, to say so. */
   busy = $state<Key | null>(null);
+  /** The recording that a tool works on. */
+  working = $state<Id | null>(null);
   /** Recordings that are still being added. */
   adding = $state(0);
   carried = $state.raw<Carried | null>(null);
@@ -658,7 +660,8 @@ class Studio {
   async run(tool: Tool, label: Key, all = false) {
     if (!this.project || this.busy) return;
     const everything = new Set(this.tracks.flatMap((track) => track.clips.map((clip) => clip.id)));
-    const free = all ? { tracks: this.tracks, ids: everything } : this.#free(this.tracks);
+    const { tracks, range } = this;
+    const free = all ? { tracks, ids: everything } : this.#free(tracks);
     const clips = free.tracks.flatMap((track) => track.clips.filter((clip) => free.ids.has(clip.id)));
     if (!clips.length) return;
     // Pieces of one recording are worked on together, so that they still fit each other.
@@ -674,21 +677,30 @@ class Studio {
     const made = new Map<Id, { media: Media; from: number }>();
     let failure: unknown = null;
     for (const [media, [from, to]] of stretches) {
+      this.working = media;
       try {
         made.set(media, { media: await call("studio_tool", { media, from, to, tool }), from });
       } catch (error) {
+        if ((error as AppError).kind === "cancelled") {
+          made.clear();
+          failure = null;
+          break;
+        }
         failure = error;
       }
     }
-    this.busy = null;
-    if (failure) toast((failure as { kind?: string }).kind === "mono" ? t("studio.mono") : describe(failure), { tone: "bad" });
+    this.busy = this.working = null;
+    if (failure) toast(describe(failure), { tone: "bad" });
     if (!made.size || this.project?.id !== id) return;
+    // Some tools take long enough to go on working meanwhile. Only what was cut for a selection is lost.
+    const moved = this.tracks !== tracks;
+    if (moved && range && !all) return void toast(t("studio.dj.changed"));
     const swap = (clip: Clip) => {
       const next = made.get(clip.media);
       return next ? { ...clip, media: next.media.id, from: Math.max(0, clip.from - next.from) } : clip;
     };
     this.project = { ...this.project, media: [...this.project.media, ...[...made.values()].map((item) => item.media)] };
-    this.setTracks(edit.mapClips(free.tracks, free.ids, swap));
+    this.setTracks(edit.mapClips(moved ? this.tracks : free.tracks, free.ids, swap));
     if (this.range) this.select(free.ids);
   }
 

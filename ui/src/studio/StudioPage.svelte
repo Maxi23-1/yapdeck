@@ -14,6 +14,8 @@
   import Library from "./Library.svelte";
   import SaveSheet from "./SaveSheet.svelte";
   import { studio } from "./studio.svelte";
+  import { percent } from "../dj/time";
+  import { dj } from "./dj/dj.svelte";
   import { djMenu } from "./dj/menu";
   import DjPanel from "./dj/DjPanel.svelte";
   import Tempo from "./Tempo.svelte";
@@ -300,7 +302,14 @@
       <Timeline bind:this={timeline} menu={areaMenu} />
       <div class="foot">
         {#if studio.busy || studio.adding}
-          <div class="actions busy"><span class="spin"><Icon name="reset" size={18} /></span>{t(studio.busy ?? "studio.adding")}</div>
+          <div class="actions busy">
+            <span class="spin"><Icon name="reset" size={18} /></span>{t(studio.busy ?? "studio.adding")}
+            {#if studio.busy === "studio.splitting" && studio.working}
+              {const media = $derived(studio.working)}
+              <span class="num">{percent(dj.progress(media))}</span>
+              <button class="dots" aria-label={t("action.cancel")} title={t("action.cancel")} onclick={() => dj.cancelSplit(media)}><Icon name="close" size={16} /></button>
+            {/if}
+          </div>
         {:else if studio.recording}
           <div class="actions busy">
             <i class="level" style:transform="scale({1 + Math.min(1, app.levels.mic * 1.6)})"></i>{t("studio.recordingNow")}

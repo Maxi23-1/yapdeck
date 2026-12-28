@@ -299,25 +299,23 @@ fn steady_noise_goes_and_the_rest_stays() {
 }
 
 #[test]
-fn the_middle_of_a_song_can_be_taken_out() {
-    let folder = Folder::new("split");
+fn a_part_can_be_taken_out_of_a_song() {
+    let folder = Folder::new("without");
     let store = folder.store();
-    let singer = tone(700.0, 0.3, 2.0);
-    let (left, right) = (tone(1900.0, 0.2, 2.0), tone(2900.0, 0.2, 2.0));
-    let song: Vec<Frame> = (0..singer.len())
-        .map(|i| [singer[i][0] + left[i][0], singer[i][1] + right[i][1]])
+    let (singer, band) = (tone(700.0, 0.3, 2.0), tone(1900.0, 0.2, 2.0));
+    let song: Vec<Frame> = singer
+        .iter()
+        .zip(&band)
+        .map(|(a, b)| [a[0] + b[0], a[1] + b[1]])
         .collect();
-    let pcm = keep(&store, "a", &song);
-    let whole = Stretch { from: 0.0, to: 2.0 };
-    assert!(!tools::is_mono(&pcm, whole));
-    let part = |name: &str, part| {
-        let pcm = store.write(name, |out| tools::split_voice(&pcm, whole, part, 0.5, out));
-        rms(&all(&pcm.unwrap())[20_000..70_000])
-    };
-    let (voice, music) = (part("v", Part::Voice), part("m", Part::Music));
-    assert!((voice - 0.212).abs() < 0.03, "voice {voice}");
-    assert!((music - 0.1414).abs() < 0.03, "music {music}");
-    assert!(tools::is_mono(&keep(&store, "s", &singer), whole));
+    let (song, singer) = (keep(&store, "song", &song), keep(&store, "singer", &singer));
+    let part = Stretch { from: 0.5, to: 1.5 };
+    let left = store.write("left", |out| tools::take_out(&song, &singer, part, out));
+    let left = all(&left.unwrap());
+    assert_eq!(left.len(), RATE);
+    for (got, want) in left.iter().zip(&band[RATE / 2..]) {
+        assert!((got[0] - want[0]).abs() < 2e-3 && (got[1] - want[1]).abs() < 2e-3);
+    }
 }
 
 #[test]

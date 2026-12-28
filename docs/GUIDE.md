@@ -177,8 +177,8 @@ sound from the list on the right, a result from one of the services, or files fr
 voice, or a chain of your own. Below, **Clean up** has the repairs. When the noise is unusual, choose a moment
 where only the noise is heard and press **This part is the noise**.
 
-**Karaoke** and **Only the singer** use the difference between both sides of a recording. They work on most songs
-from a studio and not on recordings that sound the same on both sides, such as voice messages.
+**Karaoke** takes the singer out of a song and leaves the music as it was. It takes the song apart like the DJ does, so it
+needs the same download of about 35 MB the first time, and about a minute per song.
 
 ### DJ
 

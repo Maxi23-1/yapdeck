@@ -292,6 +292,14 @@ impl App {
         Ok(Some(pieces))
     }
 
+    /// Slow: only whoever sings in a recording.
+    pub fn studio_singer(&self, media: &Media) -> Result<Arc<Pcm>> {
+        let guest = self.studio_guests(std::slice::from_ref(media))?;
+        let parts = self.split_song(&guest[0], |_| {})?;
+        let [singer, ..] = parts.ok_or_else(|| AppError::new("cancelled", "called off"))?;
+        Ok(singer)
+    }
+
     /// Slow: brings the last mashup into the open project, or makes one of its own out of it. The
     /// window puts the tracks where they belong.
     pub fn studio_take_mashup(&self, names: MashupNames, fresh: bool) -> Result<Project> {
