@@ -359,7 +359,7 @@ fn write_down(
             set(&mut lane.gain, at, LEVEL - other.loud - 3.0);
             set(&mut lane.low_cut, at, 20.0);
         }
-        let voice = Some(turn.song).filter(|_| sung(view, turn.bar, turn.bars) > 0.15);
+        let voice = (sung(view, turn.bar, turn.bars) > 0.15).then_some(turn.song);
         let ground = Some(turn.under.map_or(turn.song, |under| under.0));
         sections.push(Section {
             kind: turn.kind,

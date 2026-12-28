@@ -244,7 +244,11 @@ pub fn tempo(
         .filter(|(seat, _)| seat.2.abs() < 0.022)
         .max_by(|a, b| part(a.1).total_cmp(&part(b.1)));
     if let Some(((_, times, _), song)) = near {
-        bpm = own[song] * f64::from(times);
+        let exact = own[song] * f64::from(times);
+        // Not if that is where another one cannot follow.
+        if !together || cost(exact) < cost(bpm) + 25.0 {
+            bpm = exact;
+        }
     }
     (bpm, (0..own.len()).map(|song| seat(bpm, song).1).collect())
 }
