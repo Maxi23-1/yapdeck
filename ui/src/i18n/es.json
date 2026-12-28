@@ -1504,7 +1504,7 @@
   "dj.isSplit": "Separada en partes",
   "dj.stemsTitle": "Separar canciones en partes",
   "dj.stemsAbout": "Apaga al cantante, deja solo la batería o pon la voz de una canción sobre la música de otra. Todo pasa en tu computadora.",
-  "dj.stemsSize": "Necesita una sola descarga de unos 35 MB. Después, cada canción tarda más o menos un minuto.",
+  "dj.stemsSize": "Necesita una sola descarga de unos 35 MB. Después, cada canción tarda más o menos un minuto, o algunos más en una computadora lenta.",
   "dj.stemsGet": "Descargar",
   "dj.effectAbout": "Clic para encenderlo, o mantenlo pulsado para usarlo un momento",
   "dj.effect.echo": "Eco",

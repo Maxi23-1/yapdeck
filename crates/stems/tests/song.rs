@@ -56,7 +56,7 @@ fn both_devices_agree() {
         assert!(done.unwrap());
         parts
     };
-    let (first, second) = (split(Device::Auto), split(Device::Cpu));
+    let (first, second) = (split(Device::Gpu), split(Device::Cpu));
     for (first, second) in first.iter().zip(&second) {
         let pairs = first.iter().flatten().zip(second.iter().flatten());
         let largest = pairs.map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
@@ -80,7 +80,7 @@ fn takes_a_song_apart() {
     let song = numbers.as_chunks::<2>().0;
     let device = match env::var_os("YAPDECK_STEMS_CPU") {
         Some(_) => Device::Cpu,
-        None => Device::Auto,
+        None => Device::Gpu,
     };
     let start = Instant::now();
     let mut splitter = Splitter::open(&folder(), device).unwrap();

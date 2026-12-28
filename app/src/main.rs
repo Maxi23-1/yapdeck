@@ -55,7 +55,7 @@ fn main() {
         std::process::exit(code);
     }
     #[cfg(windows)]
-    if mixer::stand_guard(&arguments) {
+    if mixer::stand_guard(&arguments) || yapdeck_stems::help(&arguments) {
         return;
     }
     let folder = std::env::current_dir().unwrap_or_default();

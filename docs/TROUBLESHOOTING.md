@@ -49,6 +49,13 @@ Noise suppression has to guess what is voice. In **Settings, Audio and mic**, lo
 off **Silence when I'm not talking**, or try another filter. Check that Discord is not suppressing noise as
 well.
 
+## Splitting a song does not work, or takes very long
+
+It works without a graphics card too. Then a song takes one to five minutes, depending on the processor. If Yapdeck does
+not get along with your graphics card, it changes to the processor by itself and tries the card again a day later. The
+reason is in `tools/stems/1/graphics.txt` in the data folder, which **Settings, General, Open folder** shows. Please
+report it together with the name of your graphics card. It also needs about 1.5 GB of free memory.
+
 ## YouTube says it is blocked
 
 YouTube sometimes refuses downloads from an address for a while. Wait a few minutes, or use another

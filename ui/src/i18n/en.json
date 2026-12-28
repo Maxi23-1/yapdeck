@@ -841,7 +841,7 @@
   "dj.isSplit": "Split into parts",
   "dj.stemsTitle": "Split songs into parts",
   "dj.stemsAbout": "Switch off the singer, keep only the drums, or put one song's voice over another song's music. Everything happens on your computer.",
-  "dj.stemsSize": "It needs one download of about 35 MB. After that, each song takes around a minute.",
+  "dj.stemsSize": "It needs one download of about 35 MB. After that, each song takes around a minute, or a few on a slower computer.",
   "dj.stemsGet": "Download",
   "dj.effectAbout": "Click to switch it on, or hold it for a moment of it",
   "dj.effect.echo": "Echo",

@@ -159,7 +159,9 @@ scratching goes around it, straight to the recording.
 The voice, the drums and the bass of a song are kept with 16 bits in one file next to it. The rest is the song
 minus those three, worked out while reading (`crates/studio/src/parts.rs`). So a song whose parts are all on is
 exactly the original, and turning a part down subtracts it. The network that does the work comes as a separate
-download (`app/src/stems.rs`) and is dropped from memory soon after the last song.
+download (`app/src/stems.rs`) and is dropped from memory soon after the last song. On Windows it runs on the graphics
+card, in a second process of Yapdeck (`crates/stems/src/helper.rs`): if a driver crashes, hangs or gives wrong numbers,
+only that process goes, and the song goes on on the processor.
 
 ## Files for other programs
 

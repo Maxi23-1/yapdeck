@@ -33,7 +33,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         if store.parts(name).is_none() {
             let splitter = match &mut splitter {
                 Some(splitter) => splitter,
-                None => splitter.insert(Splitter::open(&stems, Device::Auto)?),
+                None => splitter.insert(
+                    Splitter::open(&stems, Device::Gpu)
+                        .or_else(|_| Splitter::open(&stems, Device::Cpu))?,
+                ),
             };
             store.write_parts(name, |writer| {
                 splitter

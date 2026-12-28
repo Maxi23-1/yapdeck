@@ -4,13 +4,20 @@
 //! the processor. Both are larger than all of Yapdeck, so they are downloaded when somebody wants
 //! them (`yapdeck_sources::Sources::install_stems`) and loaded from there. Nothing is linked.
 
+#[cfg(any(windows, test))]
+mod helper;
 mod network;
 mod onnx;
 mod resample;
 mod song;
 mod spectra;
+#[cfg(any(windows, test))]
+mod trouble;
 #[cfg(windows)]
 mod windows;
+
+#[cfg(windows)]
+pub use helper::help;
 
 use std::{fmt, io, path::Path};
 
@@ -21,9 +28,12 @@ pub const PARTS: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Device {
-    /// The graphics card if it gives the right results, otherwise the processor.
+    /// The graphics card if it gives the right results, otherwise the processor. The program has to
+    /// call [`help`] when it starts, as a second one of it talks to the graphics card.
     Auto,
     Cpu,
+    /// Only the graphics card, in this very process. For tests, as a bad driver takes it down.
+    Gpu,
 }
 
 #[derive(Debug)]
