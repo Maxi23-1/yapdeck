@@ -182,10 +182,13 @@ out of date or unfair? [Tell us](https://github.com/Maxi23-1/yapdeck/issues) and
 
 | System | File | Real microphone |
 |---|---|---|
-| Windows 10 and 11 | `-setup.exe` installer | Yes |
+| Windows 10 and 11 | [`-setup.exe` installer](https://github.com/Maxi23-1/yapdeck/releases/latest) | Yes |
 | Windows, without installing | `-portable.zip` | Yes |
 | Linux | `.AppImage`, `.deb`, `.rpm` | Yapdeck creates a virtual microphone that you pick in each app |
 | macOS 12 or later | `.dmg` | Yapdeck installs a virtual microphone that you pick in each app |
+
+New versions are only made for the Windows installer at the moment. The files for macOS and Linux and the
+portable version are those of [0.4.0](https://github.com/Maxi23-1/yapdeck/releases/tag/v0.4.0).
 
 The **portable version** is a folder. Unpack it wherever you like, a USB stick for example, and open
 `yapdeck.exe`. Your sounds and settings stay in that folder, in `data`. The `.AppImage` needs no installation

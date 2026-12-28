@@ -1,11 +1,16 @@
 name: Release
 
-# A version tag makes a draft release, which someone then reviews and publishes by hand.
-# Running it from the Actions page only builds the installers, to try them.
+# A version tag makes a draft release with the Windows installer, which someone then reviews and
+# publishes by hand. Running it from the Actions page only builds the installers, to try them, and
+# can do so for the other systems too.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      everything:
+        description: Also macOS, Linux, the portable version and the Stream Deck plugin
+        type: boolean
 
 permissions:
   contents: write
@@ -18,15 +23,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-latest
-            system: windows
-          - os: macos-latest
-            system: macos
-            args: --target universal-apple-darwin
-          - os: ubuntu-22.04
-            system: linux
-    runs-on: ${{ matrix.os }}
+        system: ${{ fromJSON(inputs.everything && '["windows", "macos", "linux"]' || '["windows"]') }}
+    runs-on: ${{ fromJSON('{"windows":"windows-latest","macos":"macos-latest","linux":"ubuntu-22.04"}')[matrix.system] }}
     steps:
       - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
@@ -50,7 +48,7 @@ jobs:
         with:
           projectPath: app
           tauriScript: bunx @tauri-apps/cli@2
-          args: --config ../packaging/${{ matrix.system }}.json ${{ matrix.args }}
+          args: --config ../packaging/${{ matrix.system }}.json ${{ matrix.system == 'macos' && '--target universal-apple-darwin' || '' }}
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
           releaseName: ${{ github.ref_type == 'tag' && format('Yapdeck {0}', github.ref_name) || '' }}
           releaseDraft: true
@@ -58,22 +56,16 @@ jobs:
           updaterJsonPreferNsis: true
           uploadWorkflowArtifacts: ${{ github.ref_type != 'tag' }}
       - name: Pack the portable version
-        if: matrix.system == 'windows'
+        if: inputs.everything && matrix.system == 'windows'
         run: bun packaging/portable.ts
       - uses: actions/upload-artifact@v4
-        if: matrix.system == 'windows' && github.ref_type != 'tag'
+        if: inputs.everything && matrix.system == 'windows'
         with:
           name: portable
           path: target/bundle/*-portable.zip
-      - name: Attach it to the draft release
-        if: matrix.system == 'windows' && github.ref_type == 'tag'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" target/bundle/*-portable.zip --clobber
 
   stream-deck:
-    needs: build
+    if: inputs.everything
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -88,8 +80,3 @@ jobs:
         with:
           name: stream-deck-plugin
           path: integrations/stream-deck/dist/*.streamDeckPlugin
-      - name: Attach to the draft release
-        if: github.ref_type == 'tag'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" dist/*.streamDeckPlugin --clobber

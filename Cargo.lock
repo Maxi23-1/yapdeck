@@ -7200,7 +7200,7 @@ checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
 
 [[package]]
 name = "yapdeck"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "arboard",
  "axum",
@@ -7243,7 +7243,7 @@ dependencies = [
 
 [[package]]
 name = "yapdeck-apo"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "windows-sys 0.61.2",
  "yapdeck-bus",
@@ -7251,7 +7251,7 @@ dependencies = [
 
 [[package]]
 name = "yapdeck-beat"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "realfft",
  "serde",
@@ -7260,14 +7260,14 @@ dependencies = [
 
 [[package]]
 name = "yapdeck-bus"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "yapdeck-dj"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "rtrb",
  "serde",
@@ -7281,7 +7281,7 @@ dependencies = [
 
 [[package]]
 name = "yapdeck-dsp"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "nnnoiseless",
  "realfft",
@@ -7291,7 +7291,7 @@ dependencies = [
 
 [[package]]
 name = "yapdeck-engine"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "cpal",
  "ebur128",
@@ -7309,7 +7309,7 @@ dependencies = [
 
 [[package]]
 name = "yapdeck-mashup"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "realfft",
  "serde",
@@ -7323,7 +7323,7 @@ dependencies = [
 
 [[package]]
 name = "yapdeck-mic-setup"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "windows 0.62.2",
  "windows-sys 0.61.2",
@@ -7333,7 +7333,7 @@ dependencies = [
 
 [[package]]
 name = "yapdeck-sources"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "futures-util",
  "libc",
@@ -7349,7 +7349,7 @@ dependencies = [
 
 [[package]]
 name = "yapdeck-stems"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "libloading",
  "realfft",
@@ -7358,14 +7358,14 @@ dependencies = [
 
 [[package]]
 name = "yapdeck-stretch"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "realfft",
 ]
 
 [[package]]
 name = "yapdeck-strong"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "deep-filter-rt",
  "ndarray",
@@ -7373,7 +7373,7 @@ dependencies = [
 
 [[package]]
 name = "yapdeck-studio"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "mp3lame-encoder",
  "realfft",

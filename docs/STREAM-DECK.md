@@ -6,7 +6,7 @@ macOS.
 ## Install
 
 1. Download `com.yapdeck.soundboard.streamDeckPlugin` from the
-   [releases page](https://github.com/Maxi23-1/yapdeck/releases) and open it. Stream Deck asks whether to
+   [release of version 0.4.0](https://github.com/Maxi23-1/yapdeck/releases/tag/v0.4.0) and open it. Stream Deck asks whether to
    install it.
 2. In Yapdeck, open **Settings, Phone and Stream Deck**, switch on **Allow phones and Stream Deck** and
    copy the link. It looks like `http://192.168.1.20:5252/?key=...`
