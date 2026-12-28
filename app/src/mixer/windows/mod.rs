@@ -11,7 +11,7 @@ mod listeners;
 mod output;
 mod program;
 
-use super::{Master, MixerView, Program};
+use super::{Master, MixerView, Program, ProgramEffect};
 use crate::{
     app,
     error::{AppError, Result},
@@ -49,7 +49,7 @@ use windows::{
         },
     },
 };
-use yapdeck_dsp::{Chain, EffectConfig};
+use yapdeck_dsp::Chain;
 use yapdeck_engine::{LiveOutput, Share, RATE};
 
 /// Programs come and go; this is how soon the list notices.
@@ -69,16 +69,9 @@ enum Request {
     Master(Option<f32>, Option<bool>),
     Output(String, Option<String>, Reply<Result<()>>),
     Share(AppHandle, String, Option<f32>, Reply<Result<()>>),
-    Effect(AppHandle, String, Option<Effect>, Reply<Result<()>>),
+    Effect(AppHandle, String, Option<ProgramEffect>, Reply<Result<()>>),
     Wake,
     Close(Reply<()>),
-}
-
-/// A voice's effects on a program.
-#[derive(Clone)]
-pub struct Effect {
-    pub voice: String,
-    pub chain: Vec<EffectConfig>,
 }
 
 #[derive(Default)]
@@ -155,7 +148,12 @@ impl Desk {
         .unwrap_or_else(|| Err(AppError::other("the mixer stopped")))
     }
 
-    pub fn set_effect(&self, handle: &AppHandle, id: &str, effect: Option<Effect>) -> Result<()> {
+    pub fn set_effect(
+        &self,
+        handle: &AppHandle,
+        id: &str,
+        effect: Option<ProgramEffect>,
+    ) -> Result<()> {
         self.ask(handle, |reply| {
             Request::Effect(handle.clone(), id.to_owned(), effect, reply)
         })
@@ -234,7 +232,7 @@ struct Tap {
     shared: Option<f32>,
     /// How loud you hear it, if Yapdeck plays it instead of the program itself.
     own: Option<f32>,
-    effect: Option<Effect>,
+    effect: Option<ProgramEffect>,
     copies: HashMap<u32, Instance>,
     /// When its volume was last set. While a fader moves nothing is handed back yet.
     touched: Instant,
@@ -245,8 +243,8 @@ struct Instance {
     capture: Capture,
     share: Option<Share>,
     speaker: Option<(LiveOutput, Option<String>)>,
-    /// The voice whose effects it goes through.
-    effect: Option<String>,
+    /// What it goes through now.
+    effect: Option<ProgramEffect>,
 }
 
 impl Tap {
@@ -269,11 +267,11 @@ impl Tap {
 impl Instance {
     /// Connects and disconnects until it does what the tap says. `output` is where the program plays.
     fn follow(&mut self, tap: &Wanted, output: Option<&str>) -> Result<()> {
-        if self.effect.as_deref() != tap.effect.as_ref().map(|effect| effect.voice.as_str()) {
-            self.effect = tap.effect.as_ref().map(|effect| effect.voice.clone());
-            let chains = tap.effect.as_ref();
-            let chains = chains.map(|it| Box::new(Chain::stereo(RATE as f32, &it.chain)));
-            self.capture.order(Order::Effect(chains));
+        if self.effect != tap.effect {
+            for order in changes(self.effect.as_ref(), tap.effect.as_ref()) {
+                self.capture.order(order);
+            }
+            self.effect = tap.effect.clone();
         }
         match (tap.shared, &self.share) {
             (Some(level), Some(share)) => share.set_gain(level),
@@ -310,12 +308,45 @@ impl Instance {
     }
 }
 
+/// What a recording has to be told so that it sounds like `new`. Effects that are there already only
+/// change their settings, which is smooth.
+fn changes(old: Option<&ProgramEffect>, new: Option<&ProgramEffect>) -> Vec<Order> {
+    let Some(new) = new else {
+        return vec![Order::Effect(None), Order::Pace(1.0, 0.0)];
+    };
+    let mut orders = Vec::new();
+    let (speed, pitch) = new.pace();
+    if old.is_none_or(|old| old.pace() != (speed, pitch)) {
+        orders.push(Order::Pace(speed, pitch));
+    }
+    let effects = new.effects();
+    let before = old.map(ProgramEffect::effects).unwrap_or_default();
+    let is_same =
+        before.len() == effects.len() && before.iter().zip(&effects).all(|(a, b)| a.kind == b.kind);
+    if !is_same {
+        let chains = Chain::stereo(RATE as f32, &effects);
+        orders.push(Order::Effect(Some(Box::new(chains))));
+        return orders;
+    }
+    for (at, (old, new)) in before.iter().zip(effects).enumerate() {
+        for (id, value) in new.params {
+            if old.params.get(&id) != Some(&value) {
+                orders.push(Order::Param(at, id, value));
+            }
+        }
+        if old.enabled != new.enabled {
+            orders.push(Order::Enabled(at, new.enabled));
+        }
+    }
+    orders
+}
+
 /// The part of a [`Tap`] that its copies follow.
 struct Wanted {
     handle: AppHandle,
     shared: Option<f32>,
     own: Option<f32>,
-    effect: Option<Effect>,
+    effect: Option<ProgramEffect>,
 }
 
 struct Worker {
@@ -434,7 +465,7 @@ impl Worker {
                 continue;
             };
             program.shared = tap.shared;
-            program.effect = tap.effect.as_ref().map(|effect| effect.voice.clone());
+            program.effect = tap.effect.clone();
             if let Some(volume) = tap.own {
                 program.level = (program.level / HIDDEN * volume).min(1.0);
                 program.volume = volume;
@@ -500,7 +531,12 @@ impl Worker {
         }
     }
 
-    fn set_effect(&mut self, handle: AppHandle, id: &str, effect: Option<Effect>) -> Result<()> {
+    fn set_effect(
+        &mut self,
+        handle: AppHandle,
+        id: &str,
+        effect: Option<ProgramEffect>,
+    ) -> Result<()> {
         if let Some(tap) = self.taps.get_mut(id).filter(|tap| tap.own.is_some()) {
             tap.effect = effect;
             tap.touched = Instant::now();

@@ -10,16 +10,18 @@ mod system;
 use crate::{
     app::App,
     error::{AppError, Result},
+    model::Quick,
     util::lock,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::sync::{
     atomic::{AtomicBool, Ordering::Relaxed},
     Mutex,
 };
+use system::Desk;
 #[cfg(windows)]
 pub use system::{listeners, processes, stand_guard};
-use system::{Desk, Effect};
+use yapdeck_dsp::EffectConfig;
 
 /// The loudest a program can be, for you and for others.
 const LOUDEST: f32 = 5.0;
@@ -41,8 +43,53 @@ pub struct Program {
     pub output: Option<String>,
     /// How loud others hear it, or none if they do not.
     pub shared: Option<f32>,
-    /// The voice whose effects it goes through.
-    pub effect: Option<String>,
+    /// What it goes through, for you and for others.
+    pub effect: Option<ProgramEffect>,
+}
+
+/// What a program goes through.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ProgramEffect {
+    /// The voice that it began with, whose face it keeps.
+    pub voice: Option<String>,
+    pub chain: Vec<EffectConfig>,
+    pub quick: Quick,
+}
+
+impl ProgramEffect {
+    fn is_noop(&self) -> bool {
+        self.quick.is_neutral() && !self.chain.iter().any(|effect| effect.enabled)
+    }
+
+    /// Speed and semitones. Programs keep talking and playing music, so this is not left to the
+    /// effects, which wait for the pauses of a voice.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    fn pace(&self) -> (f32, f32) {
+        let speeds = self.chain.iter().filter(|effect| is_tempo(effect));
+        let speeds = speeds.filter_map(|effect| effect.params.get("speed"));
+        let speed = self.quick.speed * speeds.product::<f32>();
+        (speed.clamp(0.5, 2.0), self.quick.pitch.clamp(-12.0, 12.0))
+    }
+
+    /// The rest, always with the same effects in the same places while only settings change.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    fn effects(&self) -> Vec<EffectConfig> {
+        let quick = Quick {
+            speed: 1.0,
+            pitch: 0.0,
+            ..self.quick
+        };
+        let mut effects = self.chain.clone();
+        for effect in effects.iter_mut().filter(|effect| is_tempo(effect)) {
+            effect.enabled = false;
+        }
+        effects.extend(quick.effects());
+        effects
+    }
+}
+
+fn is_tempo(effect: &EffectConfig) -> bool {
+    effect.kind == "tempo" && effect.enabled
 }
 
 /// A program that is recording from a microphone.
@@ -139,19 +186,9 @@ impl App {
         self.mixer.desk.set_muted(&self.handle, id, muted);
     }
 
-    /// Puts a program through the effects of a voice, for you and for others.
-    pub fn set_program_effect(&self, id: &str, voice: Option<&str>) -> Result<()> {
-        let effect = match voice {
-            None => None,
-            Some(voice) => {
-                let found = lock(&self.voices).get(voice);
-                let voice = found.ok_or_else(AppError::not_found)?;
-                Some(Effect {
-                    voice: voice.id,
-                    chain: voice.chain,
-                })
-            }
-        };
+    /// Puts a program through effects, for you and for others.
+    pub fn set_program_effect(&self, id: &str, effect: Option<ProgramEffect>) -> Result<()> {
+        let effect = effect.filter(|effect| !effect.is_noop());
         self.mixer.desk.set_effect(&self.handle, id, effect)
     }
 
@@ -204,5 +241,49 @@ impl App {
     /// The program's icon as a PNG file.
     pub fn program_icon(&self, id: &str) -> Option<Vec<u8>> {
         system::icon(id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn effect(json: &str) -> ProgramEffect {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn speed_and_pitch_are_not_left_to_the_effects() {
+        let effect = effect(
+            r#"{"voice":"x","chain":[{"kind":"tempo","enabled":true,"params":{"speed":0.8}},
+                {"kind":"echo","enabled":true,"params":{}}],
+                "quick":{"pitch":3,"speed":0.75,"echo":20}}"#,
+        );
+        let (speed, pitch) = effect.pace();
+        assert!((speed - 0.6).abs() < 1e-6 && pitch == 3.0);
+        let effects = effect.effects();
+        assert!(!effects.iter().any(is_tempo));
+        assert!(!effects.iter().any(|it| it.kind == "pitch" && it.enabled));
+        assert_eq!(
+            effects
+                .iter()
+                .filter(|it| it.kind == "echo" && it.enabled)
+                .count(),
+            2
+        );
+    }
+
+    #[test]
+    fn a_slider_finds_its_effect_in_the_same_place() {
+        let kinds = |json: &str| -> Vec<String> {
+            let effects = effect(json).effects().into_iter();
+            effects.map(|effect| effect.kind).collect()
+        };
+        let before = kinds(r#"{"voice":null,"chain":[],"quick":{}}"#);
+        assert_eq!(
+            before,
+            kinds(r#"{"voice":null,"chain":[],"quick":{"size":50,"dizzy":true}}"#)
+        );
+        assert!(effect(r#"{"voice":"x","chain":[],"quick":{}}"#).is_noop());
     }
 }

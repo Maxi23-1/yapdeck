@@ -17,6 +17,7 @@ yapdeck-engine = { path = "../crates/engine" }
 yapdeck-mashup = { path = "../crates/mashup" }
 yapdeck-sources = { path = "../crates/sources" }
 yapdeck-stems = { path = "../crates/stems" }
+yapdeck-stretch = { path = "../crates/stretch" }
 yapdeck-studio = { path = "../crates/studio" }
 
 tauri = { version = "2.13.1", features = ["tray-icon"] }

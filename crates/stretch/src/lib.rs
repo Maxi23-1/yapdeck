@@ -6,8 +6,11 @@
 
 mod attack;
 mod formant;
+mod pace;
 mod tape;
 mod vocoder;
+
+pub use pace::Pace;
 
 use attack::Attacks;
 use tape::{Reader, Tape};
