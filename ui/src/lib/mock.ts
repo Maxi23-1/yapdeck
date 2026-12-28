@@ -193,7 +193,14 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
   sources: () => [["myinstants", "MyInstants"], ["youtube", "YouTube"], ["soundcloud", "SoundCloud"], ["voicemod", "Voicemod"], ["youtubemusic", "YouTube Music"], ["spotify", "Spotify"], ["tidal", "TIDAL"], ["deezer", "Deezer"]].map(([id, name]) => ({ id, name, hasTrending: true })),
   search: ({ source, page }) => needTools(source) ?? ({ hits: Array.from({ length: 20 }, (_, at) => hit(at + page * 20, source)), next: page < 5 ? page + 1 : null }),
   trending: ({ source, page }) => needTools(source) ?? ({ hits: Array.from({ length: 20 }, (_, at) => hit(at + page * 20, source)), next: page < 5 ? page + 1 : null }),
-  draft_from_hit: ({ hit }) => ({ id: "draft", title: hit.title, duration: 8, bars: bars(4), source: null }),
+  draft_from_hit: async ({ hit }) => {
+    await new Promise((done) => setTimeout(done, 700));
+    return { id: `draft${hit.id}`, title: hit.title, duration: 8, bars: bars(4), source: null };
+  },
+  play_draft: ({ id }) => {
+    playing = [...playing.filter((item) => item.sound !== id), { id: nextId++, sound: id, position: 0, duration: 60, paused: false, looping: false, at: now() }];
+    emit("playing", advance());
+  },
   add_draft: ({ id, options }) => {
     const sound: Sound = { ...sounds[0], id: `new${nextId++}`, title: options.title ?? id, hotkey: null, added: Date.now(), ...(options.collections ? { collections: options.collections } : {}) };
     sounds = [...sounds, sound];

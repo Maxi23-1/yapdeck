@@ -295,7 +295,7 @@ to each one once and learns its tempo, beats, key and parts. Your files stay whe
 
 The keyboard is a controller: hold Alt to see which key does what. A and L play, Space mixes, B is DROP.
 
-**Mashup** makes a new song out of two to four. Put them in, pick one of the eight kinds, and press the button. *More
+**Auto Mashup** makes a new song out of two to four. Put them in, pick one of the eight kinds, and press the button. *More
 options* decides whose voices are heard, who gives the beat, the length, the energy, the drops, the effects, and how wild
 it gets. *How they blend* says how often something changes hands between the songs: all the time, in longer turns, or part by
 part, where each song has a stretch of its own. You see how long it takes, and can do something else meanwhile. *Another version* tries again. Save the result, add

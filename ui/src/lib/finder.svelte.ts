@@ -1,5 +1,6 @@
 // Searching the services for sounds, for the Discover page and for the sound editor.
 
+import { SvelteMap } from "svelte/reactivity";
 import type { AppError, Draft, SoundHit, SourceId, SourceInfo } from "./api";
 import { call } from "./bridge";
 import { app, attempt } from "./state.svelte";
@@ -20,7 +21,7 @@ export class Finder {
   #request = 0;
   #timer: ReturnType<typeof setTimeout> | undefined;
   /** Sounds that were tried out, so that adding one does not download it again. */
-  #tried = new Map<string, Draft>();
+  #tried = new SvelteMap<string, Draft>();
 
   info = $derived(this.sources.find((item) => item.id === this.source));
   isLink = $derived(/^(https?:\/\/|www\.)\S+$/i.test(this.query.trim()) || /^[\w-]+\.(com|be|link)\/\S+$/i.test(this.query.trim()));
@@ -74,13 +75,13 @@ export class Finder {
   }
 
   /** Lets go of what was only tried out. For whoever made the finder, when it goes. */
-  close() {
+  close({ silence = false } = {}) {
     clearTimeout(this.#timer);
     this.#request++;
     this.hits = [];
     for (const { id } of this.#tried.values()) {
       // One that is still heard goes with the window.
-      if (!app.playingBySound.has(id)) call("drop_draft", { id }).catch(() => {});
+      if (silence || !app.playingBySound.has(id)) call("drop_draft", { id }).catch(() => {});
     }
     this.#tried.clear();
   }
@@ -92,6 +93,9 @@ export class Finder {
     this.#tried.set(keyOf(hit), draft);
     return draft;
   }
+
+  /** What a result was tried out as, if it was. */
+  tried = (hit: SoundHit) => this.#tried.get(keyOf(hit));
 
   /** For whoever takes the draft over, after which it cannot be used again. */
   async take(hit: SoundHit): Promise<Draft> {

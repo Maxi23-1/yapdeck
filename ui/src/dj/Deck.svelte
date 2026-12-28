@@ -11,6 +11,7 @@
   import Knob from "./Knob.svelte";
   import Overview from "./Overview.svelte";
   import Rack, { ICONS, type Drawer } from "./Rack.svelte";
+  import Volume from "./Volume.svelte";
   import { LETTERS, isRight, keyColor, keyName, noteName, shifted } from "./rules";
 
   let { side }: { side: Side } = $props();
@@ -111,6 +112,7 @@
 
   <div class="main">
     <Overview {side} />
+    {#if !decks.full}<Volume {side} />{/if}
     <div class="buttons">
       <button class="play" disabled={!deck.track} aria-label="{deck.playing ? t('action.pause') : t('dj.play')} {LETTERS[side]}" onclick={() => act({ do: "toggle", deck: side })}>
         <Icon name={deck.playing ? "pause" : "play"} size={slim ? 24 : decks.full ? 28 : 38} />{@render cap(deckHint("play", side))}
