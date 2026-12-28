@@ -6,8 +6,8 @@ use crate::{
     chance::{noise, share},
     fit::{groove, shift_cost, Harmony},
     plan::{
-        mood, Change, Clip, Effect, Kind, Lane, Plan, Reason, Section, Stem, Warning, Way, LEVEL,
-        VERSION,
+        self, mood, Change, Clip, Effect, Kind, Lane, Plan, Reason, Section, Stem, Warning, Way,
+        LEVEL, VERSION,
     },
     pulse::Pulse,
     study::{Details, REST},
@@ -88,7 +88,7 @@ pub fn plan(sources: &[Source], details: &[&Details], taste: &Taste) -> Result<P
         .lead
         .unwrap_or_else(|| (share(&[taste.seed, 3]) * count as f32) as usize % count);
     // They are heard as a whole, so if they do not meet easily, each one keeps its own tempo.
-    let (common, times) = tempo(&own, &[[1.0, 1.0]; MOST_SONGS][..count], None);
+    let (common, times) = tempo(&own, &[[1.0, 1.0]; MOST_SONGS][..count], None, false);
     let off = |song: usize| (common / (own[song] * f64::from(times[song]))).ln();
     let apart = (0..count).map(|song| off(song).abs()).fold(0.0, f64::max);
     let together = apart < 0.08;
@@ -371,7 +371,7 @@ fn write_down(
             bpm: bpms[turn.song],
             fit: turn.fit,
             harmony: 1.0,
-            turns: vec![Turn {
+            turns: vec![plan::Turn {
                 from: pulse.time(at),
                 to: pulse.time(end),
                 voice,
