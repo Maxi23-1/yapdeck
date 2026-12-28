@@ -31,6 +31,22 @@ fn bytes_mut(numbers: &mut [f32]) -> &mut [u8] {
     unsafe { slice::from_raw_parts_mut(numbers.as_mut_ptr().cast(), length) }
 }
 
+/// How much goes through a pipe at once. Windows may refuse to send 60 MB in one go when memory is
+/// scarce.
+const PIECE: usize = 1 << 18;
+
+fn send(to: &mut impl Write, numbers: &[f32]) -> io::Result<()> {
+    for piece in bytes(numbers).chunks(PIECE) {
+        to.write_all(piece)?;
+    }
+    to.flush()
+}
+
+fn receive(from: &mut impl Read, numbers: &mut [f32]) -> io::Result<()> {
+    let mut pieces = bytes_mut(numbers).chunks_mut(PIECE);
+    pieces.try_for_each(|piece| from.read_exact(piece))
+}
+
 fn gone(error: io::Error) -> Error {
     Error::Network(format!("the helper is gone: {error}"))
 }
@@ -56,12 +72,11 @@ fn serve(
     let mut input = vec![0.0; INPUT];
     let mut output = vec![0.0; OUTPUT];
     // An error means that nobody is there any more.
-    while from.read_exact(bytes_mut(&mut input)).is_ok() {
+    while receive(&mut from, &mut input).is_ok() {
         match run(&mut input, &mut output) {
             Ok(()) => {
                 to.write_all(&[DONE])?;
-                to.write_all(bytes(&output))?;
-                to.flush()?;
+                send(&mut to, &output)?;
             }
             Err(error) => refuse(&mut to, &error)?,
         }
@@ -75,7 +90,7 @@ fn answer(from: &mut impl Read, mut output: Vec<f32>) -> Result<Vec<f32>, Error>
     let mut state = [FAILED];
     from.read_exact(&mut state).map_err(gone)?;
     if state[0] == DONE {
-        from.read_exact(bytes_mut(&mut output)).map_err(gone)?;
+        receive(from, &mut output).map_err(gone)?;
         return Ok(output);
     }
     let mut length = [0; 4];
@@ -108,7 +123,7 @@ impl Talk {
                 let Ok(input) = asked.recv() else {
                     return;
                 };
-                let sent = to.write_all(bytes(&input)).and_then(|()| to.flush());
+                let sent = send(&mut to, &input);
                 last = sent
                     .map_err(gone)
                     .and_then(|()| answer(&mut from, vec![0.0; OUTPUT]));
@@ -150,12 +165,15 @@ mod process {
     };
     use windows_sys::Win32::System::{
         Diagnostics::Debug::{SetErrorMode, SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX},
-        Threading::{BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW},
+        Threading::{
+            GetCurrentThread, SetThreadPriority, CREATE_NO_WINDOW, THREAD_PRIORITY_BELOW_NORMAL,
+        },
     };
 
     const FLAG: &str = "--split-songs";
     /// The library has to load, and the driver to prepare every step, which it does in the first run.
-    const FIRST: Duration = Duration::from_secs(45);
+    /// Next to a game that takes 20 seconds even on a fast card.
+    const FIRST: Duration = Duration::from_secs(90);
     /// For a piece of 8 seconds. The processor would have been done long ago.
     const USUAL: Duration = Duration::from_secs(20);
 
@@ -168,8 +186,13 @@ mod process {
         if flag != FLAG {
             return false;
         }
-        // Nobody needs to see it if the driver takes this down.
-        unsafe { SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX) };
+        unsafe {
+            // Nobody needs to see it if the driver takes this down.
+            SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+            // Only the threads give way to others. A graphics card that is busy with a game would
+            // hardly ever get to a whole process that does.
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+        }
         let mut to = io::stdout().lock();
         // Either way, whoever asked finds out by themselves.
         let _ = match Session::on_gpu(Path::new(folder)) {
@@ -196,7 +219,7 @@ mod process {
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null())
-                .creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS)
+                .creation_flags(CREATE_NO_WINDOW)
                 .spawn()
                 .map_err(failed)?;
             let (Some(to), Some(from)) = (process.stdin.take(), process.stdout.take()) else {
