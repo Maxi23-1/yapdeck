@@ -32,12 +32,12 @@
   button {
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: 7px;
     min-height: 42px;
-    padding: 5px 10px;
+    padding: 5px 8px;
     border-radius: 13px;
     background: var(--raised);
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 620;
     line-height: 1.2;
     transition: background 0.14s, color 0.14s, transform 0.14s var(--ease);
@@ -55,6 +55,7 @@
   }
   span {
     min-width: 0;
+    hyphens: auto;
     overflow-wrap: anywhere;
   }
 </style>

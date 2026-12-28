@@ -70,11 +70,14 @@
     await studio.add({ type: "sound", id: sound.id }, to);
     adding = null;
   }
-  const addHit = (hit: SoundHit, to: { at?: number | null; track?: Id | null } = {}) =>
-    finder.run(hit, "add", async () => {
+  const addHit = (hit: SoundHit, to: { at?: number | null; track?: Id | null } = {}) => {
+    // Downloading takes a while, and the line may be moving.
+    const at = to.at ?? studio.spot;
+    return finder.run(hit, "add", async () => {
       const draft = await finder.draft(hit);
-      if (!(await studio.add({ type: "draft", id: draft.id }, to))) throw { kind: "declined" };
+      if (!(await studio.add({ type: "draft", id: draft.id }, { ...to, at }))) throw { kind: "declined" };
     });
+  };
 
   interface Load {
     title: string;
@@ -164,7 +167,7 @@
             <strong class="clip" dir="auto">{sound.title}</strong>
             <span class="dim num">{clock(sound.duration)}</span>
           </div>
-          <button data-still class="plus" aria-label={t("studio.addNamed", { title: sound.title })} title={t("studio.addHere")} disabled={adding === sound.id} onclick={() => add(sound)}><Icon name={adding === sound.id ? "reset" : "plus"} size={17} /></button>
+          <button data-still class="plus" aria-label={t("studio.addNamed", { title: sound.title })} title={t("studio.addHere")} onclick={() => add(sound)}><Icon name={adding === sound.id ? "reset" : "plus"} size={17} /></button>
         </div>
       {:else}
         <p class="none dim">{app.sounds.length ? t("empty.search", { query }) : t("studio.noSounds")}</p>

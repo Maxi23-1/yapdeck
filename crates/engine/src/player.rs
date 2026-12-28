@@ -41,6 +41,10 @@ pub trait Stream: Send {
     fn moment(&self, seconds: f32) -> f32 {
         seconds
     }
+    /// How long it is by now, for streams that can be changed while they play.
+    fn length(&self) -> Option<f32> {
+        None
+    }
 }
 
 impl Stream for Decoder {
@@ -494,6 +498,9 @@ impl Playing {
         if self.leaving && self.feeds().any(faded) {
             self.stop(0.02);
         }
+        if let Some(length) = self.stream.as_ref().and_then(|stream| stream.length()) {
+            self.duration = length;
+        }
         while !self.over && (self.pending.is_empty() || self.deliver()) {
             let Some(stream) = &mut self.stream else {
                 break;
@@ -562,7 +569,7 @@ mod tests {
     use super::*;
     use crate::outlet::Outlet;
 
-    struct Tone;
+    struct Tone(Option<f32>);
 
     impl Stream for Tone {
         fn next(&mut self, out: &mut Vec<f32>) -> bool {
@@ -575,35 +582,55 @@ mod tests {
         fn ahead(&self) -> f32 {
             0.1
         }
+        fn length(&self) -> Option<f32> {
+            self.0
+        }
     }
 
-    #[test]
-    fn keeps_little_ahead_until_that_was_too_little() {
+    fn playing(tone: Tone) -> (Playing, Outlet) {
         let (monitor, voice) = feed(1.0, true, 0.0);
-        let mut sound = Playing {
+        let mut outlet = Outlet::new();
+        outlet.add(voice.unwrap());
+        let sound = Playing {
             id: 1,
             sound: String::new(),
             path: PathBuf::new(),
             gain: 1.0,
-            duration: 100.0,
+            duration: 0.1,
             looping: false,
             paused: false,
             to_monitor: true,
             to_mic: false,
-            stream: Some(Box::new(Tone)),
+            ahead: tone.ahead(),
+            stream: Some(Box::new(tone)),
             over: false,
             pending: Vec::new(),
             monitor,
             mic: None,
-            ahead: Tone.ahead(),
             origin: 0.0,
             last_heard: (0, Instant::now()),
             fade_in: 0.0,
             leaving: false,
             cue: None,
         };
-        let mut outlet = Outlet::new();
-        outlet.add(voice.unwrap());
+        (sound, outlet)
+    }
+
+    #[test]
+    fn a_sound_that_grows_goes_on_past_its_old_end() {
+        for (length, heard) in [(None, 0.1), (Some(5.0), 0.2)] {
+            let (mut sound, mut outlet) = playing(Tone(length));
+            for _ in 0..20 {
+                assert!(sound.feed());
+                outlet.mix(&mut [0.0; 960], drop);
+            }
+            assert!((sound.position() - heard).abs() < 0.01);
+        }
+    }
+
+    #[test]
+    fn keeps_little_ahead_until_that_was_too_little() {
+        let (mut sound, mut outlet) = playing(Tone(None));
         let queued = |sound: &Playing| {
             let ring = &sound.monitor.as_ref().unwrap().ring;
             (ring.buffer().capacity() - ring.slots()) / 2

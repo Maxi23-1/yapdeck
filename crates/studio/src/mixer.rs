@@ -248,6 +248,10 @@ impl Stream for Mixer {
             _ => seconds,
         }
     }
+
+    fn length(&self) -> Option<f32> {
+        Some(self.graph.project.length() as f32)
+    }
 }
 
 /// Reads what will be heard soon, on a thread of its own. If the disk is slow or busy it is waited

@@ -116,10 +116,9 @@
 
   /** The cursor while playing: between two reports it goes on by the clock. */
   let shownAt = $state(0);
-  let report = { position: 0, at: 0 };
   $effect(() => {
     const { playing } = studio;
-    if (playing) report = { position: playing.position, at: performance.now() };
+    if (playing) studio.report = { position: playing.position, at: performance.now() };
   });
   const moving = $derived(!!studio.playing && !studio.playing.paused);
   $effect(() => {
@@ -127,9 +126,10 @@
   });
   $effect(() => {
     if (!moving) return;
-    let shown = report.position;
+    let shown = studio.report.position;
     return animate((passed) => {
-      const real = report.position + (performance.now() - report.at) / 1000;
+      const { position, at } = studio.report;
+      const real = position + (performance.now() - at) / 1000;
       shown += passed / 1000;
       shown = Math.abs(real - shown) > 0.12 ? real : shown + (real - shown) * 0.08;
       shownAt = shown;

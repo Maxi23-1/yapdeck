@@ -167,7 +167,11 @@
     ];
   }
 
+  /** The button in focus was clicked, like the tab that led here. `:focus-visible` cannot tell, because any key makes it true. */
+  let clicked = true;
+
   function onkeydown(event: KeyboardEvent) {
+    if (event.code === "Tab") clicked = false;
     if (app.sheet || saving) return;
     const target = event.target as HTMLElement;
     if (target.closest?.("input:not([type=range]), textarea, dialog, [role=menu]")) return;
@@ -198,7 +202,7 @@
     if (event.altKey) return;
     if (event.code === "Space" && target instanceof HTMLButtonElement) {
       // Somebody who gets around with the keyboard presses the button they are on.
-      if (target.matches(":focus-visible")) return;
+      if (!clicked) return;
       target.blur();
     }
     // A focused slider keeps its arrows.
@@ -234,7 +238,7 @@
   const shownTime = $derived(studio.playing?.position ?? studio.cursor);
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} onpointerdowncapture={() => (clicked = true)} />
 
 {#snippet tool(icon: IconName, name: string, key: string, run: () => void, options: { on?: boolean; off?: boolean; hot?: boolean } = {})}
   <button class={["btn icon small bare tool", { on: options.on, hot: options.hot }]} aria-label={name} title={key ? `${name} (${key})` : name} aria-pressed={options.on} disabled={options.off} onclick={(event) => (event.currentTarget.blur(), run())}><Icon name={icon} size={18} /></button>

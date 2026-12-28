@@ -155,6 +155,9 @@ Edits never touch the original file. **Reset** brings it back.
 Right-click a sound and choose **Edit in the editor**, or open the **Editor** tab and drag something onto it: a
 sound from the list on the right, a result from one of the services, or files from any folder.
 
+The **+** next to a sound puts it exactly where the line is, and so does recording your voice. That works while it
+plays too: press **+** again and again, and the sounds land one after the other as the line moves on.
+
 | To | Do this |
 |---|---|
 | Choose a part | Drag over the sound. Drag across several tracks to choose all of them |
