@@ -13,6 +13,7 @@ pub enum SourceId {
     Deezer,
     SoundCloud,
     MyInstants,
+    TikTok,
     Voicemod,
     Link,
 }

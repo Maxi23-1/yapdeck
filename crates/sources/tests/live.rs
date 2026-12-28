@@ -67,6 +67,7 @@ async fn sites_without_tools() {
     let app = app();
     search_and_fetch(&app, SourceId::MyInstants, "air horn").await;
     search_and_fetch(&app, SourceId::Voicemod, "air horn").await;
+    search_and_fetch(&app, SourceId::TikTok, "vine boom").await;
     search_and_fetch(&app, SourceId::SoundCloud, "air horn sound").await;
     search_and_fetch(&app, SourceId::YouTube, "air horn sound effect").await;
     search_and_fetch(&app, SourceId::YouTubeMusic, "bad bunny dtmf").await;
@@ -114,6 +115,7 @@ async fn pages_and_trending() {
     for source in [
         SourceId::YouTube,
         SourceId::MyInstants,
+        SourceId::TikTok,
         SourceId::Voicemod,
         SourceId::SoundCloud,
         SourceId::YouTubeMusic,
@@ -138,6 +140,7 @@ async fn pages_and_trending() {
     }
     for source in [
         SourceId::MyInstants,
+        SourceId::TikTok,
         SourceId::Voicemod,
         SourceId::Spotify,
         SourceId::Tidal,

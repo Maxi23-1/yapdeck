@@ -5,6 +5,7 @@ mod direct;
 mod myinstants;
 mod playlists;
 mod soundcloud;
+mod tiktok;
 mod voicemod;
 pub(crate) mod youtube;
 mod youtube_music;
@@ -56,6 +57,12 @@ impl Context {
 /// Where the audio of a hit can be had.
 pub(crate) enum Audio {
     Http(Url),
+    /// The same, for a song that has another name than what it was found with.
+    Song {
+        url: Url,
+        title: String,
+        artist: Option<String>,
+    },
     /// The site's own files, to be joined in this order. yt-dlp gets `page` if that fails.
     Pieces {
         urls: Vec<Url>,
@@ -103,18 +110,20 @@ pub(crate) trait LinkReader: Send + Sync {
 /// Confidence that makes looking for a better match unnecessary.
 const SURE: f32 = 0.6;
 
-const SITES: [&dyn Site; 8] = [
+const SITES: [&dyn Site; 9] = [
     &youtube::YouTube,
     &youtube_music::YouTubeMusic,
     &playlists::Spotify,
     &playlists::Tidal,
     &playlists::Deezer,
     &myinstants::MyInstants,
+    &tiktok::TikTok,
     &soundcloud::SoundCloud,
     &voicemod::Voicemod,
 ];
 
-const LINK_READERS: [&dyn LinkReader; 8] = [
+const LINK_READERS: [&dyn LinkReader; 9] = [
+    &tiktok::TikTok,
     &youtube::YouTube,
     &soundcloud::SoundCloud,
     &myinstants::MyInstants,

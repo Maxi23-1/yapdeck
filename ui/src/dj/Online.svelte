@@ -18,7 +18,7 @@
   let { onclose }: { onclose: () => void } = $props();
 
   /** Those that are about songs. */
-  const MUSIC: SourceId[] = ["youtubemusic", "spotify", "deezer", "tidal", "youtube", "soundcloud"];
+  const MUSIC: SourceId[] = ["youtubemusic", "spotify", "deezer", "tidal", "youtube", "tiktok", "soundcloud"];
   const finder = new Finder();
   let resolving = $state(false);
   const owned = $derived(new Set(decks.songs.map((song) => song.source?.url).filter(Boolean)));
@@ -95,7 +95,7 @@
   const submit = () => (finder.isLink ? openLink() : finder.submit());
 </script>
 
-<Modal title={t("dj.addOnline")} width={700} tall {onclose}>
+<Modal title={t("dj.addOnline")} width={790} tall {onclose}>
   {#snippet top()}
     <label class="find">
       <Icon name={finder.isLink ? "link" : "search"} size={19} />

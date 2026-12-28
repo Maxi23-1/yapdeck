@@ -52,7 +52,8 @@ impl Draft {
 pub async fn download(handle: &AppHandle, hit: &SoundHit) -> Result<Arrival> {
     let (sources, folder) = app::with(handle, |app| (app.sources().clone(), app.paths.cache()));
     let fetched = sources.fetch(hit, &folder, |_| ()).await?;
-    examine(handle, fetched.path, hit.title.clone(), Some(hit.into())).await
+    let source = Some((&fetched.hit).into());
+    examine(handle, fetched.path, fetched.hit.title, source).await
 }
 
 /// Checks a file the user picked. It stays where it is until it is added.

@@ -77,7 +77,8 @@ In a hurry? **Pitch, speed, size, echo, reverse and invert** are right at the to
 
 ## Every sound on the internet
 
-- **Search** YouTube, YouTube Music, Spotify, Tidal, MyInstants, SoundCloud, Deezer and Voicemod in one place,
+- **Search** YouTube, YouTube Music, Spotify, Tidal, TikTok, MyInstants, SoundCloud, Deezer and Voicemod in
+  one place,
   and have it a second later. Try a sound on your friends once, without saving it.
 - **Paste a playlist** from Spotify, YouTube, Apple Music, SoundCloud, Deezer or Tidal and pick what to
   import.

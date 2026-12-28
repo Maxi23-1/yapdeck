@@ -9,6 +9,7 @@ export type SourceId =
   | "youtube"
   | "soundcloud"
   | "myinstants"
+  | "tiktok"
   | "voicemod"
   | "youtubemusic"
   | "spotify"

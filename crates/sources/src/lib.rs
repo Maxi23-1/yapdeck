@@ -113,7 +113,8 @@ impl Sources {
     }
 
     /// Downloads the audio of `hit` into `dir`, which is created if missing, under a safe name
-    /// that is not taken. The file is playable without conversion.
+    /// that is not taken. The file is playable without conversion. The answer may know the name
+    /// better than `hit`.
     pub async fn fetch(
         &self,
         hit: &SoundHit,
@@ -129,31 +130,36 @@ impl Sources {
                 progress(fraction);
             }
         };
-        let download = self.download(hit, dir, &progress);
+        let mut hit = hit.clone();
+        let download = self.download(&mut hit, dir, &progress);
         let path = tokio::time::timeout(DOWNLOAD_TIMEOUT, download)
             .await
             .map_err(|_| SourceError::Timeout)??;
         progress(1.0);
-        Ok(Fetched {
-            path,
-            hit: hit.clone(),
-        })
+        Ok(Fetched { path, hit })
     }
 
     async fn download(
         &self,
-        hit: &SoundHit,
+        hit: &mut SoundHit,
         dir: &Path,
         progress: &(dyn Fn(f32) + Send + Sync),
     ) -> Result<PathBuf, SourceError> {
         let context = &self.shared.context;
         let mut audio = sites::locate(context, hit).await?;
+        if let Audio::Song { title, artist, .. } = &audio {
+            hit.title = match artist {
+                Some(artist) => format!("{artist} - {title}"),
+                None => title.clone(),
+            };
+            hit.author.clone_from(artist);
+        }
         let staging = Staging::new(dir)?;
         let mut visitors = 0;
         let file = loop {
             let file = staging.folder().join("direct");
             let (page, because) = match audio {
-                Audio::Http(url) => {
+                Audio::Http(url) | Audio::Song { url, .. } => {
                     let answer = context.http.open(&url).await?;
                     answer.save(&file, MAX_AUDIO_BYTES, progress).await?;
                     break file;

@@ -82,7 +82,10 @@ removes them.
 | Another soundboard | **Add sounds** offers Soundpad and Soundux when it finds them |
 | Your microphone | **Add sounds, Record** |
 
-YouTube and SoundCloud work right away. When one of them refuses, or for links to other sites, Yapdeck
+TikTok gives the sound of a video. If that is a song, you get the song, up to a minute of it. DuckDuckGo does the
+searching there, so it gets to see what you look for.
+
+YouTube, TikTok and SoundCloud work right away. When one of them refuses, or for links to other sites, Yapdeck
 offers one extra download, yt-dlp, and then tries again.
 
 ## Playing sounds
