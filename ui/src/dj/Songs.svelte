@@ -8,7 +8,8 @@
   import { openMenu, type MenuItem } from "../lib/menu.svelte";
   import { app, attempt, toast } from "../lib/state.svelte";
   import type { DjSong, Side } from "./api";
-  import { COLORS, act, added, decks, enqueue, load, setQueue } from "./decks.svelte";
+  import Seek from "../components/Seek.svelte";
+  import { COLORS, LISTENED, act, added, decks, enqueue, hush, listenTo, load, setQueue } from "./decks.svelte";
   import { mash, put, toggle } from "./maker.svelte";
   import Online from "./Online.svelte";
   import { LETTERS, freeSide, keyColor, keyName, match, noteName, type Match } from "./rules";
@@ -17,7 +18,7 @@
   import { stems } from "./split.svelte";
   import Targets from "./Targets.svelte";
 
-  let { raised = $bindable(false) }: { raised?: boolean } = $props();
+  let { raised = $bindable(false), onhide }: { raised?: boolean; onhide?: () => void } = $props();
 
   type Column = "title" | "bpm" | "key" | "duration" | "added" | "fits";
   let query = $state("");
@@ -55,6 +56,15 @@
 
   const queued = $derived(decks.queue.map((id) => decks.byId.get(id)).filter((song): song is DjSong => !!song));
   const auto = $derived(decks.state.auto);
+
+  const sounding = $derived(app.playingBySound.get(LISTENED));
+  let began = false;
+  $effect(() => {
+    if (sounding) began = true;
+    // It is over.
+    else if (began) [began, decks.heard] = [false, null];
+  });
+  $effect(() => hush);
 
   function sort(column: Column) {
     if (order === column) backwards = !backwards;
@@ -206,10 +216,12 @@
       <button class="btn small" onclick={() => (online = true)}><Icon name="search" size={16} />{t("dj.addOnline")}</button>
       <button class="btn small main" aria-haspopup="menu" onclick={(event) => openMenu(event, addMenu)}><Icon name="plus" size={16} />{t("dj.add")}</button>
       <button class={["btn icon small bare raise", { raised }]} aria-pressed={raised} aria-label={t("dj.raise")} title={t("dj.raise")} onclick={() => (raised = !raised)}><Icon name="chevron" /></button>
+      {#if onhide}<button class="btn icon small bare" aria-label={t("dj.hide")} title={t("dj.hide")} onclick={onhide}><Icon name="chevron" /></button>{/if}
     </div>
 
     {#if decks.songs.length}
       <div class="head row-grid">
+        <span></span>
         {#each [["title", t("dj.title")], ["fits", t("dj.fits")], ["bpm", "BPM"], ["key", t("dj.key")], ["duration", t("dj.length")]] as const as [column, name] (column)}
           <button class={{ end: column !== "title" && column !== "fits" }} aria-pressed={order === column} onclick={() => sort(column)}>{name}</button>
         {/each}
@@ -234,6 +246,10 @@
             ondblclick={() => decks.mashing || load(freeSide(decks.state), song.id)}
             oncontextmenu={(event) => menuOf(event, song, true)}
           >
+            {const heard = $derived(decks.heard === song.id)}
+            <button class={["hear", { on: heard }]} tabindex="-1" disabled={song.broken} aria-label={heard ? t("action.stop") : t("dj.listen", { title: song.title })} title={heard ? t("action.stop") : t("dj.listenAbout")} onclick={(event) => (event.stopPropagation(), listenTo(song.id))} ondblclick={(event) => event.stopPropagation()}>
+              <Icon name={heard ? "stop" : "play"} size={16} />
+            </button>
             <span class="name clip">
               {#if side >= 0}<b style:background={COLORS[side]}>{decks.mashing ? side + 1 : LETTERS[side]}</b>{/if}
               <strong class="clip" dir="auto">{song.title}</strong>
@@ -242,8 +258,18 @@
               {#if song.split}<i title={t("dj.isSplit")}><Icon name="people" size={14} /></i>{/if}
               {#if song.id in stems.busy}<small class="num">{number(stems.busy[song.id] * 100)}%</small>{/if}
             </span>
-            <span class="fit {fit}">{#if fit}{t(`dj.fit.${fit}`)}{/if}</span>
-            {#if song.heard}
+            {#if heard && sounding}
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <span class="seeking" onpointerdown={(event) => event.stopPropagation()} ondblclick={(event) => event.stopPropagation()}>
+                <span class="num dim">{clock(sounding.position)}</span>
+                <Seek item={sounding} title={song.title}>{#snippet children(part)}<i style:--part={part}></i>{/snippet}</Seek>
+              </span>
+            {:else}
+              <span class="fit {fit}">{#if fit}{t(`dj.fit.${fit}`)}{/if}</span>
+            {/if}
+            {#if heard && sounding}
+              <!-- The bar has their place. -->
+            {:else if song.heard}
               <span class={["num end", { unsure: song.sure < 0.35 }]}>{song.bpm ? number(song.bpm, 0) : "–"}</span>
               <span class="num end">{#if song.key}<i class="dot" style:background={keyColor(song.key)} title={noteName(song.key)}></i>{keyName(song.key)}{:else}–{/if}</span>
             {:else}
@@ -372,7 +398,7 @@
   }
   .row-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 86px 52px 58px 52px 30px;
+    grid-template-columns: 26px minmax(0, 1fr) 86px 52px 58px 52px 30px;
     align-items: center;
     gap: 8px;
     padding: 0 14px;
@@ -413,6 +439,46 @@
   }
   .song:hover {
     background: var(--raised);
+  }
+  .hear {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    color: var(--dim);
+  }
+  .hear:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+  .hear.on {
+    background: var(--accent);
+    color: var(--ink);
+  }
+  .hear:disabled {
+    visibility: hidden;
+  }
+  .seeking {
+    display: flex;
+    align-items: center;
+    grid-column: span 3;
+    gap: 10px;
+    height: 24px;
+    --lift: -2px;
+  }
+  .seeking > span {
+    min-width: 34px;
+    text-align: end;
+  }
+  .seeking i {
+    position: absolute;
+    inset: 9px 0;
+    border-radius: 9px;
+    background: linear-gradient(to right, var(--accent) calc(var(--part) * 100%), var(--faint) 0);
+  }
+  :global([dir="rtl"]) .seeking i {
+    background: linear-gradient(to left, var(--accent) calc(var(--part) * 100%), var(--faint) 0);
   }
   .picked,
   .picked:hover {

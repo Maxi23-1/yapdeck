@@ -228,6 +228,7 @@ impl App {
             path: file.clone(),
             duration: analysis.duration,
             gain,
+            start: 0.0,
             to_others,
         });
         // The one before may still be fading out; the system deletes it once it is closed.

@@ -881,19 +881,64 @@ impl Deck {
 
     pub fn brake(&mut self, seconds: f64) {
         if self.playing {
+            self.forget_trick();
             self.grip = Some(Grip::Brake { seconds });
         }
     }
 
     pub fn spin_back(&mut self) {
         if self.playing {
+            self.forget_trick();
             self.grip = Some(Grip::Spin { left: 1.0 });
         }
+    }
+
+    /// Plays backwards until [`Self::end_trick`].
+    pub fn reverse(&mut self) {
+        self.begin_trick(Grip::Back);
+    }
+
+    /// Moves the record to and fro on the beat until [`Self::end_trick`].
+    pub fn scratch(&mut self) {
+        let beat = self.beats().map_or(0.0, |grid| grid.beat_at(self.at()));
+        self.begin_trick(Grip::Scratch {
+            beat,
+            pace: self.pulse,
+        });
+    }
+
+    fn begin_trick(&mut self, trick: Grip) {
+        if !self.playing || self.is_touched() {
+            return;
+        }
+        self.ghost = self.ghost.or(Some(self.heard()));
+        self.fading = None;
+        self.grip = Some(trick);
+    }
+
+    /// The song is then where it would have been.
+    pub fn end_trick(&mut self) {
+        if self.is_tricking() {
+            self.grip = None;
+            self.return_to_ghost();
+        }
+    }
+
+    /// Something else moves the record from here on, and it does not come back.
+    fn forget_trick(&mut self) {
+        if self.is_tricking() {
+            self.ghost = None;
+        }
+    }
+
+    fn is_tricking(&self) -> bool {
+        matches!(self.grip, Some(Grip::Back | Grip::Scratch { .. }))
     }
 
     /// Makes the motor weaker for as long as it is not 1, and the pitch goes down with it.
     pub fn drag_down(&mut self, share: f64) {
         if share != 1.0 && self.playing && !self.is_touched() {
+            self.forget_trick();
             self.grip = Some(Grip::Dragging { share });
         } else if share == 1.0 && matches!(self.grip, Some(Grip::Dragging { .. })) {
             self.grip = Some(Grip::Sliding { back: false });

@@ -77,6 +77,11 @@ pub async fn dj_try_edit(handle: AppHandle, id: Id, edit: ClipEdit) -> Result<()
 }
 
 #[command]
+pub async fn dj_listen(handle: AppHandle, id: Id) -> Result<()> {
+    slowly(handle, move |app| app.dj_listen(&id)).await
+}
+
+#[command]
 pub async fn dj_song_wave(handle: AppHandle, id: Id, count: usize) -> Result<Waveform> {
     slowly(handle, move |app| {
         let (duration, bars) = app.dj_song_wave(&id, count)?;

@@ -87,6 +87,14 @@ pub enum Grip {
     Spin {
         left: f64,
     },
+    /// The motor runs backwards.
+    Back,
+    /// To and fro in time with the song.
+    Scratch {
+        beat: f64,
+        /// Beats in a second.
+        pace: f64,
+    },
     /// Comes up to speed from nothing.
     Start {
         seconds: f64,
@@ -133,6 +141,11 @@ impl Grip {
                 let wanted = -7.5 * *left * *left;
                 Move::Speed(speed + (wanted - speed) * 0.35)
             }
+            Self::Back => Move::Speed(speed + (-motor - speed) * 0.3),
+            Self::Scratch { beat, pace } => {
+                *beat += *pace * TICK;
+                Move::Speed(speed + (scratched(*beat) - speed) * 0.5)
+            }
             Self::Start { seconds } => {
                 let next = speed + motor * TICK / *seconds;
                 if next >= motor {
@@ -143,6 +156,14 @@ impl Grip {
             Self::Dragging { share } => Move::Speed(speed + (motor * *share - speed) * 0.06),
         }
     }
+}
+
+/// Speed of a hand that scratches: one long move and two short ones in every beat. Each of them
+/// ends where it began.
+fn scratched(beat: f64) -> f64 {
+    let inside = beat.rem_euclid(1.0);
+    let moves = if inside < 0.5 { 2.0 } else { 4.0 };
+    3.2 * (std::f64::consts::TAU * inside * moves).sin()
 }
 
 #[cfg(test)]
@@ -200,6 +221,25 @@ mod tests {
         assert!((at - place).abs() < 5.0 && now.abs() < 1e-3, "{at} {place}");
         // Hardly any further than the hand.
         assert!(furthest - place < 700.0, "{}", furthest - place);
+    }
+
+    #[test]
+    fn a_scratch_stays_where_it_is() {
+        let mut grip = Grip::Scratch {
+            beat: 0.0,
+            pace: 2.0,
+        };
+        let (mut at, mut now) = (0.0f64, 0.0);
+        let (mut slowest, mut fastest) = (0.0f64, 0.0f64);
+        for _ in 0..(4.0 / TICK) as usize {
+            if let Move::Speed(next) = grip.step(now, 1.0, 0.0) {
+                at += (now + next) / 2.0 * TICK;
+                now = next;
+            }
+            (slowest, fastest) = (slowest.min(now), fastest.max(now));
+            assert!((-0.1..0.4).contains(&at), "{at}");
+        }
+        assert!(slowest < -2.0 && fastest > 2.0, "{slowest} {fastest}");
     }
 
     #[test]

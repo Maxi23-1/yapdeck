@@ -8,10 +8,10 @@ import { freeSide } from "./rules";
 
 type Run = (down: boolean) => void;
 
-/** For each hand: play, cue, sync, loop, echo, roll, brake, spin, back, ahead, bass, voice. */
+/** For each hand: play, cue, sync, loop, echo, roll, brake, spin, back, ahead, bass, voice, reverse. */
 const LAYOUT: [Record<string, string>, Record<string, string>] = [
-  { play: "KeyA", cue: "KeyS", sync: "KeyD", loop: "KeyF", echo: "KeyQ", roll: "KeyW", brake: "KeyE", spin: "KeyR", back: "KeyZ", ahead: "KeyX", bass: "KeyC", voice: "KeyV", hot: "Digit1 Digit2 Digit3 Digit4" },
-  { play: "KeyL", cue: "KeyK", sync: "KeyJ", loop: "KeyH", echo: "KeyP", roll: "KeyO", brake: "KeyI", spin: "KeyU", back: "Comma", ahead: "Period", bass: "KeyM", voice: "KeyN", hot: "Digit7 Digit8 Digit9 Digit0" },
+  { play: "KeyA", cue: "KeyS", sync: "KeyD", loop: "KeyF", echo: "KeyQ", roll: "KeyW", brake: "KeyE", spin: "KeyR", back: "KeyZ", ahead: "KeyX", bass: "KeyC", voice: "KeyV", reverse: "Digit5", hot: "Digit1 Digit2 Digit3 Digit4" },
+  { play: "KeyL", cue: "KeyK", sync: "KeyJ", loop: "KeyH", echo: "KeyP", roll: "KeyO", brake: "KeyI", spin: "KeyU", back: "Comma", ahead: "Period", bass: "KeyM", voice: "KeyN", reverse: "Digit6", hot: "Digit7 Digit8 Digit9 Digit0" },
 ];
 
 const actions: Record<string, { code: string; run: Run }> = {};
@@ -32,6 +32,7 @@ for (const side of [0, 1] as const) {
   add(`roll${side}`, keys.roll, (down) => act({ do: "roll", deck: on(), beats: down ? 0.5 : null }));
   add(`brake${side}`, keys.brake, once(() => act({ do: "brake", deck: on() })));
   add(`spin${side}`, keys.spin, once(() => act({ do: "spin", deck: on() })));
+  add(`reverse${side}`, keys.reverse, (down) => act({ do: "reverse", deck: on(), on: down }));
   add(`back${side}`, keys.back, once(() => act({ do: "skip", deck: on(), beats: -4 })));
   add(`ahead${side}`, keys.ahead, once(() => act({ do: "skip", deck: on(), beats: 4 })));
   add(`bass${side}`, keys.bass, once(() => act({ do: "band", deck: on(), band: 0, value: toFull(deck().bands[0]) })));

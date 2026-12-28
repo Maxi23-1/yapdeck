@@ -5,7 +5,7 @@ import type { EffectConfig, Id } from "../lib/api";
 import { call, listen } from "../lib/bridge";
 import { t } from "../lib/i18n.svelte";
 import { PALETTE } from "../lib/palette";
-import { attempt, toast } from "../lib/state.svelte";
+import { attempt, stopSound, toast } from "../lib/state.svelte";
 import type { Action, DeckState, DjSong, DjState, DropKind, Sheet, Side, Style } from "./api";
 import { Clock } from "./clock";
 import { wake } from "./frames";
@@ -53,6 +53,8 @@ class Decks {
   tune = new Clock();
   /** Every control, or only what is needed to have fun. */
   full = $state(localStorage.getItem("dj.full") === "1");
+  /** The songs and sounds below the decks are out of the way. */
+  tucked = $state(localStorage.getItem("dj.tucked") === "1");
   /** Seconds of music across the window. */
   span = $state(Number(localStorage.getItem("dj.span")) || 9);
   /** What the button does. Null chooses each time. */
@@ -67,6 +69,8 @@ class Decks {
   dragged = $state<Dragged | null>(null);
   picked = $state<Id | null>(null);
   ready = $state(false);
+  /** The song of the list that is listened to, only in the headphones. */
+  heard = $state<Id | null>(null);
   /** Effects of one's own on each deck. The decks only tell whether there are any. */
   chains = $state.raw<EffectConfig[][]>(JSON.parse(sessionStorage.getItem("dj.chains") ?? "[[],[],[],[]]"));
 
@@ -100,6 +104,11 @@ class Decks {
     news.show(false);
     this.full = full;
     localStorage.setItem("dj.full", full ? "1" : "0");
+  }
+
+  tuck(tucked: boolean) {
+    this.tucked = tucked;
+    localStorage.setItem("dj.tucked", tucked ? "1" : "0");
   }
 
   setSpan(span: number) {
@@ -316,11 +325,33 @@ export async function load(side: Side | null, id: Id, sure = false) {
     toast(t("dj.deckBusy"), { action: { label: t("dj.loadAnyway"), run: () => load(side, id, true) } });
     return;
   }
+  if (decks.heard === id) hush();
   decks.loading[side] = id;
   show(id);
   await attempt(call("dj_load", { deck: side, id }));
   if (decks.loading[side] === id) decks.loading[side] = null;
   soon();
+}
+
+/** What playback calls the song of the list that is listened to. */
+export const LISTENED = "dj-song";
+
+/** Listens to a song without a deck, or stops that. */
+export async function listenTo(id: Id | null) {
+  const again = id === decks.heard;
+  hush();
+  if (id === null || again) return;
+  decks.heard = id;
+  const works = await attempt(call("dj_listen", { id }).then(() => true));
+  // Another one was asked for meanwhile, or none.
+  if (decks.heard !== id) return void (decks.heard === null && stopSound(LISTENED));
+  if (!works) decks.heard = null;
+}
+
+export function hush() {
+  if (decks.heard === null) return;
+  decks.heard = null;
+  stopSound(LISTENED);
 }
 
 export function setQueue(queue: Id[], endless = decks.endless) {

@@ -35,6 +35,7 @@
     catchUp();
     app.dropper = (event) => {
       if (event.type === "drop") {
+        decks.tuck(false);
         below = "songs";
         songs?.take(event.paths);
       }
@@ -65,6 +66,17 @@
     if (length) taped = length;
   }
 
+  /** Making mashups needs the songs. */
+  const tucked = $derived(decks.tucked && !decks.mashing);
+  function open(which: typeof below) {
+    below = which;
+    decks.tuck(false);
+  }
+  function hide() {
+    raised = false;
+    decks.tuck(true);
+  }
+
   const name = () => t("dj.mixName", { date: new Date().toLocaleDateString() });
 
   async function saveFile(extension: "mp3" | "wav") {
@@ -88,7 +100,7 @@
   }
 </script>
 
-<div class={["page", { full: decks.full, raised, four: mix.count === 4 }]}>
+<div class={["page", { full: decks.full, raised, tucked, four: mix.count === 4 }]}>
   <div class="top">
     <div class="tabs" role="tablist">
       <button class="chip" role="tab" aria-selected={!decks.full && !decks.mashing} title={t("dj.easyAbout")} onclick={() => decks.setFull(false)}>{t("dj.easy")}</button>
@@ -133,10 +145,13 @@
 
   <div class="below" data-tour="dj.songs">
     {#if !decks.mashing}<nav>
-      <button class="chip" aria-pressed={below === "songs"} onclick={() => (below = "songs")}>{t("dj.songs")}</button>
-      <button class="chip" aria-pressed={below === "pads"} onclick={() => (below = "pads")}>{t("tab.sounds")}</button>
+      <button class="chip" aria-pressed={!tucked && below === "songs"} onclick={() => open("songs")}>{t("dj.songs")}</button>
+      <button class="chip" aria-pressed={!tucked && below === "pads"} onclick={() => open("pads")}>{t("tab.sounds")}</button>
+      {#if tucked}<button class="btn icon small bare show" aria-label={t("dj.show")} title={t("dj.show")} onclick={() => open(below)}><Icon name="chevron" /></button>{/if}
     </nav>{/if}
-    {#if below === "songs" || decks.mashing}<Songs bind:this={songs} bind:raised />{:else}<Pads />{/if}
+    <div class="library">
+      {#if below === "songs" || decks.mashing}<Songs bind:this={songs} bind:raised onhide={decks.mashing ? undefined : hide} />{:else}<Pads onhide={hide} />{/if}
+    </div>
   </div>
 </div>
 
@@ -357,6 +372,42 @@
     gap: 8px;
     flex: 1;
     min-height: 128px;
+  }
+  .library {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+  }
+  /* The waves get the room. */
+  .tucked > :global(.waves) {
+    flex: 1 0 var(--waves);
+    min-height: 0;
+    height: auto;
+  }
+  .tucked .library {
+    display: none;
+  }
+  .tucked .below {
+    flex: none;
+    min-height: 0;
+  }
+  .tucked nav {
+    flex: 1;
+    flex-direction: row;
+    border-radius: 14px;
+    background: var(--pane);
+    padding: 4px;
+  }
+  .tucked nav .chip {
+    height: 30px;
+    padding: 0 13px;
+    writing-mode: initial;
+    transform: none;
+  }
+  .show {
+    margin-inline-start: auto;
+    transform: rotate(180deg);
   }
   /* The page scrolls then, so the list may as well be of use. */
   @media (max-height: 700px) {

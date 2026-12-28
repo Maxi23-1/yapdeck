@@ -2,9 +2,12 @@
   // The user's own sounds on top of the mix, on the beat.
   import type { Id, Sound } from "../lib/api";
   import { call } from "../lib/bridge";
+  import Icon from "../components/Icon.svelte";
   import { t } from "../lib/i18n.svelte";
   import { app, attempt, soundColor } from "../lib/state.svelte";
   import { act, decks } from "./decks.svelte";
+
+  let { onhide }: { onhide: () => void } = $props();
 
   /** Longer ones are songs, not pads. */
   const LONGEST = 30;
@@ -43,6 +46,7 @@
     </div>
     <button class="chip" aria-pressed={onBeat} title={t("dj.onBeatAbout")} onclick={() => (onBeat = !onBeat)}>{t("dj.onBeat")}</button>
     <button class="btn small" disabled={!playing.size} onclick={() => act({ do: "stopPads" })}>{t("action.stopAll")}</button>
+    <button class="btn icon small bare" aria-label={t("dj.hide")} title={t("dj.hide")} onclick={onhide}><Icon name="chevron" /></button>
   </div>
   <div class="pads">
     {#each shown as sound, at (sound.id)}

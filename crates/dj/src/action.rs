@@ -139,6 +139,16 @@ pub enum Action {
     Spin {
         deck: Side,
     },
+    /// Backwards while it is held. Then the song is where it would have been.
+    Reverse {
+        deck: Side,
+        on: bool,
+    },
+    /// Scratches to the beat while it is held. Then the song is where it would have been.
+    Scratch {
+        deck: Side,
+        on: bool,
+    },
     Effect {
         deck: Side,
         effect: Effect,

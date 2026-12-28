@@ -156,7 +156,7 @@ export type Action =
   | { do: "play" | "pause" | "toggle" | "matchKey" | "touch" | "brake" | "spin" | "unload"; deck: Side }
   | { do: "cue"; deck: Side; down: boolean }
   | { do: "hot" | "clearHot"; deck: Side; index: number }
-  | { do: "sync" | "lock" | "preview"; deck: Side; on: boolean }
+  | { do: "sync" | "lock" | "preview" | "reverse" | "scratch"; deck: Side; on: boolean }
   | { do: "tempo" | "volume" | "sweep" | "trim"; deck: Side; value: number }
   | { do: "pitch"; deck: Side; semitones: number }
   | { do: "bend" | "drag" | "shiftGrid"; deck: Side; by: number }
@@ -313,6 +313,8 @@ export interface DjCommands {
   dj_edit_song: [{ id: Id; edit: ClipEdit | null }, DjSong];
   /** Plays it as the sound "dj-edit", in the headphones. */
   dj_try_edit: [{ id: Id; edit: ClipEdit }, void];
+  /** Plays it from its best part on as the sound "dj-song", in the headphones. */
+  dj_listen: [{ id: Id }, void];
   /** Peaks of the untouched song, 0 to 1. */
   dj_song_wave: [{ id: Id; count: number }, { duration: number; bars: number[] }];
   /** Twice the tempo, or half of it, when it was heard wrong. */

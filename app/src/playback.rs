@@ -178,6 +178,8 @@ pub struct Preview {
     pub path: PathBuf,
     pub duration: f32,
     pub gain: f32,
+    /// Seconds into it.
+    pub start: f32,
     pub to_others: bool,
 }
 
@@ -290,7 +292,7 @@ impl App {
             sound: preview.id,
             path: preview.path,
             gain: preview.gain,
-            start: 0.0,
+            start: preview.start,
             looping: false,
             to_monitor: true,
             to_mic: preview.to_others && self.reaches_others(),

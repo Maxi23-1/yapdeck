@@ -1,8 +1,8 @@
 <script module lang="ts">
   import type { IconName } from "../components/Icon.svelte";
 
-  export type Drawer = "cues" | "parts" | "effects" | "looks" | "speed" | "tricks";
-  export const ICONS: Record<Drawer, IconName> = { cues: "flag", parts: "people", effects: "wand", looks: "palette", speed: "gauge", tricks: "disc" };
+  export type Drawer = "cues" | "parts" | "effects" | "looks" | "pitch" | "tricks";
+  export const ICONS: Record<Drawer, IconName> = { cues: "flag", parts: "people", effects: "wand", looks: "palette", pitch: "note", tricks: "disc" };
 </script>
 
 <script lang="ts">
@@ -29,7 +29,7 @@
   const looks = $derived(looksFor(app.clipPresets));
 
   let amount = $state(0.55);
-  const [tempo, pitch] = [new Held(), new Held()];
+  const pitch = new Held();
 
   const effect = (name: EffectName, on: boolean) => act({ do: "effect", deck: side, effect: name, on, amount });
   /** A tap switches it, and a longer press lets it go again. */
@@ -48,6 +48,10 @@
   function roll(beats: number) {
     act({ do: "roll", deck: side, beats });
     untilUp(() => act({ do: "roll", deck: side, beats: null }));
+  }
+  function trick(name: "reverse" | "scratch") {
+    act({ do: name, deck: side, on: true });
+    untilUp(() => act({ do: name, deck: side, on: false }));
   }
   const beatsName = (beats: number) => (beats >= 1 ? number(beats) : `1/${number(1 / beats)}`);
   const resize = (times: number) => act({ do: "loopSize", deck: side, beats: Math.min(64, Math.max(1 / 32, deck.loopBeats * times)) });
@@ -90,13 +94,8 @@
       {/each}
     </div>
     <button class="pad more" disabled={!deck.track} aria-pressed={deck.chain} title={t("dj.moreEffectsAbout")} onclick={onmore}><Icon name="sliders" size={16} />{#if !slim}{t("dj.moreEffects")}{/if}</button>
-  {:else if open === "speed"}
-    {const speed = $derived(tempo.over(deck.tempo))}
+  {:else if open === "pitch"}
     {const key = $derived(pitch.over(deck.semitones))}
-    <div class="slide">
-      <span class="name"><span class="clip">{t("editor.speed")}</span><button class="num" disabled={speed === 1} title={t("dj.toNormal")} onclick={() => (tempo.set(1), act({ do: "tempo", deck: side, value: 1 }))}>{number(speed, 2)}×</button></span>
-      <Slider value={speed} min={0.5} max={2} step={0.01} log reset={1} label={t("editor.speed")} text="{number(speed, 2)}×" oninput={(value) => (tempo.set(value), act({ do: "tempo", deck: side, value }))} />
-    </div>
     <div class="slide">
       <span class="name"><span class="clip">{t("editor.pitch")}</span><button class="num" disabled={!key} title={t("dj.toNormal")} onclick={() => (pitch.set(0), act({ do: "pitch", deck: side, semitones: 0 }))}>{key > 0 ? "+" : ""}{number(key, 1)}</button></span>
       <Slider value={key} min={-12} max={12} step={1} reset={0} label={t("editor.pitch")} text={number(key)} oninput={(semitones) => (pitch.set(semitones), act({ do: "pitch", deck: side, semitones }))} />
@@ -105,9 +104,14 @@
   {:else if open === "tricks"}
     <button class="pad" disabled={!deck.playing} title={t("dj.brakeAbout")} onclick={() => act({ do: "brake", deck: side })}>{t("dj.style.brake")}{@render cap(deckHint("brake", side))}</button>
     <button class="pad" disabled={!deck.playing} title={t("dj.spinAbout")} onclick={() => act({ do: "spin", deck: side })}>{t("dj.style.spin")}{@render cap(deckHint("spin", side))}</button>
-    {#each [1, 0.5, 0.25] as beats (beats)}
-      <button class="pad num" disabled={!deck.track} title={t("dj.roll")} onpointerdown={() => roll(beats)}>{t("dj.rollShort")} {beatsName(beats)}{#if beats === 0.5}{@render cap(deckHint("roll", side))}{/if}</button>
+    {#each ["reverse", "scratch"] as const as name (name)}
+      <button class="pad" disabled={!deck.playing} title={t(`dj.${name}About`)} onpointerdown={(event) => event.button === 0 && trick(name)}>{t(`dj.${name}`)}{@render cap(deckHint(name, side))}</button>
     {/each}
+    <div class="joined">
+      {#each [1, 0.5, 0.25] as beats (beats)}
+        <button class="pad num" disabled={!deck.track} aria-label="{t('dj.rollShort')} {beatsName(beats)}" title={t("dj.roll")} onpointerdown={() => roll(beats)}>{beats === 1 ? `${t("dj.rollShort")} ` : ""}{beatsName(beats)}{#if beats === 0.5}{@render cap(deckHint("roll", side))}{/if}</button>
+      {/each}
+    </div>
   {:else if open === "cues"}
     {#if slim}
       <button class="pad" disabled={!deck.track} title={t("dj.cueAbout")} onpointerdown={() => {

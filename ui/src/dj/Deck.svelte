@@ -8,10 +8,9 @@
   import Disc from "./Disc.svelte";
   import { untilUp } from "./held.svelte";
   import { deckHint, hint } from "./keys.svelte";
-  import Knob from "./Knob.svelte";
   import Overview from "./Overview.svelte";
   import Rack, { ICONS, type Drawer } from "./Rack.svelte";
-  import Volume from "./Volume.svelte";
+  import Sliders from "./Sliders.svelte";
   import { LETTERS, isRight, keyColor, keyName, noteName, shifted } from "./rules";
 
   let { side }: { side: Side } = $props();
@@ -32,7 +31,7 @@
     return sections.find((section) => section.label === "peak")?.from ?? sections.find((section) => section.energy >= most * 0.86)?.from ?? null;
   });
 
-  const drawers = $derived<Drawer[]>(decks.full ? (slim ? ["cues", "parts", "effects", "looks", "speed", "tricks"] : ["effects", "looks", "speed", "tricks"]) : ["parts", "effects", "looks", "speed", "tricks"]);
+  const drawers = $derived<Drawer[]>(decks.full ? (slim ? ["cues", "parts", "effects", "looks", "pitch", "tricks"] : ["effects", "looks", "pitch", "tricks"]) : ["parts", "effects", "looks", "pitch", "tricks"]);
   let wanted = $state<Drawer>("parts");
   const open = $derived(drawers.includes(wanted) ? wanted : drawers[0]);
   /** Something in a drawer is not as usual, even if the drawer is closed. */
@@ -41,10 +40,11 @@
     parts: deck.parts.some((part) => part < 0.98),
     effects: deck.effects.some(([on]) => on),
     looks: deck.look !== null || deck.chain,
-    speed: Math.abs(deck.tempo - 1) > 0.004 || deck.semitones !== 0,
+    pitch: deck.semitones !== 0 || !deck.lock,
     tricks: false,
   });
   let mixing = $state(false);
+  const nameOf = (drawer: Drawer) => t(drawer === "pitch" ? "editor.pitch" : `dj.drawer.${drawer}`);
 
   const gridMenu = () => [
     { label: t("dj.grid.half"), run: () => act({ do: "paceGrid", deck: side, twice: false }) },
@@ -83,8 +83,8 @@
 {#snippet tabs()}
   <div class="tabs" role="tablist" aria-label={t("dj.drawers")} data-tour={side ? undefined : "decks.drawers"}>
     {#each drawers as drawer (drawer)}
-      <button role="tab" aria-selected={open === drawer} aria-label={t(`dj.drawer.${drawer}`)} title={slim ? t(`dj.drawer.${drawer}`) : undefined} onclick={() => (wanted = drawer)}>
-        <span class="clip">{t(`dj.drawer.${drawer}`)}</span><Icon name={ICONS[drawer]} size={slim ? 17 : 16} />
+      <button role="tab" aria-selected={open === drawer} aria-label={nameOf(drawer)} title={slim ? nameOf(drawer) : undefined} onclick={() => (wanted = drawer)}>
+        <span class="clip">{nameOf(drawer)}</span><Icon name={ICONS[drawer]} size={slim ? 17 : 16} />
         {#if touched[drawer]}<i></i>{/if}
       </button>
     {/each}
@@ -93,7 +93,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section
-  class={["deck", { full: decks.full, slim, over: decks.dragged?.over === side, flip: isRight(side) }]}
+  class={["deck", { full: decks.full, slim, tall: decks.tucked && !slim, over: decks.dragged?.over === side, flip: isRight(side) }]}
   data-deck={side}
   style:--color={COLORS[side]}
   aria-label={t("dj.deck", { deck: LETTERS[side] })}
@@ -112,7 +112,7 @@
 
   <div class="main">
     <Overview {side} />
-    {#if !decks.full}<Volume {side} />{/if}
+    <Sliders {side} row={slim} />
     <div class="buttons">
       <button class="play" disabled={!deck.track} aria-label="{deck.playing ? t('action.pause') : t('dj.play')} {LETTERS[side]}" onclick={() => act({ do: "toggle", deck: side })}>
         <Icon name={deck.playing ? "pause" : "play"} size={slim ? 24 : decks.full ? 28 : 38} />{@render cap(deckHint("play", side))}
@@ -123,17 +123,6 @@
           untilUp(() => act({ do: "cue", deck: side, down: false }));
         }}>{t("dj.cue")}{@render cap(deckHint("cue", side))}</button>{/if}
         <button class="square" disabled={!deck.track} aria-pressed={deck.sync} title={t("dj.syncAbout")} onclick={() => act({ do: "sync", deck: side, on: !deck.sync })}>{t("dj.sync")}{@render cap(deckHint("sync", side))}</button>
-        {#if !slim}<Knob
-          value={deck.tempo}
-          min={0.84}
-          max={1.16}
-          rest={1}
-          color="var(--color)"
-          label="{t('dj.tempo')} {LETTERS[side]}"
-          name={t("dj.tempo")}
-          text={(value) => `${value >= 1 ? "+" : "−"}${number(Math.abs(value - 1) * 100, 1)}%`}
-          onsend={(value) => act({ do: "tempo", deck: side, value })}
-        />{/if}
       {:else if slim}
         <button class="square" disabled={best === null} aria-label={t("dj.bestPart")} title={t("dj.bestPart")} onclick={() => best !== null && act({ do: "seek", deck: side, at: best })}><Icon name="bolt" size={20} /></button>
       {:else}
@@ -208,6 +197,17 @@
   }
   .slim.flip {
     grid-template: "head disc" auto "main disc" minmax(0, 1fr) "rows rows" auto / minmax(0, 1fr) auto;
+  }
+  @media (min-height: 900px) {
+    .deck:not(.slim) {
+      --disc: clamp(104px, min(23vh, 15vw), 380px);
+    }
+  }
+  /* Nothing is below, so the record may be bigger. */
+  @media (min-height: 900px) {
+    .deck.tall {
+      --disc: clamp(104px, min(33vh, 16vw), 560px);
+    }
   }
   .over {
     box-shadow: inset 0 0 0 3px var(--color);

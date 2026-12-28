@@ -36,6 +36,7 @@
   let held = $state<number | null>(null);
   let release: ReturnType<typeof setTimeout> | undefined;
   let start = { y: 0, value: 0 };
+  let turning = false;
 
   const TURN = 135;
   const shown = $derived(held ?? value);
@@ -54,7 +55,15 @@
     held = Math.min(max, Math.max(min, near ? rest : next));
     onsend(held);
     clearTimeout(release);
-    release = setTimeout(() => (held = null), 400);
+    if (!turning) release = setTimeout(() => (held = null), 400);
+  }
+
+  /** Drawn on top of everything, or the row it is in would cut it off. */
+  function bubble(node: HTMLElement) {
+    const { left, top, width } = node.parentElement!.getBoundingClientRect();
+    node.style.left = `${left + width / 2}px`;
+    node.style.top = `${Math.max(26, top)}px`;
+    node.showPopover();
   }
 
   function down(event: PointerEvent) {
@@ -62,6 +71,12 @@
     const node = event.currentTarget as HTMLElement;
     node.setPointerCapture(event.pointerId);
     start = { y: event.clientY, value: shown };
+    turning = true;
+  }
+
+  function up() {
+    turning = false;
+    if (held !== null) release = setTimeout(() => (held = null), 400);
   }
 
   function move(event: PointerEvent) {
@@ -93,6 +108,7 @@
     title={label}
     onpointerdown={down}
     onpointermove={move}
+    onlostpointercapture={up}
     ondblclick={() => set(rest)}
     onkeydown={key}
     onwheel={(event) => (event.preventDefault(), set(shown - (Math.sign(event.deltaY) * (max - min)) / 40))}
@@ -104,7 +120,7 @@
       <circle cx="20" cy="20" r="12" />
       <path class="mark" d="M{point(angle(shown), 5)}L{point(angle(shown), 10)}" />
     </svg>
-    {#if held !== null}<span class="num">{text(shown)}</span>{/if}
+    {#if held !== null}<span class="num" popover="manual" {@attach bubble}>{text(shown)}</span>{/if}
   </div>
   {#if name}
     {#if onkill}<button aria-pressed={killed} onclick={onkill}>{name}</button>{:else}<small>{name}</small>{/if}
@@ -173,18 +189,18 @@
     color: var(--ink);
   }
   span {
-    position: absolute;
-    bottom: calc(100% - 2px);
-    left: 50%;
-    padding: 1px 7px;
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 2px 8px;
+    border: 0;
     border-radius: 7px;
     background: var(--solid);
     color: var(--on-solid);
     font-size: 12px;
     font-weight: 640;
     white-space: nowrap;
-    transform: translateX(-50%);
+    transform: translate(-50%, calc(-100% - 2px));
     pointer-events: none;
-    z-index: 4;
   }
 </style>

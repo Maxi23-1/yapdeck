@@ -30,7 +30,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 use tauri::AppHandle;
-use yapdeck_beat::{Key, Song};
+use yapdeck_beat::{Key, Label, Section, Song};
 use yapdeck_dj::{Action, Desk, Grid, Look, Outputs, Rig, Side, State, Track, DECKS};
 use yapdeck_dsp::{ClipEdit, EffectConfig};
 use yapdeck_engine::Decoder;
@@ -46,6 +46,8 @@ const ROOM_AFTER: u64 = 1 << 30;
 const GUEST: &str = "guest-";
 /// What playback calls a song that is being edited.
 const TRIED: &str = "dj-edit";
+/// What playback calls a song of the list that is listened to.
+const LISTENED: &str = "dj-song";
 /// Longest sound for a pad, in seconds.
 const PAD: f64 = 60.0;
 /// A song is not chosen again by itself until this many others have played.
@@ -130,6 +132,13 @@ impl Default for DjSong {
             broken: false,
         }
     }
+}
+
+/// Where the part begins that everybody waits for.
+fn best_part(song: &Song) -> f64 {
+    let peak = |section: &&Section| section.label == Label::Peak;
+    let best = song.sections.iter().find(peak);
+    best.map_or(song.start, |section| section.from)
 }
 
 /// What is remembered between runs.
@@ -510,6 +519,7 @@ impl App {
         lock(&self.dj.waiting).retain(|id| !ids.contains(id));
         lock(&self.dj.played).retain(|id| !ids.contains(id));
         self.stop_sound(TRIED);
+        self.stop_sound(LISTENED);
         self.forget_mashups_of(ids);
         for id in ids {
             self.cancel_split(id);
@@ -584,6 +594,7 @@ impl App {
         change: impl FnOnce(&mut DjSong),
     ) -> Result<()> {
         self.stop_sound(TRIED);
+        self.stop_sound(LISTENED);
         self.cancel_split(id);
         self.forget_mashups_of(&[id.to_owned()]);
         self.reserve_song(id);
@@ -714,15 +725,42 @@ impl App {
 
     /// Slow: lets the user hear an edit.
     pub fn dj_try_edit(&self, id: &str, edit: &ClipEdit) -> Result<()> {
-        let from = self.song_file(&self.dj_song(id)?)?;
+        self.play_edited(TRIED, &self.dj_song(id)?, edit, 0.0)
+    }
+
+    /// Plays a song without a deck, from its best part on. Slow if it has an edit.
+    pub fn dj_listen(&self, id: &str) -> Result<()> {
+        let song = self.dj_song(id)?;
+        let known = self.read_song(id).filter(|_| song.heard != 0);
+        let start = known.as_ref().map_or(0.0, best_part) as f32;
+        if let Some(edit) = &song.edit {
+            return self.play_edited(LISTENED, &song, edit, start);
+        }
+        // As loud as most songs are, until somebody has listened to it.
+        let (loudness, peak) = known.map_or((-10.0, 1.0), |known| (known.loudness, known.peak));
+        let target = self.settings().loudness_target();
+        self.preview(Preview {
+            id: LISTENED.to_owned(),
+            path: self.song_file(&song)?,
+            duration: song.duration as f32,
+            gain: crate::gain::for_sound(1.0, loudness, peak, target),
+            start,
+            to_others: false,
+        });
+        Ok(())
+    }
+
+    fn play_edited(&self, name: &str, song: &DjSong, edit: &ClipEdit, start: f32) -> Result<()> {
+        let from = self.song_file(song)?;
         let file = self.paths.cache().join(format!("preview-{}.wav", new_id()));
         let analysis = audio::render(&from, edit, &file)?;
         let target = self.settings().loudness_target();
         self.preview(Preview {
-            id: TRIED.to_owned(),
+            id: name.to_owned(),
             path: file.clone(),
             duration: analysis.duration,
             gain: crate::gain::for_sound(1.0, analysis.loudness, analysis.peak, target),
+            start,
             to_others: false,
         });
         // The one before may still be fading out; the system deletes it once it is closed.

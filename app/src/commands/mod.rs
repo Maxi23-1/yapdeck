@@ -192,6 +192,7 @@ pub fn register(builder: Builder<Wry>) -> Builder<Wry> {
         dj::dj_forget_mashup,
         dj::dj_edit_song,
         dj::dj_try_edit,
+        dj::dj_listen,
         dj::dj_song_wave,
         dj::dj_song_pace,
         dj::dj_draft_song,

@@ -126,6 +126,7 @@ impl App {
                 path: draft.path.clone(),
                 duration,
                 gain: gain::for_sound(1.0, loudness, peak, target),
+                start: 0.0,
                 to_others,
             }
         };

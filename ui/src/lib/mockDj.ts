@@ -101,6 +101,7 @@ function takeTurns(): Weave {
 if (params.has("weave")) state.weave = takeTurns();
 
 const ghost = [0, 0, 0, 0];
+const trick: ("reverse" | "scratch" | null)[] = [null, null, null, null];
 
 /** Lets the time pass that has gone by since the last look. */
 function move() {
@@ -114,6 +115,12 @@ function move() {
     }
     ghost[state.decks.indexOf(deck)] += seconds * deck.tempo;
     if (deck.touched) continue;
+    const does = trick[state.decks.indexOf(deck)];
+    if (does) {
+      deck.speed = does === "reverse" ? -deck.tempo : 3 * Math.sin(now / 40);
+      deck.at += seconds * deck.speed;
+      continue;
+    }
     deck.at += seconds * deck.tempo;
     if (deck.looped && deck.at > deck.looped[1]) deck.at -= deck.looped[1] - deck.looped[0];
     deck.speed = deck.tempo;
@@ -178,6 +185,12 @@ function act(action: Action) {
     case "lock": on.lock = action.on; break;
     case "preview": on.preview = action.on; break;
     case "tempo": Object.assign(on, { tempo: action.value, sync: false }); break;
+    case "reverse": case "scratch": {
+      if (action.on) ghost[action.deck] = on.at;
+      else if (on.playing) on.at = ghost[action.deck];
+      trick[action.deck] = action.on ? action.do : null;
+      break;
+    }
     case "volume": on.volume = action.value; break;
     case "sweep": on.sweep = action.value; break;
     case "pitch": on.semitones = action.semitones; break;
@@ -221,7 +234,7 @@ function changed(id: string, change: Partial<DjSong>): DjSong {
 
 const pause = (time: number) => new Promise((done) => setTimeout(done, time));
 
-export const djTable = (emit: Emit, start: (sound: string, duration: number) => void): { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } => ({
+export const djTable = (emit: Emit, start: (sound: string, duration: number, from?: number) => void): { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } => ({
   dj_crate: () => ({ songs, queue, endless: false, toOthers: false }),
   dj_state: () => (move(), state),
   dj: ({ action }) => act(action),
@@ -270,6 +283,7 @@ export const djTable = (emit: Emit, start: (sound: string, duration: number) => 
     const [, , whole] = SONGS[Number(id.slice(4))];
     start("dj-edit", ((edit.end ?? whole) - edit.start) / edit.speed);
   },
+  dj_listen: ({ id }) => start("dj-song", songs.find((song) => song.id === id)!.duration, 48),
   dj_song_wave: async ({ id, count }) => {
     await pause(300);
     const [, , duration] = SONGS[Number(id.slice(4))];

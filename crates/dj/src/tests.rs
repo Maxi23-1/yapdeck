@@ -498,6 +498,8 @@ fn nothing_clicks() {
         ("play", Action::Play { deck: 0 }),
         ("brake", Action::Brake { deck: 0 }),
         ("again", Action::Play { deck: 0 }),
+        ("reverse", Action::Reverse { deck: 0, on: true }),
+        ("forwards", Action::Reverse { deck: 0, on: false }),
         (
             "filter",
             Action::Sweep {
@@ -551,6 +553,44 @@ fn a_hand_moves_the_record() {
     run(&mut rig, 0.1);
     let at = rig.state().decks[0].at;
     assert!((at - 6.2).abs() < 0.08, "{at}");
+}
+
+#[test]
+fn tricks_end_where_the_song_would_have_been() {
+    let folder = Folder::new();
+    let mut rig = Rig::new();
+    rig.load(0, folder.kicks("a", 120.0, 60.0, 0));
+    rig.act(Action::Play { deck: 0 });
+    run(&mut rig, 5.0);
+    let begun = rig.state().decks[0].at;
+    rig.act(Action::Reverse { deck: 0, on: true });
+    run(&mut rig, 1.0);
+    let back = rig.state().decks[0].at;
+    assert!((begun - back - 1.0).abs() < 0.06, "{begun} {back}");
+    rig.act(Action::Reverse { deck: 0, on: false });
+    run(&mut rig, 0.5);
+    let at = rig.state().decks[0].at;
+    assert!((at - begun - 1.5).abs() < 0.06, "{begun} {at}");
+
+    rig.act(Action::Scratch { deck: 0, on: true });
+    for _ in 0..20 {
+        run(&mut rig, 0.05);
+        let now = rig.state().decks[0].at;
+        assert!((now - at).abs() < 0.6, "{at} {now}");
+    }
+    rig.act(Action::Scratch { deck: 0, on: false });
+    run(&mut rig, 0.5);
+    let end = rig.state().decks[0].at;
+    assert!((end - at - 1.5).abs() < 0.06, "{at} {end}");
+
+    // Stopping in the middle of one leaves nothing behind.
+    rig.act(Action::Reverse { deck: 0, on: true });
+    run(&mut rig, 0.2);
+    rig.act(Action::Pause { deck: 0 });
+    rig.act(Action::Reverse { deck: 0, on: false });
+    run(&mut rig, 0.2);
+    let state = rig.state();
+    assert!(!state.decks[0].playing && state.decks[0].ghost.is_none());
 }
 
 #[test]

@@ -400,6 +400,9 @@ impl Rig {
             LetGo { slip, speed, .. } => target.let_go(slip, speed),
             Brake { .. } => target.brake(1.1),
             Spin { .. } => target.spin_back(),
+            Reverse { on: true, .. } => target.reverse(),
+            Scratch { on: true, .. } => target.scratch(),
+            Reverse { .. } | Scratch { .. } => target.end_trick(),
             Effect {
                 effect, on, amount, ..
             } => target.rack.set(effect, on, amount),
@@ -460,6 +463,7 @@ impl Rig {
         for deck in &mut self.decks {
             deck.rack.off();
             deck.end_loop();
+            deck.end_trick();
             deck.bend = 0.0;
             put(deck, Hands::PLAIN, false);
         }
@@ -695,6 +699,8 @@ fn deck_of(action: &Action) -> Option<Side> {
         | LetGo { deck, .. }
         | Brake { deck }
         | Spin { deck }
+        | Reverse { deck, .. }
+        | Scratch { deck, .. }
         | Effect { deck, .. }
         | EffectBeats { deck, .. }
         | Volume { deck, .. }
