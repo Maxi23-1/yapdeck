@@ -139,9 +139,10 @@ impl Pace {
         let mask = self.ring.len() - 1;
         self.ring[self.now as usize & mask] = frame;
         let step = self.step_of(self.now);
+        let is_new = self.now == 0 || self.step_of(self.now - 1) != step;
         let count = self.steps.len() as i64;
         let slot = &mut self.steps[step.rem_euclid(count) as usize];
-        if self.now == 0 || self.step_of(self.now - 1) != step {
+        if is_new {
             *slot = 0.0;
         }
         *slot += frame[0].abs() + frame[1].abs();
@@ -199,7 +200,8 @@ impl Pace {
     /// Jumps once it is too far behind, or has caught up.
     fn mind_the_distance(&mut self) {
         let Some(head) = self.head else { return };
-        let frames = |seconds: f64| (seconds * self.rate) as i64;
+        let rate = self.rate;
+        let frames = |seconds: f64| (seconds * rate) as i64;
         // Frames of the tail and of the next portion have to be there as well.
         let needed = (2.0 * (self.tail.len() + 2 * PORTION) as f64) as i64;
         let left = self.now - head;
