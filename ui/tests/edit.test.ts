@@ -84,3 +84,12 @@ test("clips follow when a recording turns out to have another length", () => {
   expect(edit.remeasure(part, 10, 9)).toBe(part);
   expect(edit.remeasure(part, 10, 2.5).length).toBe(1.5);
 });
+
+test("something pasted finds a track with room, and nothing has to move for it", () => {
+  const tracks = [track("a", [clip("song", 0, 60)]), track("b", [clip("horn", 0, 5)]), track("c", [])];
+  expect(edit.roomFor(tracks, [clip("new", 20, 4)], 0)).toBe(1);
+  expect(edit.roomFor(tracks, [clip("new", 20, 4)], 2)).toBe(2);
+  expect(edit.roomFor(tracks, [clip("new", 2, 4)], 1)).toBe(2);
+  expect(edit.roomFor(tracks, [clip("new", 60, 4)], 0)).toBe(0);
+  expect(edit.roomFor(tracks.slice(0, 1), [clip("new", 20, 4)], 0)).toBe(-1);
+});

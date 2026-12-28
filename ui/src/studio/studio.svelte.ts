@@ -8,6 +8,7 @@ import { PALETTE } from "../lib/palette";
 import { STUDIO, app, attempt, describe, needStrongFilter, toast } from "../lib/state.svelte";
 import * as edit from "./edit";
 import { pulse } from "./beats.svelte";
+import { Listener, type Overheard } from "./overheard";
 import { BAR, beatOf, firstBar, firstBeatIn, fitting, nearestLine } from "./tempo";
 import { tiles } from "./tiles";
 import { View } from "./view.svelte";
@@ -41,9 +42,23 @@ const MOST_STEPS = 300;
 const SLOW_MIC = 1.5;
 /** Seconds that sound takes to the ear and back from the microphone, as measured. */
 const THERE_AND_BACK = 0.08;
+/** Seconds in which a sound goes silent when it is stopped. */
+const FADE = 0.12;
 
 /** Remembers whether the side panel is open. */
 const PANEL = "studio.panel";
+
+/** Where something new goes, and how. Without a moment it goes to the line, without a track to one with room. */
+interface Place {
+  at?: number | null;
+  /** `null` stands for a new one. */
+  track?: Id | null;
+  /** In place of the selected stretch, if there is one. */
+  paste?: boolean;
+  color?: number;
+  /** What is different from a whole piece. */
+  shape?: Partial<Clip>;
+}
 
 class Studio {
   project = $state.raw<Project | null>(null);
@@ -75,6 +90,9 @@ class Studio {
   /** What the pointer is over, for the hint. */
   pointed = $state<"wave" | "name" | null>(null);
   recording = $state.raw<{ at: number; since: number } | null>(null);
+  /** Notes which sounds are played meanwhile. */
+  #listener = new Listener();
+  #deafen: (() => void) | null = null;
   /** Seconds that have been recorded, for showing them. */
   recorded = $state(0);
   /** Where playing was when it was heard of last. */
@@ -524,17 +542,21 @@ class Studio {
     if (this.copy()) this.delete();
   }
 
-  /** What was copied here, or files that were copied in any other program. */
+  /**
+   * What was copied here, or files that were copied in any other program. It begins where the line was
+   * when somebody asked for it, also while it moves.
+   */
   async paste() {
+    const at = this.spot ?? 0;
     await this.#copying;
     const { own, files } = await call("studio_clipboard").catch(() => ({ own: false, files: [] as string[] }));
-    if (this.#held && (own || !files.length) && this.#held.project === this.project?.id) return this.insert(this.#held.tracks, this.#held.length);
-    if (files.length) await this.addFiles(files, { paste: true });
+    if (this.#held && (own || !files.length) && this.#held.project === this.project?.id) return this.insert(this.#held.tracks, this.#held.length, at);
+    if (files.length) await this.addFiles(files, { at, paste: true });
     else toast(t("studio.nothingToPaste"));
   }
 
-  /** Puts pieces at the cursor or in place of the selected stretch, and makes room for them. */
-  insert(pieces: Track[], length: number, to = this.here) {
+  /** Puts pieces in place of the selected stretch, or at a moment, on tracks that have room there. Nothing else moves. */
+  insert(pieces: Track[], length: number, to: number) {
     if (!this.project) return;
     const { range } = this;
     const at = edit.whole(range?.from ?? to);
@@ -545,13 +567,14 @@ class Studio {
     pieces.forEach((piece, index) => {
       const clips = piece.clips.map((clip) => ({ ...clip, id: edit.newId(), start: edit.whole(clip.start + at) }));
       clips.forEach((clip) => ids.add(clip.id));
-      const to = first + index;
-      const track = tracks[to];
-      if (!track) tracks = [...tracks, { ...this.makeTrack(), clips }];
-      else {
-        const rest = edit.isFree(track.clips, at, at + length) ? track.clips : edit.makeRoom(track.clips, at, length);
-        tracks = tracks.with(to, { ...track, clips: [...rest, ...clips] });
+      const wanted = tracks[first + index];
+      if (range && wanted) {
+        const rest = edit.isFree(wanted.clips, at, at + length) ? wanted.clips : edit.makeRoom(wanted.clips, at, length);
+        tracks = tracks.with(first + index, { ...wanted, clips: [...rest, ...clips] });
+        return;
       }
+      const to = edit.roomFor(tracks, clips, first + index);
+      tracks = to < 0 ? [...tracks, { ...this.makeTrack(), clips }] : tracks.with(to, { ...tracks[to], clips: [...tracks[to].clips, ...clips] });
     });
     this.setTracks(tracks);
     this.select(ids);
@@ -580,11 +603,11 @@ class Studio {
   // Adding
 
   /** Brings a recording in. Without a place it goes to the cursor, on a track with room. */
-  async add(from: AddMedia, place: { at?: number | null; track?: Id | null; paste?: boolean; color?: number } = {}): Promise<Clip | null> {
+  async add(from: AddMedia, place: Place = {}): Promise<Clip | null> {
     if (!this.project && !(await this.start())) return null;
     const { id } = this.project!;
     // Where the line is now, not where it has gone by the time the sound is ready.
-    if (!place.paste) place = { ...place, at: place.at ?? this.spot };
+    place = { ...place, at: place.at ?? this.spot };
     this.adding++;
     const media = await attempt(call("studio_add", { from }));
     this.adding--;
@@ -592,11 +615,11 @@ class Studio {
     return this.place(media, place);
   }
 
-  place(media: Media, { at, track, paste, color }: { at?: number | null; track?: Id | null; paste?: boolean; color?: number } = {}): Clip {
+  place(media: Media, { at, track, paste, color, shape }: Place = {}): Clip {
     const project = this.project!;
     const first = this.empty;
     media = { ...media, duration: this.#lengths.get(media.id) ?? media.duration };
-    const clip = edit.newClip(media, first && at == null ? 0 : Math.max(0, at ?? this.here));
+    const clip = { ...edit.newClip(media, first && at == null ? 0 : Math.max(0, at ?? this.here)), ...shape };
     // The same recording can be added more than once.
     const known = project.media.some((other) => other.id === media.id);
     this.project = { ...project, media: known ? project.media : [...project.media, media], name: project.name || media.name };
@@ -617,12 +640,13 @@ class Studio {
     return clip;
   }
 
-  async addFiles(paths: string[], place: { at?: number | null; track?: Id | null; paste?: boolean } = {}) {
+  async addFiles(paths: string[], place: Place = {}) {
+    // Where the line is now, not where it has gone by the time they were looked at.
+    if (this.playing || place.paste) place = { ...place, at: place.at ?? this.spot ?? 0 };
     const files = await attempt(call("scan_paths", { paths }));
     if (!files) return;
     if (!files.length) return void toast(t("add.nothingFound"), { tone: "bad" });
     let { at, track } = place;
-    if (this.playing) at ??= (place.paste ? this.range?.from : null) ?? this.here;
     for (const file of files) {
       const clip = await this.add({ type: "file", path: file.path }, { ...place, at, track });
       // One after the other, in the order they came in.
@@ -645,19 +669,24 @@ class Studio {
   async record() {
     if (this.recording) {
       const { at } = this.recording;
+      const now = performance.now();
       const heard = this.#heard;
       const end = heard ?? this.here;
       this.recording = null;
+      this.#deafen?.();
+      const sounds = this.#listener.finish(now);
       this.stop();
       this.cursor = edit.whole(end);
       const draft = await this.#listened(call("stop_recording"));
-      if (!draft) return;
-      // The microphone needs a moment to open, so the end is what counts.
-      const start = end - draft.duration - (heard === null ? 0 : THERE_AND_BACK);
-      const isWhole = Math.abs(start - at) < SLOW_MIC;
-      const media = await this.add({ type: "draft", id: draft.id }, { at: isWhole ? Math.max(0, start) : at });
-      call("drop_draft", { id: draft.id }).catch(() => {});
-      if (media) this.change((clip) => ({ ...clip, name: t("studio.recording") }));
+      if (draft) {
+        // The microphone needs a moment to open, so the end is what counts.
+        const start = end - draft.duration - (heard === null && !sounds.length ? 0 : THERE_AND_BACK);
+        const isWhole = Math.abs(start - at) < SLOW_MIC;
+        const media = await this.add({ type: "draft", id: draft.id }, { at: isWhole ? Math.max(0, start) : at });
+        call("drop_draft", { id: draft.id }).catch(() => {});
+        if (media) this.change((clip) => ({ ...clip, name: t("studio.recording") }));
+      }
+      for (const sound of sounds) await this.#keep(sound, end - (now - sound.since) / 1000);
       return;
     }
     if (!this.project && !(await this.start())) return;
@@ -666,8 +695,21 @@ class Studio {
     const goesOn = this.playing && !this.playing.paused && this.#plain;
     this.recorded = 0;
     this.recording = { at, since: performance.now() };
+    this.#listener = new Listener();
+    this.#deafen = $effect.root(() => {
+      $effect(() => this.#listener.hear(app.playing.filter((item) => app.byId.has(item.sound)), performance.now()));
+    });
     // The rest plays along, but only for whoever records. What plays already is not interrupted.
     if (!goesOn) this.#playAlong();
+  }
+
+  /** Puts a sound that was played while somebody recorded to where it was heard. */
+  async #keep({ sound, from, length, cut }: Overheard, start: number) {
+    // It played before the project begins.
+    const missed = Math.max(0, -start);
+    if (missed >= length) return;
+    const shape = { from: from + missed, length: length - missed, fadeOut: cut ? Math.min(FADE, (length - missed) / 2) : 0, gain: app.byId.get(sound)?.volume ?? 1 };
+    await this.add({ type: "sound", id: sound }, { at: Math.max(0, start), shape });
   }
 
   /** From where the recording has got to, so that both always fit. */

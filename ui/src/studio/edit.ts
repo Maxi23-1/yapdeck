@@ -140,6 +140,12 @@ export const makeRoom = (clips: Clip[], at: number, length: number) => shift(spl
 
 export const isFree = (clips: Clip[], from: number, to: number) => !clips.some((clip) => clip.start < to - CLOSE && endOf(clip) > from + CLOSE);
 
+/** The track where clips fit as they are: the wanted one, or else the first one after it or before it. -1 if there is none. */
+export function roomFor(tracks: Track[], clips: Clip[], wanted: number): number {
+  const fits = (at: number) => at < tracks.length && clips.every((clip) => isFree(tracks[at].clips, clip.start, endOf(clip)));
+  return [...tracks.keys()].map((at) => (at + wanted) % tracks.length).find(fits) ?? -1;
+}
+
 /** Changes some clips, wherever they are. */
 export function mapClips(tracks: Track[], ids: Set<Id>, change: (clip: Clip, track: Track) => Clip): Track[] {
   return tracks.map((track) =>
