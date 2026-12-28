@@ -292,8 +292,16 @@ export interface MixerProgram {
   output: string | null;
   /** How loud others hear it, 0 to 5, or null if they do not. */
   shared: number | null;
-  /** The voice whose effects it goes through, or null. */
-  effect: Id | null;
+  /** What it goes through, or null. */
+  effect: ProgramEffect | null;
+}
+
+/** The effects of a program, off again once Yapdeck closes. */
+export interface ProgramEffect {
+  /** Where it began, for the face on the button. */
+  voice: Id | null;
+  chain: EffectConfig[];
+  quick: Quick;
 }
 
 export interface MixerView {
@@ -875,8 +883,8 @@ export interface Commands extends DjCommands {
   mute_sounds: [{ on: boolean }, void];
   set_program_volume: [{ id: string; volume: number }, void];
   set_program_muted: [{ id: string; muted: boolean }, void];
-  /** Puts a program through a voice's effects, for you and for others. */
-  set_program_effect: [{ id: string; voice: Id | null }, void];
+  /** Puts a program through effects, for you and for others. May be sent often while a slider moves. */
+  set_program_effect: [{ id: string; effect: ProgramEffect | null }, void];
   set_program_output: [{ id: string; output: string | null }, void];
   /** Lets others hear a program at this level, 0 to 5, or stops it with null. */
   share_program: [{ id: string; name: string; level: number | null }, void];

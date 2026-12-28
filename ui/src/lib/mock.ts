@@ -181,6 +181,14 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
     emit("voices", [...voices]); emit("quick", quick); emit("voice", voice);
     return saved;
   },
+  save_voice: ({ voice: base }) => {
+    const saved: Voice = { ...base, id: base.id || `own${nextId++}` };
+    const at = voices.findIndex((item) => item.id === saved.id);
+    if (at < 0) voices.push(saved);
+    else voices[at] = saved;
+    emit("voices", [...voices]);
+    return saved;
+  },
   set_hear_self: ({ on }) => { voice = { ...voice, hearSelf: on }; emit("voice", voice); },
   sources: () => [["myinstants", "MyInstants"], ["youtube", "YouTube"], ["soundcloud", "SoundCloud"], ["voicemod", "Voicemod"], ["youtubemusic", "YouTube Music"], ["spotify", "Spotify"], ["tidal", "TIDAL"], ["deezer", "Deezer"]].map(([id, name]) => ({ id, name, hasTrending: true })),
   search: ({ source, page }) => needTools(source) ?? ({ hits: Array.from({ length: 20 }, (_, at) => hit(at + page * 20, source)), next: page < 5 ? page + 1 : null }),
@@ -230,7 +238,7 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
   mute_sounds: ({ on }) => setMixer({ soundsMuted: on }),
   set_program_volume: ({ id, volume }) => void (programOf(id).volume = volume),
   set_program_muted: ({ id, muted }) => void (programOf(id).muted = muted),
-  set_program_effect: ({ id, voice }) => void (programOf(id).effect = voice),
+  set_program_effect: ({ id, effect }) => void (programOf(id).effect = effect),
   set_program_output: ({ id, output }) => void (programOf(id).output = output),
   share_program: ({ id, level }) => { programOf(id).shared = level; setMixer({ sharing: programs.filter((item) => item.shared !== null).map((item) => item.name) }); },
   set_master: ({ volume, muted }) => { if (volume !== null) master.volume = volume; if (muted !== null) master.muted = muted; },

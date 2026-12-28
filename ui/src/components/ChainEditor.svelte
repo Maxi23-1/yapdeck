@@ -16,6 +16,7 @@
     onparam,
     ontoggle,
     inviting = false,
+    looks = true,
   }: {
     chain: EffectConfig[];
     /** Effects were added, removed or moved. */
@@ -25,6 +26,8 @@
     ontoggle: (effect: number, on: boolean) => void;
     /** Lays all effects out while there is none yet, for whoever has never made a voice. */
     inviting?: boolean;
+    /** Offers whole combinations as well. */
+    looks?: boolean;
   } = $props();
 
   const GROUPS: Record<string, IconName> = {
@@ -66,7 +69,7 @@
   });
 
   const groups = $derived([
-    readyMade,
+    ...(looks ? [readyMade] : []),
     ...Object.entries(GROUPS)
       .map(([group, icon]) => ({
         label: maybe(`group.${group}`, group),

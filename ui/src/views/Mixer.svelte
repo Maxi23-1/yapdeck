@@ -6,8 +6,8 @@
   import { openMenu } from "../lib/menu.svelte";
   import { PALETTE } from "../lib/palette";
   import { app, attempt, chooseNoise, saveSettings, toggleHearSelf, toast, trySettings, watchLevels } from "../lib/state.svelte";
+  import AppEffects from "../components/AppEffects.svelte";
   import AppIcon, { forgetIcons, programColor } from "../components/AppIcon.svelte";
-  import EffectSheet from "../components/EffectSheet.svelte";
   import Fader from "../components/Fader.svelte";
   import Icon, { type IconName } from "../components/Icon.svelte";
   import Invite from "../components/Invite.svelte";
@@ -19,9 +19,8 @@
 
   let view = $state.raw<MixerView | null>(null);
 
-  /** The program whose effect is being chosen. */
-  let picking = $state<string | null>(null);
-  const picked = $derived(view?.programs.find((program) => program.id === picking));
+  /** The program whose effects are being changed. It may close in the meantime. */
+  let picked = $state.raw<{ id: string; name: string } | null>(null);
 
   onMount(() => {
     const unwatch = watchLevels();
@@ -230,9 +229,9 @@
               {#snippet foot()}
                 {@render mute(program.muted, name, ["speaker", "speakerOff"], () => attempt(call("set_program_muted", { id: program.id, muted: !program.muted })))}
                 {#if !system}
-                  {const effect = $derived(app.voices.find((voice) => voice.id === program.effect))}
-                  <button class={{ fx: effect }} style:background={effect?.color} aria-haspopup="dialog" aria-label={t("mixer.effectFor", { name })} title={t("mixer.effectFor", { name })} onclick={() => (picking = program.id)}>
-                    {#if effect}<span class="creature"><Yapper look={effect.look} color={effect.color} open={program.level * 1.6} /></span>{:else}<Icon name="wand" size={18} />{/if}
+                  {const voice = $derived(app.voices.find((voice) => voice.id === program.effect?.voice))}
+                  <button style:background={voice?.color ?? (program.effect ? "var(--accent)" : null)} style:color={program.effect && "var(--ink)"} aria-haspopup="dialog" aria-label={t("mixer.effectFor", { name })} title={t("mixer.effectFor", { name })} onclick={() => (picked = { id: program.id, name })}>
+                    {#if voice}<span class="creature"><Yapper look={voice.look} color={voice.color} open={program.level * 1.6} /></span>{:else}<Icon name="wand" size={18} />{/if}
                   </button>
                 {/if}
                 {#if program.shared !== null}
@@ -263,7 +262,8 @@
 {/if}
 
 {#if picked}
-  <EffectSheet title={t("mixer.effectFor", { name: nameOf(picked) })} about={t("mixer.effectAbout")} value={picked.effect} level={picked.level} onchange={(voice) => attempt(call("set_program_effect", { id: picked.id, voice }))} onclose={() => (picking = null)} />
+  {const { id, name } = $derived(picked)}
+  <AppEffects {id} {name} program={view?.programs.find((program) => program.id === id)} onclose={() => (picked = null)} />
 {/if}
 
 <style>

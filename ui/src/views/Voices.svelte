@@ -4,9 +4,9 @@
   import { call, pickFiles, pickSavePath } from "../lib/bridge";
   import { maybe, t, tn } from "../lib/i18n.svelte";
   import { openMenu, type MenuItem } from "../lib/menu.svelte";
-  import { PALETTE } from "../lib/palette";
   import { pose } from "../lib/quick";
-  import { app, attempt, chooseVoice, toast, toggleHearSelf, toggleVoice, watchLevels } from "../lib/state.svelte";
+  import { app, attempt, chooseVoice, setQuick, toast, toggleHearSelf, toggleVoice, watchLevels } from "../lib/state.svelte";
+  import { asCopy, blankVoice, face, nameOf } from "../lib/voices";
   import ChainEditor from "../components/ChainEditor.svelte";
   import Grid from "../components/Grid.svelte";
   import Hotkey from "../components/Hotkey.svelte";
@@ -28,7 +28,6 @@
     };
   });
 
-  const nameOf = (voice: Voice) => (voice.custom ? voice.name : maybe(`voice.${voice.id}`, voice.name));
   const aboutOf = (voice: Voice) => (voice.custom ? voice.about : maybe(`voice.${voice.id}.about`, voice.about));
 
   const categories = $derived([...new Set(app.voices.filter((v) => !v.custom).map((v) => v.category))]);
@@ -51,31 +50,8 @@
 
   // Making voices
 
-  const EMPTY: Omit<Voice, "color" | "look"> = {
-    id: "",
-    name: "",
-    category: "Mine",
-    about: "",
-    chain: [],
-    custom: true,
-    changed: false,
-    favorite: false,
-    hotkey: null,
-  };
-  const PARTS = {
-    body: ["blob", "round", "square", "tall", "wide", "spiky", "ghost", "bot", "drop", "cloud", "bean", "hex"],
-    eyes: ["dot", "big", "sleepy", "angry", "cyclops", "visor", "wink", "spiral", "star", "cross", "three", "tired"],
-    mouth: ["smile", "fangs", "flat", "zigzag", "open", "grill", "tongue", "beak", "small", "teeth"],
-    top: ["none", "horns", "antenna", "halo", "headset", "tophat", "crown", "ears", "mohawk", "leaf", "cap", "bolt"],
-  };
-  const any = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)];
-  const face = () => ({
-    look: { body: any(PARTS.body), eyes: any(PARTS.eyes), mouth: any(PARTS.mouth), top: any(PARTS.top) },
-    color: any(PALETTE),
-  });
-
   function create() {
-    draft = { ...EMPTY, ...face(), name: t("lab.untitled") };
+    draft = blankVoice();
     dirty = true;
     attempt(call("set_chain", { chain: [] }));
     if (!app.voice.on) attempt(call("set_voice_on", { on: true }));
@@ -116,17 +92,10 @@
     call("set_effect_enabled", { effect, on }).catch(() => {});
   }
 
-  /** What makes a new voice of one that may exist, with a name of its own. */
-  function asCopy(voice: Voice): Partial<Voice> {
-    const original = app.voices.find((item) => item.id === voice.id);
-    const renamed = !original || voice.name !== original.name;
-    return { id: "", custom: true, changed: false, hotkey: null, name: renamed ? voice.name : t("lab.copyOf", { name: nameOf(original) }) };
-  }
-
   /** The voice as it sounds now, with the quick controls, or only those if no voice is on. */
   async function keepQuick() {
     const base = draft ?? (app.voice.on ? app.currentVoice : null);
-    const voice: Voice = base ? structuredClone($state.snapshot(base) as Voice) : { ...EMPTY, ...face(), name: t("lab.untitled") };
+    const voice: Voice = base ? structuredClone($state.snapshot(base) as Voice) : blankVoice();
     const saved = await attempt(call("keep_quick", { voice: { ...voice, ...asCopy(voice) } }));
     if (!saved) return;
     dirty = false;
@@ -180,7 +149,7 @@
 </script>
 
 <div class="whole">
-<QuickStrip onkeep={keepQuick} />
+<QuickStrip quick={app.quick} onchange={setQuick} onkeep={keepQuick} />
 <div class="page">
   {#if current}
     <aside style:background={current.color}>

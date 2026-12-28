@@ -1,13 +1,21 @@
 <script lang="ts">
-  // Changes your voice in one move, on top of whatever voice is on.
+  // Changes a sound in one move, on top of whatever voice is on: yours, or that of an app.
   import type { Quick } from "../lib/api";
   import { number, t } from "../lib/i18n.svelte";
   import { PALETTE } from "../lib/palette";
   import { controls, isChanged, NEUTRAL } from "../lib/quick";
-  import { app, setQuick } from "../lib/state.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
 
-  let { onkeep }: { /** Saves the voice as it sounds now. */ onkeep: () => void } = $props();
+  let {
+    quick,
+    onchange,
+    onkeep,
+  }: {
+    quick: Quick;
+    onchange: (change: Partial<Quick>) => void;
+    /** Saves the voice as it sounds now. Without it there are only the controls, always open. */
+    onkeep?: () => void;
+  } = $props();
 
   type Slides = "pitch" | "speed" | "size" | "echo";
   type Flips = "reverse" | "invert" | "stutter" | "dizzy";
@@ -30,18 +38,19 @@
   const toTrack = (id: Slides, value: number) => (id === "speed" ? Math.round(Math.log2(value) * 10) : value);
   const fromTrack = (id: Slides, track: number) => (id === "speed" ? Math.round(2 ** (track / 10) * 100) / 100 : track);
 
-  const changed = $derived(controls.filter((control) => isChanged(app.quick, control)));
-  const reset = (control: keyof Quick) => setQuick({ [control]: NEUTRAL[control] });
+  const changed = $derived(controls.filter((control) => isChanged(quick, control)));
+  const reset = (control: keyof Quick) => onchange({ [control]: NEUTRAL[control] });
 
   const STORE = "quick-closed";
-  let open = $state(true);
+  let unfolded = $state(true);
   try {
-    open = localStorage.getItem(STORE) === null;
+    unfolded = localStorage.getItem(STORE) === null;
   } catch {
     // Not remembered, then.
   }
+  const open = $derived(unfolded || !onkeep);
   function fold(next: boolean) {
-    open = next;
+    unfolded = next;
     try {
       if (next) localStorage.removeItem(STORE);
       else localStorage.setItem(STORE, "1");
@@ -53,7 +62,7 @@
   function describe(control: keyof Quick): string {
     const slide = SLIDES.find((item) => item.id === control);
     const name = t(`quick.${control}`);
-    return slide ? `${name} ${slide.show(app.quick[slide.id])}` : name;
+    return slide ? `${name} ${slide.show(quick[slide.id])}` : name;
   }
   const colorOf = (control: keyof Quick) => [...SLIDES, ...FLIPS].find((item) => item.id === control)!.color;
 </script>
@@ -62,17 +71,17 @@
   <button class="act keep" disabled={!changed.length} aria-label={t("quick.keep")} title={t("quick.keep")} onclick={onkeep}>
     <Icon name="plus" size={17} /><span>{t("quick.keep")}</span>
   </button>
-  <button class={["act", { lit: changed.length }]} disabled={!changed.length} aria-label={t("quick.reset")} title={t("quick.reset")} onclick={() => setQuick(NEUTRAL)}>
+  <button class={["act", { lit: changed.length }]} disabled={!changed.length} aria-label={t("quick.reset")} title={t("quick.reset")} onclick={() => onchange(NEUTRAL)}>
     <Icon name="reset" size={17} /><span>{t("quick.reset")}</span>
   </button>
 {/snippet}
 
-<div class={["strip", { closed: !open }]} role="group" aria-label={t("quick.title")}>
+<div class={["strip", { closed: !open, plain: !onkeep }]} role="group" aria-label={t("quick.title")}>
   {#if open}
     {#each SLIDES as { id, icon, color, least, most, step, show } (id)}
-      {const value = $derived(app.quick[id])}
+      {const value = $derived(quick[id])}
       {const track = $derived(toTrack(id, value))}
-      <div class={["slide", { on: isChanged(app.quick, id) }]} style:--color={color} style:--at={(track - least) / (most - least)} style:--zero={-least / (most - least)}>
+      <div class={["slide", { on: isChanged(quick, id) }]} style:--color={color} style:--at={(track - least) / (most - least)} style:--zero={-least / (most - least)}>
         <span class="head"><span class="clip">{t(`quick.${id}`)}</span><b class="num" dir="ltr">{show(value)}</b></span>
         <div class="track">
           <i class="fill"></i>
@@ -86,22 +95,24 @@
             max={most}
             {step}
             value={track}
-            oninput={(event) => setQuick({ [id]: fromTrack(id, event.currentTarget.valueAsNumber) })}
+            oninput={(event) => onchange({ [id]: fromTrack(id, event.currentTarget.valueAsNumber) })}
             ondblclick={() => reset(id)}
           />
         </div>
       </div>
     {/each}
     {#each FLIPS as { id, icon, color } (id)}
-      <button class={["flip", id]} aria-pressed={app.quick[id]} style:--color={color} onclick={() => setQuick({ [id]: !app.quick[id] })}>
+      <button class={["flip", id]} aria-pressed={quick[id]} style:--color={color} onclick={() => onchange({ [id]: !quick[id] })}>
         <span class="icon"><Icon name={icon} size={22} /></span>
         <span class="clip">{t(`quick.${id}`)}</span>
       </button>
     {/each}
-    <div class="actions">
-      {@render actions()}
-      <button class="act fold" aria-expanded="true" aria-label={t("quick.close")} title={t("quick.close")} onclick={() => fold(false)}><Icon name="chevron" /></button>
-    </div>
+    {#if onkeep}
+      <div class="actions">
+        {@render actions()}
+        <button class="act fold" aria-expanded="true" aria-label={t("quick.close")} title={t("quick.close")} onclick={() => fold(false)}><Icon name="chevron" /></button>
+      </div>
+    {/if}
   {:else}
     <button class="opener" aria-expanded="false" onclick={() => fold(true)}>
       <Icon name="wand" /><strong>{t("quick.title")}</strong>
@@ -130,6 +141,12 @@
     padding: 10px 10px 10px 14px;
     border-radius: 22px;
     background: var(--pane);
+  }
+  .strip.plain {
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    background: none;
   }
   .slide {
     flex: 1.9;
@@ -372,6 +389,15 @@
     }
     .flip {
       padding-inline: 2px;
+      font-size: 12px;
+      letter-spacing: -0.015em;
+    }
+    .plain .slide {
+      flex: 1.8;
+      margin-inline-end: 2px;
+    }
+    .plain .head {
+      gap: 3px;
       font-size: 12px;
       letter-spacing: -0.015em;
     }
