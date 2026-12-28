@@ -854,6 +854,8 @@
   }
   .heading .btn {
     align-self: center;
+  }
+  .heading .main {
     margin-inline-start: auto;
   }
   .empty {
