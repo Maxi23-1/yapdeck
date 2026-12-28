@@ -642,7 +642,8 @@ impl Search<'_> {
                 Some(clash(&turned(&bass.notes[1], by), &chords.notes[2]))
             })
             .sum();
-        rub < 0.6 * slot.bars as f32
+        // Most songs have between 0.45 and 0.58 of it between their own bass and chords.
+        rub < 0.58 * slot.bars as f32
     }
 
     /// Brings a second song into a cell in which only one is heard.

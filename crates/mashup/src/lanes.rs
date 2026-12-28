@@ -661,10 +661,11 @@ impl<'a> Lanes<'a> {
 }
 
 /// The tempo of every section. Where the songs come from different tempos, each section goes a little
-/// towards those that are heard most in it, and the last big moment may be a little faster.
+/// towards those that are heard most in it. It slows down into a break, and the last big moment is a
+/// little faster. Songs that can stay as they are do.
 fn pace(stage: &Stage, cast: &Cast, taste: &Taste, cells: &[Cell], spans: &[Span]) -> Vec<f64> {
     /// Less than this is not worth a change.
-    const LEAST: f32 = 0.012;
+    const LEAST: f32 = 0.018;
     let act = |span: &Span| &cast.acts[cells[span.first].slot.act];
     let same = spans
         .windows(2)
@@ -700,16 +701,18 @@ fn pace(stage: &Stage, cast: &Cast, taste: &Taste, cells: &[Cell], spans: &[Span
             }
         }
         let all: f32 = parts.iter().map(|part| part.0).sum::<f32>().max(1.0);
-        let lift = if Some(n) == last && taste.energy > 0.55 {
-            0.025
-        } else {
-            0.0
+        let is_lively = taste.energy > 0.45 && taste.chaos > 0.3;
+        let lift = match span.kind {
+            _ if !is_lively => 0.0,
+            _ if Some(n) == last => 0.03,
+            Kind::Break if n > 0 && span.to - span.from > 24.0 => -0.03,
+            _ => 0.0,
         };
         let cost = |by: f32| {
             let hurts = parts
                 .iter()
                 .map(|(worth, off, sings)| worth * strain(off + by, *sings));
-            hurts.sum::<f32>() / all + 250.0 * (by - lift).powi(2) + 60.0 * (by - now).powi(2)
+            hurts.sum::<f32>() / all + 400.0 * (by - lift).powi(2) + 60.0 * (by - now).powi(2)
         };
         let fits = |by: &f32| {
             let mut offs = parts.iter().map(|part| (part.1 + by).abs());

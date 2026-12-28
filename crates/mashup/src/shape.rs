@@ -463,8 +463,11 @@ fn woven(parts: &[Part], stage: &Stage, cast: &Cast, taste: &Taste) -> Vec<Slot>
             .map(|n| (n + section) % seats.len())
             .filter(|song| *song != begins.music && seats[*song].can_play())
             .find(|song| stage.players[player(*song)].offers[DRUMS]);
+        // If all that the others have is a voice, it cannot be missed for long.
+        let is_bare = other.is_none() && begins.drums == begins.music;
         let is_sung = |bar: usize| match part.sung {
             Sung::Nobody => false,
+            _ if is_bare => true,
             Sung::From(from) => bar >= from,
             Sung::Until(to) => bar < to,
             _ => true,
