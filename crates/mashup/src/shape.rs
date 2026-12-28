@@ -5,6 +5,7 @@ use crate::{
     cast::{Cast, Stage},
     chance::share,
     plan::Kind,
+    study::DRUMS,
     wish::{DropKind, Preset, Taste, Weave},
 };
 
@@ -461,9 +462,12 @@ fn woven(parts: &[Part], stage: &Stage, cast: &Cast, taste: &Taste) -> Vec<Slot>
         let other = (0..seats.len())
             .map(|n| (n + section) % seats.len())
             .filter(|song| *song != begins.music && seats[*song].can_play())
-            .find(|song| stage.players[player(*song)].plays);
+            .find(|song| stage.players[player(*song)].offers[DRUMS]);
+        // If all that the others have is a voice, it cannot be missed for long.
+        let is_bare = other.is_none() && begins.drums == begins.music;
         let is_sung = |bar: usize| match part.sung {
             Sung::Nobody => false,
+            _ if is_bare => true,
             Sung::From(from) => bar >= from,
             Sung::Until(to) => bar < to,
             _ => true,
@@ -518,6 +522,29 @@ pub fn slots(parts: &[Part], stage: &Stage, cast: &Cast, taste: &Taste) -> Vec<S
                 }
             })
             .map(player);
+        // In a medley, the beat of the next song comes in while this one still sings, and that of the
+        // one before stays for a while with the last one.
+        let is_verse = part.kind == Kind::Verse;
+        let is_long = part.bars > 8 || is_verse;
+        let near = match part.who {
+            Who::Scene(at) if taste.preset == Preset::Medley && is_long => {
+                let is_last = at + 1 >= cast.scenes.len();
+                let near = if is_last {
+                    at.checked_sub(1)
+                } else {
+                    Some(at + 1)
+                };
+                near.map(|at| (cast.scenes[at].music, is_last))
+            }
+            _ => None,
+        };
+        let near = near.filter(|(song, _)| {
+            let seat = cast.acts[scene.act].seats[*song];
+            taste.beat.is_none()
+                && *song != scene.music
+                && seat.can_play()
+                && stage.players[seat.player].offers[DRUMS]
+        });
         let mut done = 0;
         while done < part.bars {
             let left = part.bars - done;
@@ -534,6 +561,7 @@ pub fn slots(parts: &[Part], stage: &Stage, cast: &Cast, taste: &Taste) -> Vec<S
                     (left.min(turn), voice)
                 }
             };
+            let helps = near.filter(|(_, is_last)| is_verse || (done < 8) == *is_last);
             slots.push(Slot {
                 kind: part.kind,
                 section,
@@ -541,7 +569,7 @@ pub fn slots(parts: &[Part], stage: &Stage, cast: &Cast, taste: &Taste) -> Vec<S
                 act: scene.act,
                 voice,
                 music: player(scene.music),
-                drums: player(scene.drums),
+                drums: player(helps.map_or(scene.drums, |near| near.0)),
                 spare: None,
             });
             done += bars;

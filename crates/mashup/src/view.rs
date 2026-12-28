@@ -46,6 +46,7 @@ pub struct View<'a> {
     pub hook: Vec<f32>,
     pub has_drums: Vec<bool>,
     pub has_bass: Vec<bool>,
+    pub has_chords: Vec<bool>,
     /// How much the chords and melodies of each bar move, against the rest of the song, 0 to 1.
     pub busy: Vec<f32>,
     /// Whether the music stops for a moment.
@@ -179,12 +180,18 @@ impl<'a> View<'a> {
             hook: Vec::new(),
             has_drums: Vec::new(),
             has_bass: Vec::new(),
+            has_chords: Vec::new(),
             busy: Vec::new(),
             stops: Vec::new(),
             since: Vec::new(),
             entries: Vec::new(),
             exits: Vec::new(),
-            loud: details.music,
+            // Where there is hardly anything but a voice, what is left of the music stays quiet.
+            loud: if details.split {
+                details.music.max(lufs(details.voice_top) - 12.0)
+            } else {
+                details.music
+            },
             bars,
         };
         let moves: Vec<f32> = ticks
@@ -265,19 +272,57 @@ impl<'a> View<'a> {
         lufs(sum / bars.len().max(1) as f32)
     }
 
+    /// How strong a part is in some of its bars, 1 for as loud as all the music of the song.
+    pub fn weight(&self, part: usize, from: usize, bars: usize) -> f32 {
+        let level = self.loudness(from..from + bars, &[part]);
+        10f32.powf((level - self.loud) / 10.0)
+    }
+
+    /// Share of some bars in which a part can be heard.
+    pub fn there(&self, part: usize, from: usize, bars: usize) -> f32 {
+        let count = (from..(from + bars).min(self.len()))
+            .filter(|bar| match part {
+                DRUMS => self.has_drums[*bar],
+                BASS => self.has_bass[*bar],
+                REST => self.has_chords[*bar],
+                _ => self.sings && self.bars[*bar].sung > 0.2,
+            })
+            .count();
+        count as f32 / bars.max(1) as f32
+    }
+
+    /// Whether a part goes on for four bars anywhere, so that it can be lent to another song.
+    pub fn offers(&self, part: usize) -> bool {
+        (0..self.len().saturating_sub(3)).any(|at| self.there(part, at, 4) == 1.0)
+    }
+
     fn rate(&mut self) {
         let bars = &self.bars;
         let near = |at: usize, value: &dyn Fn(&Bar) -> f32| {
             let around = &bars[at.saturating_sub(1)..(at + 2).min(bars.len())];
             around.iter().map(value).sum::<f32>() / around.len() as f32
         };
-        let level = |part: usize| -> Vec<bool> {
-            let top = high(bars.iter().map(|bar| bar.loud[part]), 0.9);
-            let floor = (top * 0.05).max(3e-6);
-            bars.iter().map(|bar| bar.loud[part] > floor).collect()
+        // What is left in an empty part after a song was taken apart must not pass for music.
+        let traces = 10f32.powf((self.loud + 0.691) / 10.0) * 0.004;
+        let level = |value: &dyn Fn(&Bar) -> f32| -> Vec<bool> {
+            let top = high(bars.iter().map(value), 0.9);
+            let floor = (top * 0.05).max(3e-6).max(traces);
+            bars.iter().map(|bar| value(bar) > floor).collect()
         };
-        self.has_drums = level(DRUMS);
-        self.has_bass = level(BASS);
+        if self.details.split {
+            self.has_drums = level(&|bar| bar.loud[DRUMS]);
+            self.has_bass = level(&|bar| bar.loud[BASS]);
+        } else {
+            // In a whole song, drums are what hits, and a bass is whatever is deep.
+            let hits: Vec<f32> = bars
+                .iter()
+                .map(|bar| bar.hits.iter().flatten().sum::<f32>())
+                .collect();
+            let least = high(hits.iter().copied(), 0.9) * 0.4;
+            self.has_drums = hits.iter().map(|x| *x > least.max(1e-6)).collect();
+            self.has_bass = level(&|bar| bar.band[REST][0]);
+        }
+        self.has_chords = level(&|bar| bar.loud[REST]);
         let all: Vec<f32> = (0..bars.len())
             .map(|at| db(near(at, &|bar| bar.loud.iter().sum())))
             .collect();

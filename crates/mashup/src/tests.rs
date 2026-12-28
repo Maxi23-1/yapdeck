@@ -44,6 +44,13 @@ const FIRST: f64 = 0.31;
 /// A song with known beats: 8 bars without a voice, then two bars sung and half a bar of rest.
 /// The loudest part is in the middle.
 fn song(store: &Store, name: &str, bpm: f64, tonic: i32, sings: bool, split: bool) -> Source {
+    made_of(store, name, bpm, tonic, [sings, true, true, true], split)
+}
+
+/// The same with only some of its parts. Of the others there is as little left as when a real song
+/// is taken apart.
+fn made_of(store: &Store, name: &str, bpm: f64, tonic: i32, has: [bool; 4], split: bool) -> Source {
+    let sings = has[0];
     let beat = 60.0 / bpm;
     let seconds = FIRST + BARS as f64 * 4.0 * beat + 0.5;
     let count = (seconds * 48_000.0) as usize;
@@ -94,6 +101,11 @@ fn song(store: &Store, name: &str, bpm: f64, tonic: i32, sings: bool, split: boo
                 .map(|k| wave(hertz(note) * k as f32) / k as f32)
                 .sum();
             parts[0][n] = [voice * 0.24 * hold * big; 2];
+        }
+    }
+    for (part, _) in parts.iter_mut().zip(has).filter(|(_, has)| !has) {
+        for frame in part.iter_mut() {
+            *frame = frame.map(|x| x * 0.004);
         }
     }
     let whole: Vec<Frame> = (0..count)
@@ -489,7 +501,18 @@ fn songs_are_woven_into_each_other() {
             let what = format!("{bpm} {preset:?} {weave:?}");
             let made = plan(&sources, &wish, |_| true).unwrap();
             check(&made, &what);
-            assert_eq!(made.tempo.len(), 1, "{what}: {:?}", made.tempo);
+            // It may breathe a little, but never so much that anybody stumbles.
+            let bpms = || made.tempo.iter().map(|step| step.1);
+            let (least, most) = (bpms().fold(f64::MAX, f64::min), bpms().fold(0.0, f64::max));
+            assert!(most < least * 1.1, "{what}: {:?}", made.tempo);
+            assert!(
+                made.tempo
+                    .windows(2)
+                    .all(|x| (x[1].1 / x[0].1).ln().abs() < 0.03),
+                "{what}: {:?}",
+                made.tempo
+            );
+            let pulse = made.pulse();
             let turns: Vec<&Turn> = made.sections.iter().flat_map(|part| &part.turns).collect();
             let mut alone = 0.0;
             for turn in &turns {
@@ -498,7 +521,7 @@ fn songs_are_woven_into_each_other() {
                 if !(is_there(0) && is_there(1)) {
                     alone += turn.to - turn.from;
                 }
-                let bars = (turn.to - turn.from) * made.bpm / 240.0;
+                let bars = (pulse.beat(turn.to) - pulse.beat(turn.from)) / 4.0;
                 assert!(bars < 12.1, "{what}: {bars} bars of {turn:?}");
             }
             assert!(alone < 0.12 * made.duration, "{what}: {alone} s: {turns:?}");
@@ -526,6 +549,118 @@ fn songs_are_woven_into_each_other() {
         ..Wish::default()
     };
     check(&plan(&sources, &wish, |_| true).unwrap(), "parts");
+}
+
+/// Beats of the stretches in which only one song is heard for long, by what is known about its
+/// parts and not by what the plan says.
+fn alone(sources: &[Source], wish: &Wish, plan: &Plan) -> Vec<(f64, f64)> {
+    let details = sources
+        .iter()
+        .map(|x| x.study(&|_| true).unwrap())
+        .collect();
+    let taste = wish.taste(sources.len());
+    let mut stage = cast::Stage::new(sources, details, &taste);
+    for lane in &plan.lanes {
+        stage.player(lane.song, lane.times);
+    }
+    ear::listen(&stage, plan, true).lonely
+}
+
+#[test]
+fn no_song_is_ever_alone_for_long() {
+    let folder = Folder::new("alone");
+    let store = folder.store();
+    let all = [true; 4];
+    // As far apart as two songs can be, one without drums and a bass, one that has only chords, and
+    // one of which there is nothing but a voice.
+    let others = [
+        ("far", 85.0, all),
+        ("piano", 112.0, [true, false, false, true]),
+        ("pad", 126.0, [false, false, false, true]),
+        ("voice", 118.0, [true, false, false, false]),
+    ];
+    let presets = [
+        (Preset::Auto, None),
+        (Preset::Vocal, None),
+        (Preset::Festival, None),
+        (Preset::Auto, Some(Weave::Parts)),
+    ];
+    let first = |name: &str| song(&store, name, 120.0, 0, true, true);
+    for (name, bpm, has) in others {
+        let other = made_of(&store, name, bpm, 5, has, true);
+        let sources = [first(&format!("first-{name}")), other];
+        for (preset, weave) in presets {
+            let wish = Wish {
+                preset,
+                weave,
+                ..Wish::default()
+            };
+            let what = format!("{name} {preset:?} {weave:?}");
+            let made = plan(&sources, &wish, |_| true).unwrap();
+            check(&made, &what);
+            assert_eq!(made.used, [0, 1], "{what}");
+            let alone = alone(&sources, &wish, &made);
+            assert!(alone.is_empty(), "{what}: {alone:?} {:?}", made.sections);
+            // Over the whole length, not only at the ends.
+            let end = made.pulse().beat(made.duration);
+            for song in [0, 1] {
+                for third in 0..3 {
+                    let from = end * f64::from(third) / 3.0;
+                    let is_there =
+                        |clip: &Clip| clip.at < from + end / 3.0 && clip.at + clip.beats > from;
+                    let mut lanes = made.lanes.iter().filter(|lane| lane.song == song);
+                    assert!(
+                        lanes.any(|lane| lane.clips.iter().any(is_there)),
+                        "{what}: {song} is missing from {from}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn four_songs_that_have_nothing_in_common_are_all_heard() {
+    let folder = Folder::new("four");
+    let store = folder.store();
+    let sources = [
+        song(&store, "a", 128.0, 0, true, true),
+        song(&store, "b", 92.0, 6, true, true),
+        made_of(&store, "c", 110.0, 3, [false, false, false, true], true),
+        made_of(&store, "d", 75.0, 8, [true, true, false, true], true),
+    ];
+    for preset in [Preset::Auto, Preset::Party] {
+        let wish = Wish {
+            preset,
+            ..Wish::default()
+        };
+        let made = plan(&sources, &wish, |_| true).unwrap();
+        check(&made, &format!("{preset:?}"));
+        assert!(made.used.len() >= 3, "{preset:?}: {:?}", made.used);
+        let alone = alone(&sources, &wish, &made);
+        assert!(alone.is_empty(), "{preset:?}: {alone:?}");
+    }
+}
+
+#[test]
+fn songs_of_a_medley_overlap() {
+    let friends = friends();
+    let wish = Wish {
+        preset: Preset::Medley,
+        ..Wish::default()
+    };
+    let made = plan(&friends.songs[..3], &wish, |_| true).unwrap();
+    check(&made, "medley");
+    let turns = made.sections.iter().flat_map(|section| &section.turns);
+    let both = turns.filter(|turn| {
+        let songs = [turn.voice, turn.drums, turn.bass, turn.music];
+        let mut songs: Vec<usize> = songs.into_iter().flatten().collect();
+        songs.sort_unstable();
+        songs.dedup();
+        songs.len() > 1
+    });
+    let both: f64 = both.map(|turn| turn.to - turn.from).sum();
+    assert!(both > 0.3 * made.duration, "{both} of {} s", made.duration);
 }
 
 #[test]
@@ -575,6 +710,13 @@ fn songs_that_were_not_split_take_turns() {
     };
     let made = plan(&sources[..2], &wish, |_| true).unwrap();
     assert!(made.warnings.contains(&Warning::NoParts));
+    // One of them carries the other one nearly all the time.
+    let turns = made.sections.iter().flat_map(|section| &section.turns);
+    let both: f64 = turns
+        .filter(|turn| turn.bass != turn.music)
+        .map(|turn| turn.to - turn.from)
+        .sum();
+    assert!(both > 0.6 * made.duration, "{both} of {} s", made.duration);
     let rendered = render(&sources[..2], &made, &store, "mix", |_| true).unwrap();
     assert!(
         rendered.peak <= -1.9 && rendered.loudness > -15.0,

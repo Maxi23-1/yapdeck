@@ -21,8 +21,27 @@ pub struct Heard {
     pub strain: f32,
     /// How much of the time two songs or more are heard at once, 0 to 1.
     pub mixed: f32,
+    /// Stretches in beats in which only one song is heard for longer than [`ALONE`] bars.
+    pub lonely: Vec<(f64, f64)>,
     /// The clash in each beat, and how much is sung there.
     beats: Vec<(f32, f32)>,
+}
+
+/// Bars after which one song on its own begins to sound as if there was no other.
+pub const ALONE: usize = 8;
+/// Share of everything that is heard which a song needs to be noticed.
+const NOTICED: f32 = 0.05;
+
+/// The longest runs of bars for which something is true, with the first and the one after the last.
+fn runs(count: usize, is: impl Fn(usize) -> bool) -> Vec<(usize, usize)> {
+    let mut runs: Vec<(usize, usize)> = Vec::new();
+    for bar in (0..count).filter(|bar| is(*bar)) {
+        match runs.last_mut() {
+            Some(run) if run.1 == bar => run.1 = bar + 1,
+            _ => runs.push((bar, bar + 1)),
+        }
+    }
+    runs
 }
 
 /// More than this is heard as wrong.
@@ -56,7 +75,7 @@ struct Track<'a> {
     high: Reader<'a>,
 }
 
-pub fn listen(stage: &Stage, plan: &Plan, woven: bool) -> Heard {
+pub fn listen(stage: &Stage, plan: &Plan, together: bool) -> Heard {
     let pulse = plan.pulse();
     let end = plan.sections.last();
     let end = end.map_or(0.0, |last| pulse.beat(last.to));
@@ -79,10 +98,18 @@ pub fn listen(stage: &Stage, plan: &Plan, woven: bool) -> Heard {
     let (mut hidden, mut sung) = (0.0f32, 0.0f32);
     let (mut heard, mut stretched) = (1e-6f32, 0.0f32);
     // How much there is of each song in every bar.
-    let mut parts = vec![[0.0f32; MOST_SONGS]; halves / 8 + 1];
+    let mut parts = vec![[0.0f32; MOST_SONGS]; (halves / 8).max(1)];
+    let last_bar = parts.len() - 1;
+    // The same with those that only answer, and which parts of whom there are.
+    let mut with_guests = parts.clone();
+    let mut roles = vec![[[0.0f32; 4]; MOST_SONGS]; parts.len()];
+    // How often two songs play their bass at once.
+    let mut mud = 0.0f32;
     for half in 0..halves {
         let beat = half as f64 / 2.0 + 0.25;
+        let bar = (half / 8).min(last_bar);
         let (mut all, mut voice, mut under) = (0.0f32, 0.0f32, 0.0f32);
+        let mut deep = [0.0f32; MOST_SONGS];
         let (mut notes, mut chords) = ([0.0f32; 12], [0.0f32; 12]);
         for (n, lane) in plan.lanes.iter().enumerate() {
             let clips = &lane.clips;
@@ -124,8 +151,13 @@ pub fn listen(stage: &Stage, plan: &Plan, woven: bool) -> Heard {
                 .sum();
             let power = tick.loud[part] * gain * kept / whole;
             all += power;
+            with_guests[bar][lane.song] += power;
             if !lane.guest {
-                parts[half / 8][lane.song] += power;
+                parts[bar][lane.song] += power;
+                roles[bar][lane.song][part] += power;
+            }
+            if passes(0) && part != VOICE && part != DRUMS {
+                deep[lane.song] += tick.band[part][0] * gain;
             }
             let presence = if passes(2) {
                 tick.band[part][2] * gain
@@ -162,6 +194,10 @@ pub fn listen(stage: &Stage, plan: &Plan, woven: bool) -> Heard {
             }
         }
         loud.push(all);
+        let most = deep.iter().copied().fold(0.0, f32::max);
+        if most > 0.05 * all && deep.iter().filter(|x| **x > 0.25 * most).count() > 1 {
+            mud += 1.0 / halves as f32;
+        }
         let size: f32 = notes.iter().sum();
         if voice > 1e-7 && size > 0.0 && chords.iter().any(|x| *x > 0.0) {
             let rub = clash(&notes, &chords);
@@ -218,7 +254,7 @@ pub fn listen(stage: &Stage, plan: &Plan, woven: bool) -> Heard {
     let mut mixed = 0.0;
     for bar in &parts {
         let all: f32 = bar.iter().sum();
-        let there = bar.map(|part| part > 0.05 * all);
+        let there = bar.map(|part| part > NOTICED * all);
         for (bars, there) in bars.iter_mut().zip(there) {
             *bars += f32::from(u8::from(there)) / parts.len() as f32;
         }
@@ -230,6 +266,53 @@ pub fn listen(stage: &Stage, plan: &Plan, woven: bool) -> Heard {
         .iter()
         .fold(1.0f32, |least, bars| least.min(bars / fair));
     let missing = (plan.songs.len() - plan.used.len()) as f32;
+    let count = parts.len();
+    let songs = |bar: usize| {
+        let all: f32 = parts[bar].iter().sum();
+        parts[bar].iter().filter(|x| **x > NOTICED * all).count()
+    };
+    let lonely: Vec<(usize, usize)> = runs(count, |bar| songs(bar) < 2)
+        .into_iter()
+        .filter(|run| run.1 - run.0 > ALONE)
+        .collect();
+    // Nobody should be away for so long that they are forgotten.
+    let away = |song: usize| {
+        let is_away = |bar: usize| {
+            let all: f32 = with_guests[bar].iter().sum();
+            with_guests[bar][song] <= NOTICED * all
+        };
+        let longest = runs(count, is_away).into_iter().map(|run| run.1 - run.0);
+        longest.max().unwrap_or(0) as f32 / count as f32
+    };
+    let away = plan.used.iter().map(|song| away(*song)).fold(0.0, f32::max);
+    // Which parts of which song there are, one bit for each.
+    let texture: Vec<u32> = roles
+        .iter()
+        .map(|songs| {
+            let all: f32 = songs.iter().flatten().sum();
+            let bits = songs.iter().flatten().enumerate();
+            bits.filter(|(_, x)| **x > 0.02 * all)
+                .map(|(n, _)| 1u32 << n)
+                .sum::<u32>()
+        })
+        .collect();
+    // Bars in which nothing has changed for long, and in which almost everything is of one song.
+    let over = |runs: Vec<(usize, usize)>, most: usize| {
+        let bars = runs.iter().map(|run| (run.1 - run.0).saturating_sub(most));
+        bars.sum::<usize>() as f32 / count as f32
+    };
+    let same_bar = |bar: usize| bar > 0 && texture[bar] == texture[bar - 1];
+    let dull = over(runs(count, same_bar), 15);
+    let lopsided = (0..plan.songs.len())
+        .map(|song| {
+            let is_his = |bar: usize| {
+                let own = ((texture[bar] >> (4 * song)) & 15).count_ones();
+                own >= 3 && own * 4 >= texture[bar].count_ones() * 3
+            };
+            over(runs(count, is_his), ALONE)
+        })
+        .sum::<f32>();
+    let changes = (1..count).filter(|bar| !same_bar(*bar)).count() as f32 / count as f32;
     let score = -0.8 * (rub - 0.52).max(0.0)
         - 0.6 * sour
         - 0.15 * hidden / sung.max(1.0)
@@ -237,14 +320,23 @@ pub fn listen(stage: &Stage, plan: &Plan, woven: bool) -> Heard {
         - 0.18 * strain
         - 0.015 * weak / hits
         - 0.02 * same
-        + if woven { 0.7 } else { 0.25 } * mixed
+        + if together { 0.7 } else { 0.4 } * mixed
         + 0.2 * least
-        - 0.15 * missing;
+        - 0.15 * missing
+        - if together { 0.3 * lopsided } else { 0.0 }
+        - 0.3 * dull
+        - 0.3 * mud
+        - 0.3 * (away - 0.4).max(0.0)
+        + 0.15 * changes.min(0.35);
     Heard {
         score,
         clash: rub,
         strain,
         mixed,
+        lonely: lonely
+            .into_iter()
+            .map(|(from, to)| (from as f64 * 4.0, to as f64 * 4.0))
+            .collect(),
         beats,
     }
 }

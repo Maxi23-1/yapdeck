@@ -7,6 +7,7 @@
 mod arrange;
 mod cast;
 mod chance;
+mod cook;
 mod dress;
 mod ear;
 mod effects;
@@ -45,6 +46,9 @@ use std::{
 use yapdeck_studio::Pcm;
 
 pub type Frame = [f32; 2];
+
+/// Goes up whenever [`Details`] would come out differently, so that kept ones are made again.
+pub const DETAILS: u32 = 3;
 
 const RATE: f32 = 48_000.0;
 

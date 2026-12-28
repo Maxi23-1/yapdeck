@@ -3,10 +3,12 @@
 use crate::{
     cast::{Cast, Stage},
     chance::noise,
-    fit::{groove, Harmony},
+    fit::{clash, groove, turned, Harmony},
+    lanes::has_drums,
     plan::Kind,
-    study::{db, REST},
+    study::{db, BASS, DRUMS, REST},
     view::View,
+    MOST_SONGS,
 };
 use std::collections::HashMap;
 
@@ -46,11 +48,68 @@ pub struct Cell {
     /// First bar of the drums in theirs.
     pub drums: usize,
     pub backing: Backing,
+    /// Whether the bass comes along with the drums, because the music has none there.
+    pub lent: bool,
     /// How well it fits, 0 to about 1.
     pub fit: f32,
     pub harmony: f32,
     /// What chance adds, so that every version is another one.
     luck: f32,
+}
+
+/// Which player and bar a part of the music comes from in a cell, if it plays.
+pub fn source(stage: &Stage, cell: &Cell, part: usize) -> Option<(usize, usize)> {
+    let slot = &cell.slot;
+    if !has_drums(slot.kind) && part != REST {
+        return None;
+    }
+    // The melody that takes the place of a voice needs the room.
+    let instrumental = slot
+        .voice
+        .is_some_and(|voice| !stage.players[voice].view.sings);
+    match (cell.backing, part) {
+        (_, DRUMS) => Some((slot.drums, cell.drums)),
+        (Backing::Full, BASS) if cell.lent => Some((slot.drums, cell.drums)),
+        // It plays on its own, with everything it has.
+        (Backing::Full, REST) if instrumental && slot.voice == Some(slot.music) => None,
+        (backing, REST) if instrumental && (has_drums(slot.kind) || backing == Backing::Own) => {
+            None
+        }
+        (Backing::Own, _) => slot.voice.map(|voice| (voice, cell.voice)),
+        (Backing::Bass, REST) => None,
+        _ => Some((slot.music, cell.music)),
+    }
+}
+
+/// How much is heard of each song in a cell, 1 for all the music of a song.
+pub fn weights(stage: &Stage, cell: &Cell) -> [f32; MOST_SONGS] {
+    /// What a voice is worth, which is always put in front of the music.
+    const SUNG: f32 = 0.8;
+    let mut weights = [0.0; MOST_SONGS];
+    let bars = cell.slot.bars;
+    for part in [DRUMS, BASS, REST] {
+        if let Some((player, bar)) = source(stage, cell, part) {
+            let player = &stage.players[player];
+            if player.view.there(part, bar, bars) > 0.2 {
+                weights[player.song] += player.view.weight(part, bar, bars);
+            }
+        }
+    }
+    if let Some(voice) = cell.slot.voice {
+        let player = &stage.players[voice];
+        let part = player.view.lead();
+        weights[player.song] += SUNG * player.view.there(part, cell.voice, bars);
+    }
+    weights
+}
+
+/// Whether at least two songs can be made out in a cell.
+fn is_mixed(stage: &Stage, cell: &Cell) -> bool {
+    /// Share of everything that a song needs to be noticed.
+    const LEAST: f32 = 0.1;
+    let weights = weights(stage, cell);
+    let all: f32 = weights.iter().sum();
+    weights.iter().filter(|x| **x > LEAST * all).count() > 1
 }
 
 /// A bar that a drop was made of: whether it is the voice, its song and its place there.
@@ -66,6 +125,10 @@ pub struct Search<'a> {
     pub energy: f32,
     /// No song is ever alone.
     pub woven: bool,
+    /// Whether every few bars have to be made of two songs at least.
+    pub mixed: bool,
+    /// Whether somebody else may give the beat.
+    pub lends: bool,
     /// What the drops of earlier versions began with.
     pub avoid: &'a [Moment],
     /// Voice and music that did not sound good together after all: player and bar of each.
@@ -164,7 +227,14 @@ impl Search<'_> {
             Kind::Intro => 0.5 * drums + 0.3 * chords() + 0.2 * (1.0 - late),
             Kind::Outro => 0.6 * drums + 0.2 * chords() + 0.2 * late,
         };
-        fit - busy
+        // Whoever was chosen for the music has to be heard.
+        let empty = if self.mixed {
+            let tones = [BASS, REST].map(|part| view.there(part, at, slot.bars));
+            0.4 * (0.5 - tones[0].max(tones[1])).max(0.0)
+        } else {
+            0.0
+        };
+        fit - busy - empty
     }
 
     /// What nothing else can make up for: holes, and big moments without their drums.
@@ -241,6 +311,7 @@ impl Search<'_> {
                 music: *at,
                 drums: *at,
                 backing: Backing::Full,
+                lent: false,
                 fit: fit - flaw,
                 luck: luck(0, *at),
                 harmony: 1.0,
@@ -260,6 +331,7 @@ impl Search<'_> {
             music: *at,
             drums: *at,
             backing: Backing::Full,
+            lent: false,
             fit: fit - flaw - 0.6,
             harmony: 1.0,
             luck: 0.0,
@@ -312,10 +384,15 @@ impl Search<'_> {
                     let chords = matches!(slot.kind, Kind::Break | Kind::Tease);
                     let possible = match backing {
                         Backing::Full => true,
-                        Backing::Bass => !chords && voice.sings,
+                        Backing::Bass => {
+                            let bass = music.there(BASS, *from, slot.bars);
+                            !chords && voice.sings && (bass > 0.4 || !self.mixed)
+                        }
                         // Something of another song has to stay.
-                        Backing::Own if self.woven => {
-                            singer != slot.music && singer != slot.drums && !chords
+                        Backing::Own if self.mixed => {
+                            let drums = slot.drums != slot.music
+                                || music.there(DRUMS, *from, slot.bars) > 0.7;
+                            singer != slot.music && singer != slot.drums && !chords && drums
                         }
                         Backing::Own => singer != slot.music,
                     };
@@ -341,6 +418,7 @@ impl Search<'_> {
                         music: *from,
                         drums: *from,
                         backing,
+                        lent: false,
                         fit,
                         harmony,
                         luck: luck(at, *from),
@@ -530,43 +608,162 @@ impl Search<'_> {
             }
         }
         self.lend_drums(&mut cells);
+        if self.mixed {
+            for n in 0..cells.len() {
+                self.mend(&mut cells, n);
+            }
+        }
+        for cell in &mut cells {
+            cell.lent = self.lends_bass(cell);
+        }
         Some((cells, best.score / total))
+    }
+
+    /// Whether the bass of whoever gives the beat has to help out, and goes with the chords.
+    fn lends_bass(&self, cell: &Cell) -> bool {
+        let slot = &cell.slot;
+        if slot.drums == slot.music || cell.backing != Backing::Full {
+            return false;
+        }
+        let (music, drums) = (self.view(slot.music), self.view(slot.drums));
+        if music.there(BASS, cell.music, slot.bars) > 0.3
+            || drums.there(BASS, cell.drums, slot.bars) < 0.7
+        {
+            return false;
+        }
+        // The bass that belongs to the voice goes where the voice goes.
+        if slot.voice == Some(slot.drums) && cell.voice == cell.drums {
+            return true;
+        }
+        let shift = |player: usize| self.cast.shifts[self.stage.players[player].song];
+        let by = shift(slot.drums) - shift(slot.music);
+        let rub: f32 = (0..slot.bars)
+            .filter_map(|n| {
+                let bass = drums.bars.get(cell.drums + n)?;
+                let chords = music.bars.get(cell.music + n)?;
+                Some(clash(&turned(&bass.notes[1], by), &chords.notes[2]))
+            })
+            .sum();
+        // Most songs have between 0.45 and 0.58 of it between their own bass and chords.
+        rub < 0.58 * slot.bars as f32
+    }
+
+    /// Brings a second song into a cell in which only one is heard.
+    fn mend(&self, cells: &mut [Cell], n: usize) {
+        let cell = cells[n];
+        if is_mixed(self.stage, &cell) {
+            return;
+        }
+        let weights = weights(self.stage, &cell);
+        let song = |player: usize| self.stage.players[player].song;
+        let strongest = (0..MOST_SONGS).max_by(|a, b| weights[*a].total_cmp(&weights[*b]));
+        let seats = &self.cast.acts[cell.slot.act].seats;
+        let others = || {
+            seats
+                .iter()
+                .filter(|seat| Some(song(seat.player)) != strongest)
+        };
+        let mut ways: Vec<Cell> = Vec::new();
+        if self.lends && has_drums(cell.slot.kind) {
+            // Another beat is the least that can be done, and always fits.
+            for seat in others().filter(|seat| self.stage.players[seat.player].offers[DRUMS]) {
+                let mut way = cell;
+                way.slot.drums = seat.player;
+                let last = n.checked_sub(1).map(|n| cells[n]);
+                if let Some(at) = self.beat(&way, last) {
+                    way.drums = at;
+                    ways.push(way);
+                }
+            }
+        }
+        if !ways.iter().any(|way| is_mixed(self.stage, way)) {
+            let last = n.checked_sub(1).map(|n| cells[n]);
+            let has_tones = |player: usize| self.stage.players[player].has_tones();
+            for seat in others().filter(|seat| seat.can_play() && has_tones(seat.player)) {
+                let mut way = cell;
+                way.slot.music = seat.player;
+                way.backing = Backing::Full;
+                if let Some((at, harmony)) = self.chords(&way, last) {
+                    way.music = at;
+                    way.harmony = harmony;
+                    ways.push(way);
+                }
+            }
+        }
+        let better = |way: &Cell| (is_mixed(self.stage, way), way.harmony);
+        let best = ways.into_iter().max_by(|a, b| {
+            let (a, b) = (better(a), better(b));
+            a.0.cmp(&b.0).then(a.1.total_cmp(&b.1))
+        });
+        if let Some(best) = best.filter(|way| is_mixed(self.stage, way)) {
+            cells[n] = best;
+        }
+    }
+
+    /// The bars of the music of a cell that suit it best, and how well they go with its voice.
+    fn chords(&self, cell: &Cell, last: Option<Cell>) -> Option<(usize, f32)> {
+        let slot = cell.slot;
+        let music = self.view(slot.music);
+        let over = slot.voice.and_then(|voice| self.harmony(voice, slot.music));
+        let last = last.filter(|last| last.slot.music == slot.music);
+        let harmony = |at: usize| over.map_or(0.5, |over| over.score(cell.voice, at, slot.bars));
+        let score = |at: usize| {
+            let goes_on = last.is_some_and(|last| last.music + last.slot.bars == at);
+            let tones = [BASS, REST].map(|part| music.there(part, at, slot.bars));
+            harmony(at)
+                + 0.5 * tones[0].max(tones[1])
+                + 0.3 * self.music_fit(slot, at)
+                + if goes_on { 0.2 } else { 0.0 }
+        };
+        (0..music.len().saturating_sub(slot.bars - 1))
+            .filter(|at| music.since[*at] % 4 == 0)
+            .map(|at| (score(at), at))
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, at)| (at, harmony(at)))
     }
 
     /// Finds bars for the drums that come from another song than the chords.
     fn lend_drums(&self, cells: &mut [Cell]) {
         for n in 0..cells.len() {
-            let cell = cells[n];
-            let slot = cell.slot;
+            let slot = cells[n].slot;
             if slot.drums == slot.music {
                 continue;
             }
-            let drums = self.view(slot.drums);
             let last = n.checked_sub(1).map(|n| cells[n]);
-            let last = last.filter(|last| last.slot.drums == slot.drums);
-            let score = |at: usize| {
-                let energy = mean(&drums.energy, at, slot.bars);
-                let wanted = match slot.kind {
-                    Kind::Drop | Kind::Final => 1.0,
-                    Kind::Chorus | Kind::Build => 0.8,
-                    _ => 0.6,
-                };
-                let goes_on = last.is_some_and(|last| last.drums + last.slot.bars == at);
-                let has = share(&drums.has_drums, at, slot.bars);
-                let stops = share(&drums.stops, at, slot.bars);
-                let groove = groove(drums, at, self.view(slot.music), cell.music, slot.bars);
-                has - 0.5 * stops - 0.6 * (energy - wanted).abs()
-                    + 0.3 * groove
-                    + if goes_on { 0.25 } else { 0.0 }
-            };
-            let best = (0..drums.len().saturating_sub(slot.bars - 1))
-                .filter(|at| drums.since[*at] % 4 == 0)
-                .map(|at| (score(at), at))
-                .max_by(|a, b| a.0.total_cmp(&b.0));
-            match best {
-                Some((_, at)) => cells[n].drums = at,
+            match self.beat(&cells[n], last) {
+                Some(at) => cells[n].drums = at,
                 None => cells[n].slot.drums = slot.music,
             }
         }
+    }
+
+    /// The bars of the song that gives the beat which suit a cell best.
+    fn beat(&self, cell: &Cell, last: Option<Cell>) -> Option<usize> {
+        let slot = cell.slot;
+        let drums = self.view(slot.drums);
+        let last = last.filter(|last| last.slot.drums == slot.drums);
+        let score = |at: usize| {
+            let energy = mean(&drums.energy, at, slot.bars);
+            let wanted = match slot.kind {
+                Kind::Drop | Kind::Final => 1.0,
+                Kind::Chorus | Kind::Build => 0.8,
+                _ => 0.6,
+            };
+            let goes_on = last.is_some_and(|last| last.drums + last.slot.bars == at);
+            // A singer who brings the drums along sings over those that belong there.
+            let belongs = slot.voice == Some(slot.drums) && cell.voice == at;
+            let has = share(&drums.has_drums, at, slot.bars);
+            let stops = share(&drums.stops, at, slot.bars);
+            let groove = groove(drums, at, self.view(slot.music), cell.music, slot.bars);
+            has - 0.5 * stops - 0.6 * (energy - wanted).abs()
+                + 0.3 * groove
+                + if goes_on { 0.25 } else { 0.0 }
+                + if belongs { 0.2 } else { 0.0 }
+        };
+        (0..drums.len().saturating_sub(slot.bars - 1))
+            .filter(|at| drums.since[*at] % 4 == 0)
+            .map(|at| (score(at), at))
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|x| x.1)
     }
 }

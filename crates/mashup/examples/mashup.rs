@@ -18,7 +18,7 @@ fn load(store: &Store, folder: &Path, name: &str, fresh: bool) -> Result<Source>
     let song = serde_json::from_slice(&fs::read(folder.join(format!("{name}.json")))?)?;
     let pcm = store.get(name).ok_or("not decoded")?;
     let source = Source::new(name.into(), name.into(), song, pcm, store.parts(name));
-    let known = folder.join(format!("{name}.{}.known", yapdeck_mashup::VERSION));
+    let known = folder.join(format!("{name}.{}.known", yapdeck_mashup::DETAILS));
     if !fresh && known.exists() {
         return Ok(source.with_details(serde_json::from_slice(&fs::read(known)?)?));
     }
