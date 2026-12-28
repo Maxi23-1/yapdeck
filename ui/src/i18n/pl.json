@@ -1048,6 +1048,7 @@
   "dj.effects": "Efekty",
   "error.noBeat": "Jedna z piosenek nie ma rytmu do śledzenia. Spróbuj innej.",
   "error.nothingFits": "Te piosenki do siebie nie pasują. Spróbuj innych.",
+  "error.lowMemory": "Komputerowi prawie kończy się pamięć. Zamknij coś dużego i spróbuj ponownie.",
   "dj.count": "Ile piosenek naraz",
   "dj.decks": "Gramofony",
   "dj.disc": "Płyta",

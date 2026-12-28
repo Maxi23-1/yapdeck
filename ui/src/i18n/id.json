@@ -985,6 +985,7 @@
   "dj.effects": "Efek",
   "error.noBeat": "Salah satu lagu tidak punya ketukan untuk diikuti. Coba yang lain.",
   "error.nothingFits": "Lagu-lagu ini tidak cocok satu sama lain. Coba yang lain.",
+  "error.lowMemory": "Memori komputermu hampir habis. Tutup sesuatu yang berat lalu coba lagi.",
   "dj.count": "Berapa lagu sekaligus",
   "dj.decks": "Deck",
   "dj.disc": "Piringan",

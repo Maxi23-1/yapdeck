@@ -1006,6 +1006,7 @@
   "dj.effects": "Effekte",
   "error.noBeat": "Einer der Songs hat keinen Takt, dem man folgen kann. Probier einen anderen.",
   "error.nothingFits": "Diese Songs passen nicht zusammen. Probier andere.",
+  "error.lowMemory": "Dein Computer hat fast keinen Speicher mehr. Mach etwas Großes zu und versuch es nochmal.",
   "dj.count": "Wie viele Songs gleichzeitig",
   "dj.decks": "Decks",
   "dj.disc": "Platte",

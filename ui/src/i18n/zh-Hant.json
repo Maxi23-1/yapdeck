@@ -985,6 +985,7 @@
   "dj.effects": "效果",
   "error.noBeat": "其中一首歌沒有可以跟隨的節拍。換一首試試。",
   "error.nothingFits": "這幾首歌合不起來，換幾首試試吧。",
+  "error.lowMemory": "你的電腦記憶體快用完了。關掉一個佔記憶體大的程式，然後再試一次。",
   "dj.count": "同時播放幾首",
   "dj.decks": "唱盤",
   "dj.disc": "唱片",

@@ -1006,6 +1006,7 @@
   "dj.effects": "Effekter",
   "error.noBeat": "En av låtarna har ingen takt att följa. Prova en annan.",
   "error.nothingFits": "De här låtarna passar inte ihop. Prova andra.",
+  "error.lowMemory": "Datorn har nästan slut på minne. Stäng något stort och försök igen.",
   "dj.count": "Hur många låtar samtidigt",
   "dj.decks": "Spelare",
   "dj.disc": "Skiva",

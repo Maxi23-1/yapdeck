@@ -985,6 +985,7 @@
   "dj.effects": "Hiệu ứng",
   "error.noBeat": "Một trong các bài không có nhịp để theo. Thử bài khác.",
   "error.nothingFits": "Các bài này không hợp nhau. Thử bài khác nhé.",
+  "error.lowMemory": "Bộ nhớ máy tính của bạn sắp hết. Hãy đóng một thứ đang chiếm nhiều dung lượng rồi thử lại.",
   "dj.count": "Bao nhiêu bài cùng lúc",
   "dj.decks": "Deck",
   "dj.disc": "Đĩa",

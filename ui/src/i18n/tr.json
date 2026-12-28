@@ -1006,6 +1006,7 @@
   "dj.effects": "Efektler",
   "error.noBeat": "Şarkılardan birinin takip edecek bir ritmi yok. Başka birini dene.",
   "error.nothingFits": "Bu şarkılar birbirine uymuyor. Başkalarını dene.",
+  "error.lowMemory": "Bilgisayarının belleği neredeyse bitti. Büyük bir şeyi kapat ve tekrar dene.",
   "dj.count": "Aynı anda kaç şarkı",
   "dj.decks": "Pikaplar",
   "dj.disc": "Plak",

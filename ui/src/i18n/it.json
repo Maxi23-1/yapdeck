@@ -1027,6 +1027,7 @@
   "dj.effects": "Effetti",
   "error.noBeat": "Una delle canzoni non ha un ritmo da seguire. Prova con un'altra.",
   "error.nothingFits": "Queste canzoni non vanno insieme. Prova con altre.",
+  "error.lowMemory": "Al tuo computer sta finendo la memoria. Chiudi qualcosa di pesante e riprova.",
   "dj.count": "Quante canzoni insieme",
   "dj.decks": "Piatti",
   "dj.disc": "Disco",

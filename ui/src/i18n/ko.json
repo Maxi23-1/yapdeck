@@ -985,6 +985,7 @@
   "dj.effects": "효과",
   "error.noBeat": "한 노래에는 따라갈 비트가 없어요. 다른 노래를 써 보세요.",
   "error.nothingFits": "이 노래들은 잘 어울리지 않아요. 다른 노래로 해 보세요.",
+  "error.lowMemory": "컴퓨터 메모리가 거의 다 찼어요. 용량이 큰 걸 하나 닫고 다시 시도해 주세요.",
   "dj.count": "한 번에 몇 곡",
   "dj.decks": "덱",
   "dj.disc": "레코드",

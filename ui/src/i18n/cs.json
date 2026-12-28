@@ -1048,6 +1048,7 @@
   "dj.effects": "Efekty",
   "error.noBeat": "Jedna z písniček nemá rytmus, za kterým by se šlo. Zkus jinou.",
   "error.nothingFits": "Tyhle písničky k sobě nesednou. Zkus jiné.",
+  "error.lowMemory": "Počítači skoro došla paměť. Zavři něco velkého a zkus to znovu.",
   "dj.count": "Kolik písniček najednou",
   "dj.decks": "Gramofony",
   "dj.disc": "Deska",

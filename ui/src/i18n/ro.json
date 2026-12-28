@@ -1027,6 +1027,7 @@
   "dj.effects": "Efecte",
   "error.noBeat": "Una dintre melodii nu are un ritm după care să meargă. Încearcă alta.",
   "error.nothingFits": "Melodiile astea nu se potrivesc. Încearcă altele.",
+  "error.lowMemory": "Calculatorului tău aproape că i s-a terminat memoria. Închide ceva mare și încearcă din nou.",
   "dj.count": "Câte melodii deodată",
   "dj.decks": "Platane",
   "dj.disc": "Disc",

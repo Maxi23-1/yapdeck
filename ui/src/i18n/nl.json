@@ -1006,6 +1006,7 @@
   "dj.effects": "Effecten",
   "error.noBeat": "Een van de nummers heeft geen beat om te volgen. Probeer een ander.",
   "error.nothingFits": "Deze nummers passen niet bij elkaar. Probeer andere.",
+  "error.lowMemory": "Je computer heeft bijna geen geheugen meer. Sluit iets zwaars af en probeer het opnieuw.",
   "dj.count": "Hoeveel nummers tegelijk",
   "dj.decks": "Decks",
   "dj.disc": "Plaat",
