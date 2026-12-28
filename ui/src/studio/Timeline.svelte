@@ -122,10 +122,10 @@
   });
   const moving = $derived(!!studio.playing && !studio.playing.paused);
   $effect(() => {
-    if (!moving) shownAt = studio.playing?.position ?? studio.cursor;
+    if (!moving && !studio.recording) shownAt = studio.playing?.position ?? studio.cursor;
   });
   $effect(() => {
-    if (!moving) return;
+    if (!moving || studio.recording) return;
     let shown = studio.report.position;
     return animate((passed) => {
       const { position, at } = studio.report;
@@ -146,23 +146,26 @@
     wasPlaying = now;
   });
 
-  /** Seconds that have been recorded. */
-  let recorded = $state(0);
   $effect(() => {
     const { recording } = studio;
     if (!recording) return;
-    return animate(() => {
-      recorded = (performance.now() - recording.since) / 1000;
-      view.follow(recording.at + recorded, 16);
+    return animate((passed) => {
+      studio.recorded = (performance.now() - recording.since) / 1000;
+      shownAt = recording.at + studio.recorded;
+      view.follow(shownAt, passed);
       return true;
     });
+  });
+  // Paused from somewhere else, it would go on in the wrong place.
+  $effect(() => {
+    if (studio.recording && studio.playing?.paused) studio.stop();
   });
 
   $effect(() => {
     const { range, tracks, carried, recording } = studio;
     const { width, height, scale } = view;
     void [view.from, top, lane];
-    const [look, snapped, node, target, passed, length] = [theme, guide, over, carriedTo, swept, recording ? recorded : 0];
+    const [look, snapped, node, target, passed, length] = [theme, guide, over, carriedTo, swept, recording ? studio.recorded : 0];
     if (!node) return;
     paintSoon(marks, () => {
       const context = prepare(node, width, height);

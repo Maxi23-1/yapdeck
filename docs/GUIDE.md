@@ -158,6 +158,9 @@ sound from the list on the right, a result from one of the services, or files fr
 The **+** next to a sound puts it exactly where the line is, and so does recording your voice. That works while it
 plays too: press **+** again and again, and the sounds land one after the other as the line moves on.
 
+While you record, the rest keeps playing for you, and only for you. **Space** pauses it and brings it back in the
+right place, and the recording goes on either way. Wear headphones, or the song ends up in your recording.
+
 | To | Do this |
 |---|---|
 | Choose a part | Drag over the sound. Drag across several tracks to choose all of them |

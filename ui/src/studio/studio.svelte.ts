@@ -37,6 +37,11 @@ export type Panel = "sounds" | "adjust" | "dj";
 export type Shape = Pick<Clip, "speed" | "pitch" | "reverse" | "effects">;
 
 const MOST_STEPS = 300;
+/** Seconds. No microphone takes longer to open. */
+const SLOW_MIC = 1.5;
+/** Seconds that sound takes to the ear and back from the microphone, as measured. */
+const THERE_AND_BACK = 0.08;
+
 /** Remembers whether the side panel is open. */
 const PANEL = "studio.panel";
 
@@ -68,6 +73,8 @@ class Studio {
   /** What the pointer is over, for the hint. */
   pointed = $state<"wave" | "name" | null>(null);
   recording = $state.raw<{ at: number; since: number } | null>(null);
+  /** Seconds that have been recorded, for showing them. */
+  recorded = $state(0);
   /** Where playing was when it was heard of last. */
   report = { position: 0, at: 0 };
 
@@ -86,6 +93,8 @@ class Studio {
   #started: number | null = null;
   /** Where the last playing began. */
   #from = 0;
+  /** It plays to the end of everything, and only for whoever sits here. */
+  #plain = false;
   /** How long recordings turned out to be, in seconds. */
   #lengths = new Map<Id, number>();
   #unlisten: (() => void) | null = null;
@@ -634,11 +643,17 @@ class Studio {
   async record() {
     if (this.recording) {
       const { at } = this.recording;
+      const heard = this.#heard;
+      const end = heard ?? this.here;
       this.recording = null;
       this.stop();
+      this.cursor = edit.whole(end);
       const draft = await this.#listened(call("stop_recording"));
       if (!draft) return;
-      const media = await this.add({ type: "draft", id: draft.id }, { at });
+      // The microphone needs a moment to open, so the end is what counts.
+      const start = end - draft.duration - (heard === null ? 0 : THERE_AND_BACK);
+      const isWhole = Math.abs(start - at) < SLOW_MIC;
+      const media = await this.add({ type: "draft", id: draft.id }, { at: isWhole ? Math.max(0, start) : at });
       call("drop_draft", { id: draft.id }).catch(() => {});
       if (media) this.change((clip) => ({ ...clip, name: t("studio.recording") }));
       return;
@@ -646,9 +661,22 @@ class Studio {
     if (!this.project && !(await this.start())) return;
     if (!(await this.#listened(call("start_recording").then(() => true)))) return;
     const at = this.spot ?? 0;
+    const goesOn = this.playing && !this.playing.paused && this.#plain;
+    this.recorded = 0;
     this.recording = { at, since: performance.now() };
-    // The rest plays along, but only for whoever records.
-    if (at < this.length) this.play({ at, quiet: true });
+    // The rest plays along, but only for whoever records. What plays already is not interrupted.
+    if (!goesOn) this.#playAlong();
+  }
+
+  /** From where the recording has got to, so that both always fit. */
+  #playAlong() {
+    if (this.here < this.length) this.play({ at: this.here, along: true });
+  }
+
+  /** Where the song is while somebody records along with it. */
+  get #heard(): number | null {
+    const { playing } = this;
+    return playing && !playing.paused ? this.report.position + (performance.now() - this.report.at) / 1000 : null;
   }
 
   // Tools
@@ -877,7 +905,8 @@ class Studio {
 
   /** Where the line is, also between two reports while it moves. */
   get here(): number {
-    const { playing } = this;
+    const { playing, recording } = this;
+    if (recording) return recording.at + (performance.now() - recording.since) / 1000;
     if (!playing) return this.cursor;
     const passed = playing.paused ? 0 : (performance.now() - this.report.at) / 1000;
     return Math.min((passed ? this.report : playing).position + passed, this.length);
@@ -888,20 +917,23 @@ class Studio {
     return this.empty ? null : this.here;
   }
 
-  /** With `until` it ends there. */
-  async play({ at, until, quiet = false }: { at?: number; until?: number; quiet?: boolean } = {}) {
+  /** With `until` it ends there. `along` with a recording, nothing goes around in circles. */
+  async play({ at, until, quiet = false, along = false }: { at?: number; until?: number; quiet?: boolean; along?: boolean } = {}) {
     if (this.empty) return;
-    const range = until === undefined ? this.range : null;
+    const range = until === undefined && !along ? this.range : null;
     let from = at ?? this.cursor;
     if (range && (from < range.from || from >= range.to - 0.02)) from = range.from;
     if (!range && from >= this.length - 0.02) from = 0;
-    const whole = this.looping ? { from: 0, to: this.length } : null;
+    const looped = this.looping && until === undefined && !along;
+    const whole = looped ? { from: 0, to: this.length } : null;
     const region = until === undefined ? (range ?? whole) : { from, to: until };
     this.#started = range ? range.from : from;
     this.#from = this.cursor = from;
+    const toOthers = this.toOthers && !quiet && !along;
+    this.#plain = !region && !toOthers;
     this.view.attend();
     await this.flush();
-    await attempt(call("studio_play", { at: from, from: region?.from ?? null, to: region?.to ?? null, looped: this.looping && until === undefined, toOthers: this.toOthers && !quiet }));
+    await attempt(call("studio_play", { at: from, from: region?.from ?? null, to: region?.to ?? null, looped, toOthers }));
   }
 
   stop() {
@@ -914,6 +946,8 @@ class Studio {
 
   toggle() {
     const { playing } = this;
+    // The recording goes on either way.
+    if (this.recording) return playing ? this.stop() : this.#playAlong();
     if (!playing) return void this.play();
     if (playing.paused) return void attempt(call("pause", { id: playing.id, paused: false }));
     this.stop();
@@ -927,8 +961,9 @@ class Studio {
 
   /** Moves the cursor, and what plays with it. */
   go(at: number) {
+    if (this.recording) return;
     this.cursor = Math.max(0, edit.whole(at));
-    if (this.playing && !this.recording) this.play({ at: this.cursor });
+    if (this.playing) this.play({ at: this.cursor });
   }
 }
 

@@ -235,7 +235,7 @@
 
   const LINES = [{ id: "points", name: "studio.lineVolume" }, { id: "sweep", name: "studio.lineFilter" }, { id: "bass", name: "studio.lineBass" }] as const;
   const panelName = $derived(studio.panelOpen ? t("studio.hidePanel") : t("studio.showPanel"));
-  const shownTime = $derived(studio.playing?.position ?? studio.cursor);
+  const shownTime = $derived(studio.recording ? studio.recording.at + studio.recorded : (studio.playing?.position ?? studio.cursor));
 </script>
 
 <svelte:window {onkeydown} onpointerdowncapture={() => (clicked = true)} />
