@@ -510,6 +510,8 @@ impl Dresser<'_> {
             Some(Voices::Together) => 1.0,
             None if base.taste.is_woven() => 0.9,
             None if matches!(base.taste.preset, Preset::Auto | Preset::Party) => 0.45,
+            // Neighbours call into each other's songs.
+            _ if base.taste.preset == Preset::Medley => 0.7,
             _ => 0.0,
         };
         let mut added: Vec<(usize, Lane)> = Vec::new();
@@ -520,7 +522,8 @@ impl Dresser<'_> {
                 cell.slot.kind,
                 Kind::Verse | Kind::Chorus | Kind::Drop | Kind::Duel | Kind::Final
             ) || base.taste.is_woven()
-                && matches!(cell.slot.kind, Kind::Intro | Kind::Break);
+                && matches!(cell.slot.kind, Kind::Intro | Kind::Break)
+                || cell.slot.kind == Kind::Switch;
             let (from, to) = (base.starts[n], base.starts[n + 1]);
             if !is_place {
                 continue;

@@ -1,8 +1,8 @@
-//! Songs that were not taken apart. They take turns, and only play together where one of them has
-//! nobody singing.
+//! Songs that were not taken apart. One of them gives the bass and the kick and another one all the
+//! rest, and every few bars they change places, so that two are heard nearly all the time.
 
 use crate::{
-    cast::tempo,
+    cast::{tempo, WIDE_ROOM},
     chance::{noise, share},
     fit::{groove, shift_cost, Harmony},
     plan::{
@@ -10,14 +10,21 @@ use crate::{
         LEVEL, VERSION,
     },
     pulse::Pulse,
-    study::{Details, REST},
+    study::{Details, BASS, DRUMS, REST},
     view::View,
     wish::{Taste, MOST_SONGS},
     Error, Source,
 };
+use std::collections::HashMap;
 
 /// Bars in which one song leaves while the next one comes in.
 const BLEND: usize = 4;
+/// Where the ground of one song ends and the rest of another one begins, in hertz.
+const CROSS: f32 = 190.0;
+/// How far a song may be from its own speed if all of it is heard, as a logarithm.
+const TOP_ROOM: f64 = 0.08;
+/// The same if only its bass and its kick are, which hide much more.
+const DEEP_ROOM: f64 = 0.25;
 
 /// Share of some bars in which somebody seems to sing.
 fn sung(view: &View, from: usize, bars: usize) -> f32 {
@@ -35,14 +42,41 @@ fn sung(view: &View, from: usize, bars: usize) -> f32 {
     sum / bars as f32
 }
 
+/// Another song below the one that is in front.
+#[derive(Clone, Copy)]
+struct Ground {
+    song: usize,
+    bar: usize,
+    /// All of it is heard, as nobody sings there. Otherwise only what is deep.
+    whole: bool,
+}
+
 struct Turn {
+    /// Which section it belongs to.
+    part: usize,
     kind: Kind,
     song: usize,
     bar: usize,
     bars: usize,
-    /// Another song that carries this one, and its first bar.
-    under: Option<(usize, usize)>,
+    under: Option<Ground>,
+    bpm: f64,
     fit: f32,
+}
+
+impl Turn {
+    /// The bar at which a song begins in it, if it is heard at all.
+    fn place(&self, song: usize) -> Option<usize> {
+        if self.song == song {
+            return Some(self.bar);
+        }
+        let under = self.under.filter(|under| under.song == song);
+        under.map(|under| under.bar)
+    }
+
+    /// The bar with which a song would go on after it.
+    fn next(&self, song: usize) -> Option<usize> {
+        self.place(song).map(|bar| bar + self.bars)
+    }
 }
 
 /// The usual order of things, cut down or repeated until it is as long as it should be.
@@ -87,25 +121,21 @@ pub fn plan(sources: &[Source], details: &[&Details], taste: &Taste) -> Result<P
     let first = taste
         .lead
         .unwrap_or_else(|| (share(&[taste.seed, 3]) * count as f32) as usize % count);
-    // They are heard as a whole, so if they do not meet easily, each one keeps its own tempo.
+    // They are heard as a whole, so if they do not meet easily, the one in front sets the tempo.
     let (common, times) = tempo(&own, &[[1.0, 1.0]; MOST_SONGS][..count], None, false);
-    let off = |song: usize| (common / (own[song] * f64::from(times[song]))).ln();
-    let apart = (0..count).map(|song| off(song).abs()).fold(0.0, f64::max);
-    let together = apart < 0.08;
-    let bpms: Vec<f64> = (0..count)
-        .map(|song| if together { common } else { own[song] })
+    let counted: Vec<f64> = (0..count)
+        .map(|song| own[song] * f64::from(times[song]))
         .collect();
+    let together = counted
+        .iter()
+        .all(|bpm| (common / bpm).ln().abs() < TOP_ROOM);
     let views: Vec<View> = (0..count)
-        .map(|song| {
-            let times = if together { times[song] } else { 1.0 };
-            View::new(&sources[song].song, details[song], times, false)
-        })
+        .map(|song| View::new(&sources[song].song, details[song], times[song], false))
         .collect();
 
     // The whole songs have to fit, as nothing can be left out of them.
     let most = 1 + (taste.chaos * 3.0).round() as i32;
     let mut shifts = vec![0; count];
-    let mut harmony: Vec<Option<Harmony>> = vec![None];
     for song in 1..count {
         let best = (-most..=most)
             .map(|by| {
@@ -116,31 +146,46 @@ pub fn plan(sources: &[Source], details: &[&Details], taste: &Taste) -> Result<P
                     score += 0.3 * (1.0 - a.shifted(by).distance(b) / 2.0).max(0.0);
                 }
                 let count = views[song].len().min(views[0].len());
-                (score + harmony.score(0, 0, count), by, harmony)
+                (score + harmony.score(0, 0, count), by)
             })
             .max_by(|a, b| a.0.total_cmp(&b.0));
-        let (_, by, best) = best.ok_or(Error::NothingFits)?;
-        shifts[song] = by;
-        harmony.push(Some(best));
+        shifts[song] = best.ok_or(Error::NothingFits)?.1;
+    }
+    let mut harmony: HashMap<(usize, usize), Harmony> = HashMap::new();
+    for a in 0..count {
+        for b in (0..count).filter(|b| *b != a) {
+            let by = shifts[a] - shifts[b];
+            harmony.insert((a, b), Harmony::new(&views[a], &views[b], by));
+        }
     }
 
-    let usual = bpms.iter().sum::<f64>() / count as f64;
-    let parts = sections(usual, taste.seconds);
+    let usual = counted.iter().sum::<f64>() / count as f64;
     let mut used: Vec<Vec<usize>> = vec![Vec::new(); count];
     let mut turns: Vec<Turn> = Vec::new();
     let mut song = first;
-    for (number, (kind, bars)) in parts.iter().enumerate() {
+    // Long drops change hands in the middle.
+    let mut parts: Vec<(usize, Kind, usize)> = Vec::new();
+    for (part, (kind, bars)) in sections(usual, taste.seconds).into_iter().enumerate() {
+        if kind == Kind::Drop && bars == 16 && together {
+            parts.extend([(part, kind, 8), (part, kind, 8)]);
+        } else {
+            parts.push((part, kind, bars));
+        }
+    }
+    for (number, (part, kind, bars)) in parts.into_iter().enumerate() {
         // A build leads into the drop of the same song, everything else changes hands.
-        let goes_on = turns.last().is_some_and(|turn| turn.kind == Kind::Build);
+        let last = turns.last();
+        let goes_on = last.is_some_and(|turn| turn.kind == Kind::Build);
         if number > 0 && !goes_on {
-            song = (song + 1) % count;
+            let ground = last.and_then(|turn| turn.under).map(|under| under.song);
+            song = match last {
+                // Whoever was below comes up, and the other one goes down.
+                Some(last) if last.part == part => ground.unwrap_or(song),
+                _ => (song + 1) % count,
+            };
         }
         let view = &views[song];
-        let last = turns
-            .last()
-            .filter(|turn| turn.song == song)
-            .map(|turn| turn.bar + turn.bars);
-        let bars = (*bars).min(16);
+        let runs_on = last.and_then(|last| last.next(song));
         let fits = |at: usize| {
             let mean = |x: &[f32]| x[at..at + bars].iter().sum::<f32>() / bars as f32;
             let fit = match kind {
@@ -155,81 +200,127 @@ pub fn plan(sources: &[Source], details: &[&Details], taste: &Taste) -> Result<P
                 .iter()
                 .filter(|bar| (at..at + bars).contains(bar))
                 .count();
-            let next = if last == Some(at) { 0.6 } else { 0.0 };
+            let next = if runs_on == Some(at) { 0.6 } else { 0.0 };
             fit + phase + next - again as f32 / bars as f32
                 + (0.03 + 0.08 * taste.chaos) * noise(&[taste.seed, number as u64, at as u64])
         };
         let (fit, bar) = (0..view.len().saturating_sub(bars - 1))
-            .filter(|at| view.since[*at] % 4 == 0 || last == Some(*at))
+            .filter(|at| view.since[*at] % 4 == 0 || runs_on == Some(*at))
             .map(|at| (fits(at), at))
             .max_by(|a, b| a.0.total_cmp(&b.0))
             .ok_or(Error::NothingFits)?;
         used[song].extend(bar..bar + bars);
 
-        // Another song may play along, if it has nothing to say.
-        let other = (song + 1) % count;
-        let below = &views[other];
-        let score = |at: usize| {
-            // Everybody was compared with the first one.
-            match (&harmony[song], &harmony[other]) {
-                (Some(harmony), None) => harmony.score(bar, at, bars),
-                (None, Some(harmony)) => harmony.score(at, bar, bars),
-                _ => 0.0,
+        // Another song below it, unless this is a moment to breathe.
+        let mut best: Option<(f32, Ground, f64)> = None;
+        let others = (1..count).map(|n| (song + n) % count);
+        for (n, other) in others.enumerate() {
+            if matches!(kind, Kind::Intro | Kind::Break) {
+                break;
             }
-        };
-        let under = (0..below.len().saturating_sub(bars - 1))
-            .filter(|_| together && matches!(kind, Kind::Drop | Kind::Verse))
-            .filter(|at| below.since[*at] % 4 == 0 && sung(below, *at, bars) < 0.1)
-            .filter(|at| {
-                let drums = below.has_drums[*at..*at + bars].iter();
-                drums.filter(|x| **x).count() * 10 >= bars * 9
-            })
-            .filter(|at| groove(view, bar, below, *at, bars) > 0.6)
-            .map(|at| (score(at), at))
-            .filter(|(score, _)| *score > 0.55)
-            .max_by(|a, b| a.0.total_cmp(&b.0))
-            .map(|x| (other, x.1));
+            let bpm = if together {
+                common
+            } else {
+                // The one in front gives in a little, and the other one as much as nobody hears.
+                let gap = (counted[other] / counted[song]).ln();
+                counted[song] * (0.35 * gap).clamp(-TOP_ROOM, TOP_ROOM).exp()
+            };
+            let off = (bpm / counted[other]).ln().abs();
+            if off > DEEP_ROOM {
+                continue;
+            }
+            let below = &views[other];
+            let over = harmony.get(&(song, other));
+            let runs_on = last.and_then(|last| last.next(other));
+            for at in 0..below.len().saturating_sub(bars - 1) {
+                if below.since[at] % 4 != 0 && runs_on != Some(at) {
+                    continue;
+                }
+                let drums = below.there(DRUMS, at, bars);
+                let deep = below.there(BASS, at, bars).max(drums);
+                if deep < 0.7 {
+                    continue;
+                }
+                let suits = over.map_or(0.5, |over| over.score(bar, at, bars));
+                let groove = groove(view, bar, below, at, bars);
+                // All of it is only good where it has nothing to say and goes along with the rest.
+                let whole = off < f64::from(WIDE_ROOM)
+                    && sung(below, at, bars) < 0.1
+                    && drums > 0.9
+                    && groove > 0.6
+                    && suits > 0.55
+                    && matches!(kind, Kind::Drop | Kind::Verse);
+                let score = suits + 0.4 * groove + 0.4 * deep - 0.1 * n as f32
+                    + if whole { 0.15 } else { 0.0 }
+                    + if runs_on == Some(at) { 0.3 } else { 0.0 }
+                    + 0.05 * noise(&[taste.seed, 90 + number as u64, at as u64]);
+                if best.as_ref().is_none_or(|best| score > best.0) {
+                    let ground = Ground {
+                        song: other,
+                        bar: at,
+                        whole,
+                    };
+                    best = Some((score, ground, bpm));
+                }
+            }
+        }
+        let alone = if together { common } else { counted[song] };
         turns.push(Turn {
-            kind: *kind,
+            part,
+            kind,
             song,
             bar,
             bars,
-            under,
+            under: best.as_ref().map(|best| best.1),
+            bpm: best.as_ref().map_or(alone, |best| best.2),
             fit: fit.clamp(0.0, 1.0),
         });
     }
 
-    Ok(write_down(sources, &views, turns, &shifts, taste, &bpms))
+    Ok(write_down(sources, &views, &turns, &shifts, taste))
+}
+
+/// All parts that a whole song is made of, as far as they are known.
+fn parts(view: &View) -> &'static [usize] {
+    if view.details.split {
+        &[0, 1, 2, 3]
+    } else {
+        &[REST]
+    }
 }
 
 fn write_down(
     sources: &[Source],
     views: &[View],
-    turns: Vec<Turn>,
+    turns: &[Turn],
     shifts: &[i32],
     taste: &Taste,
-    bpms: &[f64],
 ) -> Plan {
     let count = sources.len();
-    let together = bpms.iter().all(|bpm| *bpm == bpms[0]);
     let mut tempo: Vec<(f64, f64)> = Vec::new();
     let mut start = 0.0;
-    for turn in &turns {
-        if tempo.last().is_none_or(|last| last.1 != bpms[turn.song]) {
-            tempo.push((start, bpms[turn.song]));
+    for turn in turns {
+        if tempo.last().is_none_or(|last| last.1 != turn.bpm) {
+            tempo.push((start, turn.bpm));
         }
         start += turn.bars as f64 * 4.0;
     }
+    let together = tempo.len() == 1;
     let pulse = Pulse::new(&tempo);
     let reference = sources[0].song.tuning;
     let songs: Vec<Change> = (0..count)
         .map(|n| {
             let off = (reference - sources[n].song.tuning) / 100.0;
+            let speeds = turns
+                .iter()
+                .filter(|turn| turn.place(n).is_some())
+                .map(|turn| turn.bpm / views[n].bpm());
+            let speed = speeds.max_by(|a, b| a.ln().abs().total_cmp(&b.ln().abs()));
             Change {
                 id: sources[n].id.clone(),
                 title: sources[n].title.clone(),
                 pitch: shifts[n] as f32 + if off.abs() > 0.08 { off } else { 0.0 },
-                speed: (bpms[n] / views[n].bpm()) as f32,
+                speed: speed.unwrap_or(1.0) as f32,
             }
         })
         .collect();
@@ -255,30 +346,34 @@ fn write_down(
         curve.push(((at - quick).max(0.0), last));
         curve.push((at, value));
     };
-    let mut sections = Vec::new();
+    let mut sections: Vec<Section> = Vec::new();
     let mut effects = Vec::new();
     let mut at = 0.0;
+    let mut part = usize::MAX;
     for (n, turn) in turns.iter().enumerate() {
         let end = at + turn.bars as f64 * 4.0;
-        let view = &views[turn.song];
         let last = n.checked_sub(1).map(|n| &turns[n]);
         let next = turns.get(n + 1);
-        let runs_on =
-            last.is_some_and(|last| last.song == turn.song && last.bar + last.bars == turn.bar);
-        let lane = &mut lanes[turn.song];
-        let is = view.loudness(turn.bar..turn.bar + turn.bars, &[REST]);
+        let opens = turn.part != part;
+        part = turn.part;
+
+        let view = &views[turn.song];
+        let is = view.loudness(turn.bar..turn.bar + turn.bars, parts(view));
         let level = (LEVEL + mood(turn.kind) * 0.7 - is).clamp(-20.0, 6.0 + LEVEL - view.loud);
-        if runs_on {
-            if let Some(clip) = lane.clips.last_mut() {
-                clip.beats += end - at;
-            }
-        } else {
+        let front = (turn.song, turn.bar, level);
+        let ground = turn.under.map(|under| {
+            let level = LEVEL - views[under.song].loud - if under.whole { 3.0 } else { 1.0 };
+            (under.song, under.bar, level)
+        });
+        for (song, bar, level) in [Some(front), ground].into_iter().flatten() {
+            let view = &views[song];
+            let lane = &mut lanes[song];
+            let runs_on = last.and_then(|last| last.next(song)) == Some(bar);
             // It can be heard coming, unless there would be two singers.
-            let blend = BLEND.min(turn.bar);
-            let early = last.is_some_and(|last| last.song != turn.song && last.under.is_none())
-                && together
+            let blend = BLEND.min(bar);
+            let early = last.is_some_and(|last| last.place(song).is_none() && last.bpm == turn.bpm)
                 && blend == BLEND
-                && sung(view, turn.bar - blend, blend) < 0.1;
+                && sung(view, bar - blend, blend) < 0.1;
             let lead = if early {
                 blend as f64 * 4.0
             } else if n > 0 {
@@ -286,27 +381,36 @@ fn write_down(
             } else {
                 0.0
             };
-            lane.clips.push(Clip {
-                from: view.bar_beat(turn.bar) - lead,
-                at: at - lead,
-                beats: end - at + lead,
-                fade_in: if early { 4.0 } else { lead },
-                fade_out: quick,
-                way: Way::Tied,
-            });
+            match lane.clips.last_mut().filter(|_| runs_on) {
+                Some(clip) => clip.beats += end - at,
+                None => lane.clips.push(Clip {
+                    from: view.bar_beat(bar) - lead,
+                    at: at - lead,
+                    beats: end - at + lead,
+                    fade_in: if early { 4.0 } else { lead },
+                    fade_out: quick,
+                    way: Way::Tied,
+                }),
+            }
             if early {
                 set(&mut lane.gain, at - lead, level - 8.0);
                 lane.gain.push((at - quick, level - 3.0));
                 set(&mut lane.low_cut, at - lead, 350.0);
+                set(&mut lane.high_cut, at - lead, 20_000.0);
             }
+            set(&mut lane.gain, at, level);
         }
-        set(&mut lane.gain, at, level);
-        set(&mut lane.low_cut, at, 20.0);
+        // One bass and one set of words: the other song gives the ground, this one the rest.
+        let edge = if turn.under.is_some() { CROSS } else { 20.0 };
+        let lane = &mut lanes[turn.song];
+        set(&mut lane.low_cut, at, edge);
         if turn.kind == Kind::Intro {
             lane.high_cut = vec![(0.0, 400.0), ((end / 2.0).max(8.0), 20_000.0)];
+        } else {
+            set(&mut lane.high_cut, at, 20_000.0);
         }
         if turn.kind == Kind::Build {
-            lane.low_cut.push((end - 8.0, 20.0));
+            lane.low_cut.push((end - 8.0, edge));
             lane.low_cut.push((end - 1.0, 400.0));
             set(&mut lane.gain, end - 1.0, -90.0);
             effects.push(Effect::Riser {
@@ -319,19 +423,22 @@ fn write_down(
             effects.push(Effect::Impact {
                 at,
                 deep: false,
-                level: 0.0,
+                level: if opens { 0.0 } else { -5.0 },
             });
         }
         if let Some(next) = next.filter(|next| next.song != turn.song) {
-            lane.low_cut.push((end - 8.0, 20.0));
-            lane.low_cut.push((
-                end - quick,
-                if next.kind == Kind::Break {
-                    120.0
-                } else {
-                    450.0
-                },
-            ));
+            // Whoever leaves gets thinner and thinner. Whoever only goes down does not.
+            if next.place(turn.song).is_none() {
+                lane.low_cut.push((end - 8.0, edge));
+                lane.low_cut.push((
+                    end - quick,
+                    if next.kind == Kind::Break {
+                        edge.max(120.0)
+                    } else {
+                        450.0
+                    },
+                ));
+            }
             effects.push(Effect::Echo {
                 song: turn.song,
                 at: end - 1.0,
@@ -343,43 +450,49 @@ fn write_down(
             lane.gain.push((end - 8.0, level));
             lane.gain.push((end, -70.0));
         }
-        if let Some((song, under)) = turn.under {
-            let other = &views[song];
-            // One bass and one set of words: the other song gives the ground, this one the rest.
-            set(&mut lanes[turn.song].low_cut, at, 210.0);
-            let lane = &mut lanes[song];
-            lane.clips.push(Clip {
-                from: other.bar_beat(under) - quick,
-                at: at - quick,
-                beats: end - at + quick,
-                fade_in: quick,
-                fade_out: quick,
-                way: Way::Tied,
-            });
-            set(&mut lane.gain, at, LEVEL - other.loud - 3.0);
+        if let Some(under) = turn.under {
+            let lane = &mut lanes[under.song];
             set(&mut lane.low_cut, at, 20.0);
+            let top = if under.whole { 20_000.0 } else { CROSS };
+            set(&mut lane.high_cut, at, top);
+            if turn.kind == Kind::Build {
+                // Without its bass, everybody waits for what comes.
+                set(&mut lane.gain, end - 4.0, -90.0);
+            } else if next.is_none() {
+                set(&mut lane.gain, at + (end - at) / 2.0, -90.0);
+            }
         }
         let voice = (sung(view, turn.bar, turn.bars) > 0.15).then_some(turn.song);
-        let ground = Some(turn.under.map_or(turn.song, |under| under.0));
-        sections.push(Section {
-            kind: turn.kind,
-            from: pulse.time(at),
-            to: pulse.time(end),
-            voices: voice.into_iter().collect(),
+        let ground = Some(turn.under.map_or(turn.song, |under| under.song));
+        let (from, to) = (pulse.time(at), pulse.time(end));
+        let who = plan::Turn {
+            from,
+            to,
+            voice,
             drums: ground,
+            bass: ground,
             music: Some(turn.song),
-            bpm: bpms[turn.song],
-            fit: turn.fit,
-            harmony: 1.0,
-            turns: vec![plan::Turn {
-                from: pulse.time(at),
-                to: pulse.time(end),
-                voice,
+        };
+        match sections.last_mut().filter(|_| !opens) {
+            Some(section) => {
+                section.to = to;
+                let is_new = voice.filter(|voice| !section.voices.contains(voice));
+                section.voices.extend(is_new);
+                section.turns.push(who);
+            }
+            None => sections.push(Section {
+                kind: turn.kind,
+                from,
+                to,
+                voices: voice.into_iter().collect(),
                 drums: ground,
-                bass: ground,
                 music: Some(turn.song),
-            }],
-        });
+                bpm: turn.bpm,
+                fit: turn.fit,
+                harmony: 1.0,
+                turns: vec![who],
+            }),
+        }
         at = end;
     }
     // Where two lanes were given something for the same moment, the order got mixed up.
@@ -426,13 +539,13 @@ fn write_down(
     }
     let fit =
         sections.iter().map(|section| section.fit).sum::<f32>() / sections.len().max(1) as f32;
-    let verdict = 0.25 + 0.3 * fit - 2.0 * strained + if fits { 0.1 } else { 0.0 }
+    let verdict = 0.25 + 0.3 * fit - 1.2 * strained + if fits { 0.1 } else { 0.0 }
         - if together { 0.0 } else { 0.15 };
     Plan {
         version: VERSION,
         seed: taste.seed,
         duration: pulse.time(at) + 2.0,
-        bpm: bpms[turns[0].song],
+        bpm: turns[0].bpm,
         tempo,
         key: key(0),
         used,
