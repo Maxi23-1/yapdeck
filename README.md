@@ -97,23 +97,30 @@ your headphones and the music on your speakers, and mute your microphone with on
 
 ![The DJ page: two decks in the middle of a mix, with waves, stems and effects](docs/images/dj.png)
 
-Drop two songs in and press **MIX**. Yapdeck has listened to them: it knows the tempo, the beats, the key and
-where the best part begins, so the change lands on the beat, whoever presses the button.
+Drop two songs in, or **four**, and press **MIX**. Yapdeck has listened to them: it knows the tempo, the beats,
+the key and where the best part begins, so the change lands on the beat, whoever presses the button.
 
-- **Mix by itself** plays your list like a DJ, song into song, for as long as you want.
+- **17 ways to mix**, from a smooth blend to **Epic**: the old song echoes away, the drums roll, a breath of
+  silence, and the best part of the next one hits.
+- **Live mashup** plays all your decks at once and keeps changing who gives the voice, the drums, the bass and
+  the music.
+- **DROP** builds up tension for as long as you hold it. Six kinds, from a riser to only the singer, and it lands
+  on its feet afterwards.
 - **Take a song apart**: voice, drums, bass and music each have a button. Let one song sing over the other.
-- **DROP** builds up tension while you hold it. Scratch, loop, cue, brake, spin back, and put an echo on it.
-- **Easy** has the few big buttons that make it fun, **Full** has all the rest. You can play it on the keyboard,
-  record it, and let the whole call listen.
+- **Nightcore, Slowed + Reverb, Underwater** and more on a deck with one tap, or any of the 33 effects, live.
+- **Mix by itself** plays your list like a DJ, song into song, for as long as you want.
+- Scratch, loop, cue, brake and spin back with a record that sticks to your hand. **Easy** has the few big buttons
+  that make it fun, **Full** has all the rest. Play it on the keyboard, record it, and let the whole call listen.
 
-## Two songs in, one mashup out
+## Up to four songs in, one mashup out
 
 ![A finished mashup, with who sings and who plays in each part](docs/images/mashup.png)
 
-Pick two songs and press one button. Yapdeck puts the voice of one on the music of the other, in the same
-tempo and the same key, and builds a real song out of them, with verses, build-ups and drops. Not convinced?
-Ask for another version, swap the singers, or go from safe to wild. Then save it, or open it in the editor with
-every part on a track of its own.
+Pick two to four songs, choose what it should be, and press one button. A **duel** where the singers take turns? A
+**festival** with endless build-ups and huge drops? A **chill** one, a **medley**, or something under a minute that goes
+straight to the hook? Yapdeck brings the songs to the same tempo and key and builds a real one out of them. You can also
+say who sings, who gives the beat, how long it gets and how wild. Then save it, let your friends hear it, or open it
+in the editor with every part on a track of its own.
 
 The songs are taken apart on your computer, not on somebody's server. That needs one download of about 35 MB,
 and only if you want it.

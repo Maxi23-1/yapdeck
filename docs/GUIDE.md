@@ -254,18 +254,27 @@ when Yapdeck closes, and so do effects and volumes above 100%. Some apps with pr
 
 ## DJ
 
-Two decks, a mixer, and an app that already knows every song. **Easy** shows what you need to have fun, **Full**
-shows everything, and nothing stops when you switch between them.
+Two or four decks, a mixer, and an app that already knows every song. **Easy** shows what you need to have fun,
+**Full** shows everything, and nothing stops when you switch between them. **2** and **4** at the top choose how many decks
+there are.
 
 **Bring songs** with **Add**: files, folders, your longer sounds, or anything you find online. Yapdeck listens
 to each one once and learns its tempo, beats, key and parts. Your files stay where they are.
 
-- **MIX** goes over to the other deck, on the beat. It picks a way that fits the two songs, or the one you
-  choose next to it. Press it again to begin right away.
+- **MIX** goes over to the next deck, on the beat. It picks a way that fits the two songs, or the one you
+  choose next to it: eight epic ones and nine classics. Press it again to begin right away. With four decks, the small
+  letters choose where it goes.
+- **Live mashup** plays all decks at once. Every few bars, others give the voice, the drums, the bass and the music.
+  It sounds best with songs that are split.
 - **Mix by itself** plays your queue and mixes every song into the next. *Best parts* plays only the best of
   each, *Never stop* goes on with songs that fit.
 - **Fits** in the list tells you which songs go well with the one that is playing.
-- **DROP**: hold it to build up tension, let go, and the best part hits.
+- **DROP**: hold it to build up tension, let go, and the best part hits. The button next to it chooses the kind.
+- **Effects, looks, speed and tricks** are in the drawers of each deck. A look is a ready-made sound, such as
+  Nightcore. *More effects* opens all of them.
+- **Right click on a song**, or **...**, to trim it, change its speed and pitch, put effects on it, rename it, correct its
+  tempo, open it in the editor or delete it. Deleting removes everything Yapdeck has downloaded of it. Files of your
+  own always stay.
 - **Turn the record** to scratch, or click the wave to jump. Jumps stay on the beat unless you switch that off.
 - **Split a song** into voice, drums, bass and music, and switch off any of them. This needs one download of
   about 35 MB, and then about a minute per song. It happens on your computer.
@@ -276,9 +285,11 @@ to each one once and learns its tempo, beats, key and parts. Your files stay whe
 
 The keyboard is a controller: hold Alt to see which key does what. A and L play, Space mixes, B is DROP.
 
-**Mashup** makes a new song out of two. Drag them in and press the button. *Another version* tries again,
-*Swap singers* turns it around, and the slider goes from safe to wild. Open the result in the editor to change
-anything about it, or put it on a deck.
+**Mashup** makes a new song out of two to four. Put them in, pick one of the eight kinds, and press the button. *More
+options* decides whose voices are heard, who gives the beat, the length, the energy, the drops, the effects, and how wild
+it gets. You see how long it takes, and can do something else meanwhile. *Another version* tries again. Save the result, add
+it to your sounds or songs, or open it in the editor to change anything about it. One that you do not keep is gone when you
+make the next one, start over, or close Yapdeck.
 
 ## Portable version
 
