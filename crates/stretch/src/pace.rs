@@ -102,6 +102,8 @@ impl Pace {
         let mut made = [[0.0; 2]; PORTION];
         let made = &mut made[..left.len()];
         match (self.is_wanted(), self.head) {
+            // At the very beginning there is not enough to start with.
+            (true, None) if self.now < self.input.len() as i64 => {}
             (true, None) => {
                 let ahead = self.stretch.lead(self.speed) as i64;
                 self.start(self.now - ahead - 2 * PORTION as i64);
