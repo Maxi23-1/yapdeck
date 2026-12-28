@@ -16,7 +16,7 @@
 Play any sound and change your voice in Discord, in games and in every other app, **through the microphone
 you already use**. No account, no subscription, no ads, nothing locked.
 
-![Playing sounds, cutting one in the editor, bending a voice, mixing two songs and making a mashup](docs/images/demo.gif)
+![Playing sounds, cutting one in the editor, bending a voice, putting an effect on an app, mixing songs and making a mashup](docs/images/demo.gif)
 
 ## So light you forget it is there
 
@@ -51,10 +51,14 @@ the whole lesson.
 - **It hears the beat**: it finds the tempo and key of a song, and pieces stick to the beats when you move them.
 - **Clean up in one click**: keep only the voice, remove steady noise, cut the silences, even out the volume,
   take the singer out of a song.
+- **A DJ inside.** Mix your songs into each other, put in a drop, make a mashup, or split a song into voice, drums,
+  bass and music. It is all made of normal pieces, so you can change every detail.
 - **Every effect and all the voices** work on a sound, on a track or on the whole mix.
 - **Your sounds and the whole internet** are next to the timeline. Drag them in, drop files from any folder,
   or paste what you copied somewhere else.
 - It remembers what you were working on, and takes no memory while you are not using it.
+
+![Four songs on the timeline and the DJ tools next to them](docs/images/editor-dj.png)
 
 Drag any sound out of Yapdeck and drop it into a chat: it arrives as a file.
 
@@ -88,6 +92,8 @@ In a hurry? **Pitch, speed, size, echo, reverse and invert** are right at the to
 
 ## A mixer for everything else
 
+![The effects of an app: pitch and speed at the top, 202 voices below](docs/images/app-effects.png)
+
 On Windows, every app gets its own strip: how loud it is, up to **500%**, where it plays, and whether **your
 friends hear it too**. Give an app **effects of its own, while it plays**: change its pitch and speed, put on
 any of the 202 voices, a ready-made look like Slowed + Reverb, or a chain of the 33 effects with every knob.
@@ -96,7 +102,7 @@ your headphones and the music on your speakers, and mute your microphone with on
 
 ## A DJ booth that already knows every song
 
-![The DJ page: two decks in the middle of a mix, with waves, stems and effects](docs/images/dj.png)
+![The DJ page: four decks at once, one gives the voice, another the drums, another the bass](docs/images/dj.png)
 
 Drop two songs in, or **four**, and press **MIX**. Yapdeck has listened to them: it knows the tempo, the beats,
 the key and where the best part begins, so the change lands on the beat, whoever presses the button.
@@ -115,7 +121,7 @@ the key and where the best part begins, so the change lands on the beat, whoever
 
 ## Up to four songs in, one mashup out
 
-![A finished mashup, with who sings and who plays in each part](docs/images/mashup.png)
+![A finished mashup of three songs, with who sings and who plays in each part](docs/images/mashup.png)
 
 Pick two to four songs, choose what it should be, and press one button. A **duel** where the singers take turns? A
 **festival** with endless build-ups and huge drops? A **chill** one, a **medley**, or something under a minute that goes
