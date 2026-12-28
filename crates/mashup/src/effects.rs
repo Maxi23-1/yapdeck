@@ -25,7 +25,7 @@ impl White {
 pub fn make(
     plan: &Plan,
     sources: &[Source],
-    voices: &HashMap<usize, Arc<Pcm>>,
+    voices: &HashMap<usize, Vec<Arc<Pcm>>>,
     mut go_on: impl FnMut(f32) -> bool,
 ) -> Option<Vec<(i64, Vec<Frame>)>> {
     let pulse = plan.pulse();
@@ -55,7 +55,14 @@ pub fn make(
                 level,
             } => {
                 let beat = pulse.length(at) * f64::from(RATE);
-                let word = read(voices.get(&song)?, frame(at), (beats * beat) as usize);
+                let long = (beats * beat) as usize;
+                let mut word: Vec<Frame> = vec![[0.0; 2]; long];
+                for lane in voices.get(&song)? {
+                    for (sum, frame) in word.iter_mut().zip(read(lane, frame(at), long)) {
+                        sum[0] += frame[0];
+                        sum[1] += frame[1];
+                    }
+                }
                 (frame(at), echo(word, beat * 0.75, level), 0.0)
             }
             Effect::Roll {
@@ -67,8 +74,30 @@ pub fn make(
             } => {
                 let stems = sources[song].stems.as_ref()?;
                 let hit = read(&stems[1], (from * f64::from(RATE)) as i64 - 48, 7200);
-                let beat = pulse.length(at - 0.5) * f64::from(RATE);
-                (frame(at - beats), roll(&hit, beats, beat), level)
+                // The tempo may change on the way.
+                let start = frame(at - beats);
+                let place = |beat: f64| (frame(at - beats + beat) - start).max(0) as usize;
+                (start, roll(&hit, beats, place), level)
+            }
+            Effect::Swell {
+                song,
+                from,
+                at,
+                beats,
+                level,
+            } => {
+                let start = frame(at - beats);
+                let count = (frame(at) - start).max(0) as usize;
+                let source = &sources[song];
+                let pcm = source.stems.as_ref().map_or(&source.pcm, |stems| &stems[3]);
+                let ratio = 2f32.powf(plan.songs[song].pitch / 12.0);
+                let long = (count as f32 * ratio) as usize + 2;
+                let chord = read(pcm, (from * f64::from(RATE)) as i64, long);
+                (start, swell(&chord, count, ratio), level)
+            }
+            Effect::Sub { at, beats, level } => {
+                let count = (frame(at + beats) - frame(at)).max(0) as usize;
+                (frame(at), sub(count), level)
             }
         };
         let gain = 10f32.powf(level / 20.0);
@@ -187,21 +216,21 @@ fn echo(mut word: Vec<Frame>, delay: f64, level: f32) -> Vec<Frame> {
 
 /// Quarters, then eighths, then sixteenths and even shorter ones, always louder and a little
 /// higher.
-fn roll(hit: &[Frame], beats: f64, beat: f64) -> Vec<Frame> {
+fn roll(hit: &[Frame], beats: f64, place: impl Fn(f64) -> usize) -> Vec<Frame> {
     let mut hit = hit.to_vec();
     edges(&mut hit, 24, 3600);
     let peak = hit
         .iter()
         .flatten()
         .fold(1e-4f32, |peak, x| peak.max(x.abs()));
-    let mut sound = vec![[0.0; 2]; (beats * beat) as usize + hit.len()];
+    let mut sound = vec![[0.0; 2]; place(beats) + hit.len()];
     let mut at = 0.0;
     while at < beats - 0.01 {
         let left = beats - at;
         let way = (at / beats) as f32;
         let level = 0.13 * 10f32.powf(way * 11.0 / 20.0) / peak;
         let speed = 1.0 + 0.3 * (way - 0.4).max(0.0);
-        for (n, sum) in sound[(at * beat) as usize..].iter_mut().enumerate() {
+        for (n, sum) in sound[place(at)..].iter_mut().enumerate() {
             let place = n as f32 * speed;
             let (whole, t) = (place as usize, place.fract());
             let Some(pair) = hit.get(whole..whole + 2) else {
@@ -218,6 +247,47 @@ fn roll(hit: &[Frame], beats: f64, beat: f64) -> Vec<Frame> {
             _ => 0.125,
         };
     }
+    sound
+}
+
+/// A chord backwards, out of nothing.
+fn swell(chord: &[Frame], frames: usize, ratio: f32) -> Vec<Frame> {
+    let mut thin = [Filter::new(Shape::HighPass, RATE, 220.0, 0.707, 0.0); 2];
+    let mut sound: Vec<Frame> = (0..frames)
+        .map(|n| {
+            let place = (frames - 1 - n) as f32 * ratio;
+            let (whole, t) = (place as usize, place.fract());
+            let way = n as f32 / frames as f32;
+            let pair = chord.get(whole..whole + 2).unwrap_or(&[[0.0; 2]; 2]);
+            [0, 1].map(|side: usize| {
+                let x = pair[0][side] * (1.0 - t) + pair[1][side] * t;
+                thin[side].next(x) * way * way
+            })
+        })
+        .collect();
+    // Songs are loud or quiet, but this should always be the same.
+    let peak = sound
+        .iter()
+        .flatten()
+        .fold(0.02f32, |peak, x| peak.max(x.abs()));
+    for frame in &mut sound {
+        *frame = frame.map(|x| x * 0.3 / peak);
+    }
+    edges(&mut sound, 480, 240);
+    sound
+}
+
+/// A note that falls below everything else.
+fn sub(frames: usize) -> Vec<Frame> {
+    let mut turn = 0.0f32;
+    let mut sound: Vec<Frame> = (0..frames)
+        .map(|n| {
+            let left = 1.0 - n as f32 / frames as f32;
+            turn = (turn + (34.0 + 66.0 * left * left) / RATE).fract();
+            [((turn * TAU).sin() * 1.5).tanh() * 0.24; 2]
+        })
+        .collect();
+    edges(&mut sound, 720, 1440);
     sound
 }
 

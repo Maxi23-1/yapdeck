@@ -371,13 +371,16 @@ pub fn render(
             })
         })
         .collect();
-    let voices: HashMap<usize, Arc<Pcm>> = tracks
-        .iter()
-        .filter_map(|track| {
-            let lane = &plan.lanes[track.lane?];
-            (lane.lead || lane.stem == Stem::Full).then(|| (lane.song, track.pcm.clone()))
-        })
-        .collect();
+    // A song may have several, such as one that is higher at the end.
+    let mut voices: HashMap<usize, Vec<Arc<Pcm>>> = HashMap::new();
+    for track in &tracks {
+        let Some(lane) = track.lane.map(|n| &plan.lanes[n]) else {
+            continue;
+        };
+        if lane.lead || lane.stem == Stem::Full {
+            voices.entry(lane.song).or_default().push(track.pcm.clone());
+        }
+    }
     let sounds = effects::make(plan, sources, &voices, |share| {
         tell(passed + effects * f64::from(share))
     });

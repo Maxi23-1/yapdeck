@@ -7,6 +7,7 @@
 mod arrange;
 mod cast;
 mod chance;
+mod cook;
 mod dress;
 mod ear;
 mod effects;

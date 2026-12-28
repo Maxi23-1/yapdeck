@@ -4,6 +4,7 @@ use crate::{
     arrange::{Backing, Cell, Moment, Search},
     cast::{casts, Cast, Stage},
     chance::share,
+    cook::cook,
     dress::dress,
     ear::{listen, Heard},
     fit::shift_cost,
@@ -177,6 +178,17 @@ pub enum Effect {
         beats: f64,
         level: f32,
     },
+    /// The first chord of what comes next, backwards, until `at`. `from` is where it is in its
+    /// song, in seconds.
+    Swell {
+        song: usize,
+        from: f64,
+        at: f64,
+        beats: f64,
+        level: f32,
+    },
+    /// A deep note that falls from `at` on.
+    Sub { at: f64, beats: f64, level: f32 },
 }
 
 impl Effect {
@@ -186,7 +198,9 @@ impl Effect {
             | Self::Impact { at, .. }
             | Self::Fall { at, .. }
             | Self::Echo { at, .. }
-            | Self::Roll { at, .. } => *at,
+            | Self::Roll { at, .. }
+            | Self::Swell { at, .. }
+            | Self::Sub { at, .. } => *at,
         }
     }
 }
@@ -475,8 +489,15 @@ fn compose(
         }
     }
     drafts.sort_by(better);
-    let best = drafts.into_iter().next();
-    best.map(|draft| draft.plan).ok_or(Error::NothingFits)
+    let best = drafts.into_iter().next().ok_or(Error::NothingFits)?;
+    if tried < TRIED {
+        // Only its drops are wanted.
+        return Ok(best.plan);
+    }
+    let base = Lanes::new(stage, &casts[best.cast], taste, &best.cells);
+    let (mut plan, heard) = cook(&base, best.plan, best.heard);
+    judge(&mut plan, &heard, taste);
+    Ok(plan)
 }
 
 fn write_down(stage: &Stage, cast: &Cast, taste: &Taste, cells: &[Cell]) -> Plan {

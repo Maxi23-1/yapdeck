@@ -22,25 +22,27 @@ const BLEND: f64 = 2.0;
 /// Lines closer than this, in seconds, are one long breath that was only cut in two.
 const TOUCH: f64 = 0.12;
 
+/// A curve at some beat. It stays level before its first point and after its last one.
+pub fn value_at(curve: &[(f64, f32)], at: f64) -> f32 {
+    let next = curve.partition_point(|point| point.0 <= at);
+    match (next.checked_sub(1).map(|n| curve[n]), curve.get(next)) {
+        (Some(a), Some(b)) => a.1 + (b.1 - a.1) * ((at - a.0) / (b.0 - a.0)) as f32,
+        (Some(a), None) => a.1,
+        (None, first) => first.map_or(0.0, |first| first.1),
+    }
+}
+
 /// A curve that is moved up or down by so many decibels from each of these beats on.
 fn with_steps(curve: &Curve, steps: &[(f64, f32)]) -> Curve {
     /// Beats that a step takes.
     const WIDTH: f64 = 0.02;
-    let value = |at: f64| {
-        let next = curve.partition_point(|point| point.0 <= at);
-        match (next.checked_sub(1).map(|n| curve[n]), curve.get(next)) {
-            (Some(a), Some(b)) => a.1 + (b.1 - a.1) * ((at - a.0) / (b.0 - a.0)) as f32,
-            (Some(a), None) => a.1,
-            (None, first) => first.map_or(0.0, |first| first.1),
-        }
-    };
     let moved = |at: f64| {
         let step = steps.partition_point(|step| step.0 <= at);
         steps.get(step.saturating_sub(1)).map_or(0.0, |step| step.1)
     };
     let mut points: Vec<(f64, f32)> = curve.clone();
     for (at, _) in steps.iter().skip(1) {
-        points.extend([at - WIDTH, *at].map(|at| (at, value(at))));
+        points.extend([at - WIDTH, *at].map(|at| (at, value_at(curve, at))));
     }
     points.sort_by(|a, b| a.0.total_cmp(&b.0));
     points

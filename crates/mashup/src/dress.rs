@@ -6,7 +6,7 @@ use crate::{
     chance::share,
     lanes::{has_drums, words, Lanes, Span, CLOSED, OFF},
     plan::{Clip, Effect, Kind, Lane, Stem, Way},
-    study::{lufs, BASS},
+    study::{lufs, BASS, REST},
     wish::{DropKind, Preset, Voices},
 };
 
@@ -201,8 +201,40 @@ impl Dresser<'_> {
             kinds.retain(|kind| !matches!(kind, Vocal | Snare));
         }
         kinds.retain(|kind| Some(*kind) != last);
-        let at = (self.chance(41, n) * kinds.len() as f32) as usize;
-        kinds.get(at).copied().unwrap_or(Riser)
+        // What suits the moment, with a little chance between those that are equally good.
+        let base = self.base;
+        let span = &base.spans[n];
+        let cell = &base.cells[span.last - 1];
+        let next = base.cells.get(span.last).unwrap_or(cell);
+        let music = base.view(cell.slot.music);
+        let dense = music.energy.get(cell.music + cell.slot.bars - 1);
+        let dense = dense.copied().unwrap_or(0.5);
+        let is_sung = !self.is_free(span.to - 4.0, span.to - span.breath);
+        let sung = if is_sung { 1.0 } else { 0.0 };
+        let hook = next.slot.voice.map_or(0.0, |voice| {
+            let hook = base.view(voice).hook.get(next.voice);
+            hook.copied().unwrap_or(0.0)
+        });
+        let is_new = next.slot.music != cell.slot.music;
+        let suits = |place: usize, kind: DropKind| {
+            let usual = if place == 0 { 0.15 } else { 0.0 };
+            let suits = match kind {
+                // There has to be a word that is worth it, and room for it.
+                Vocal => 0.8 * hook - 0.8 * sung,
+                // The more there is to chop, the better.
+                Stutter => 0.6 * dense - 0.3 * sung,
+                Snare => 0.45 - 0.2 * dense,
+                Tape => 0.1 + if is_new { 0.3 } else { 0.0 } - 0.3 * sung,
+                Riser | Double => 0.1 + 0.3 * sung,
+            };
+            let chance = share(&[taste.seed, 41, n as u64, kind as u64]);
+            usual + suits + 0.5 * chance
+        };
+        let kinds = kinds.into_iter().enumerate();
+        kinds
+            .map(|(place, kind)| (suits(place, kind), kind))
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+            .map_or(Riser, |x| x.1)
     }
 
     /// Whether nobody sings the lead between two beats.
@@ -235,6 +267,14 @@ impl Dresser<'_> {
         let snare = players
             .map(|player| &base.stage.players[player])
             .find_map(|player| Some((player.song, player.view.details.snare?)));
+        // In the breath before the hit, the floor falls away.
+        if effects > 0.55 && is_build && !matches!(kind, DropKind::Tape | DropKind::Vocal) {
+            self.effects.push(Effect::Sub {
+                at: end - breath,
+                beats: breath,
+                level: -4.0 + 3.0 * (effects - 0.5),
+            });
+        }
         let mut roll = |beats: f64, level: f32| {
             if let Some((song, from)) = snare {
                 self.effects.push(Effect::Roll {
@@ -452,6 +492,21 @@ impl Dresser<'_> {
                 deep: false,
                 level: -7.0 + 3.0 * effects,
             });
+        }
+        let chords = base.source(&base.cells[span.first], REST);
+        let is_soft = !span.hits && has_drums(span.kind) && last.is_some();
+        if let Some((player, bar)) = chords.filter(|_| is_soft) {
+            // The new chords are drawn in before they begin.
+            if self.chance(45, n) < 0.8 * effects {
+                let player = &base.stage.players[player];
+                self.effects.push(Effect::Swell {
+                    song: player.song,
+                    from: player.view.time(player.view.bar_beat(bar)),
+                    at: span.from,
+                    beats: 4.0,
+                    level: -9.0 + 3.0 * effects,
+                });
+            }
         }
         // After a drop the air goes out of it, so that everybody hears that something else begins.
         let was_loud = last.is_some_and(|last| last.hits && !span.hits);
