@@ -128,7 +128,15 @@ Pick two to four songs, choose what it should be, and press one button. A **duel
 **festival** with endless build-ups and huge drops? A **chill** one, a **medley**, or something under a minute that goes
 straight to the hook? Yapdeck brings the songs to the same tempo and key and weaves them into each other: one sings over the
 other's music, the drums and the bass change hands, and every few bars something new comes in. You can also say who
-sings, who gives the beat, how long it gets and how wild. Then save it, let your friends hear it, or open it in the
+sings, who gives the beat, how long it gets and how wild.
+
+It behaves like a DJ who knows the songs. Whoever sings **finishes the sentence** before somebody else takes over. It
+begins the way a song begins, takes its time before the first drop, puts the best moments of every song where they
+count, and lets the song itself end the mashup. A voice out of a telephone, a line that comes back an octave lower, a
+word that flies away before the hit: such tricks come where the songs have a place for them, and never the same way
+twice.
+
+Then save it, let your friends hear it, or open it in the
 editor with every part on a track of its own.
 
 The songs are taken apart on your computer, not on somebody's server. That needs one download of about 35 MB,
@@ -186,9 +194,6 @@ out of date or unfair? [Tell us](https://github.com/Maxi23-1/yapdeck/issues) and
 | Windows, without installing | `-portable.zip` | Yes |
 | Linux | `.AppImage`, `.deb`, `.rpm` | Yapdeck creates a virtual microphone that you pick in each app |
 | macOS 12 or later | `.dmg` | Yapdeck installs a virtual microphone that you pick in each app |
-
-New versions are only made for the Windows installer at the moment. The files for macOS and Linux and the
-portable version are those of [0.4.0](https://github.com/Maxi23-1/yapdeck/releases/tag/v0.4.0).
 
 The **portable version** is a folder. Unpack it wherever you like, a USB stick for example, and open
 `yapdeck.exe`. Your sounds and settings stay in that folder, in `data`. The `.AppImage` needs no installation

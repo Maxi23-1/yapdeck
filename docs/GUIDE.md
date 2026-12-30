@@ -151,6 +151,10 @@ Choose **Trim and effects**. Drag the two handles, or drag the middle to move th
 mouse wheel zooms, and Shift with the wheel scrolls. Pick a ready-made effect, or turn on
 **Build your own effect** to chain any of the voice effects.
 
+Press **Listen** and change whatever you like while it plays: the pitch, the speed, any knob of any effect, the two
+handles, even playing it backwards. You hear it at once, however long the sound is. The button next to **Listen**
+repeats it until you stop it. Only **Save** makes the finished sound.
+
 Edits never touch the original file. **Reset** brings it back.
 
 ## The sound editor
@@ -180,7 +184,9 @@ you played it, so you can still move it, turn it down or take it out.
 | Change the volume over time | **V**, then click to add points and drag them |
 | Cut, copy, paste, duplicate | **Ctrl+X**, **C**, **V**, **D**. Pasting takes files from other programs too |
 | Undo and redo | **Ctrl+Z**, **Ctrl+Y** |
-| Play and stop | **Space**. With a part chosen, only that part plays |
+| Play and stop | **Space**. It plays from the beginning, or from where you put the line on the ruler. After a pause it goes on from there |
+| Play only a part | Choose a part, or one or more pieces, and only that plays. The bar on the ruler shows it. Click next to the pieces to hear everything again |
+| Repeat | **L**, also while it plays. It goes around what is chosen, or around everything |
 | Zoom | Ctrl with the mouse wheel. **F** shows everything |
 | Move around | The mouse wheel, dragging with the middle button, or the strip above the tracks |
 | Make room | **P** hides and shows the panel on the right |
@@ -313,7 +319,8 @@ The keyboard is a controller: hold Alt to see which key does what. A and L play,
 **Auto Mashup** makes a new song out of two to four. Put them in, pick one of the eight kinds, and press the button. *More
 options* decides whose voices are heard, who gives the beat, the length, the energy, the drops, the effects, and how wild
 it gets. *How they blend* says how often something changes hands between the songs: all the time, in longer turns, or part by
-part, where each song has a stretch of its own. You see how long it takes, and can do something else meanwhile. *Another version* tries again. Save the result, add
+part, where each song has a stretch of its own. You see how long it takes, and can do something else meanwhile. *Another
+version* tries again, with another structure, other drops and tricks, and another ending. Save the result, add
 it to your sounds or songs, or open it in the editor to change anything about it. One that you do not keep is gone when you
 make the next one, start over, or close Yapdeck.
 

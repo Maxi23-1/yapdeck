@@ -127,6 +127,14 @@ into pieces, is found again by where its recording would begin (`tune.rs`).
 The window decides whether to keep it (`ui/src/studio/dj`). It remembers what the project was before, so another
 style is worked out from there and takes the place of the last step, and undo always leads back to the start.
 
+## Trying an edit
+
+The dialog for trimming and effects renders nothing until somebody saves. The recording is decoded once to the cache
+when the dialog opens (`app/src/trying.rs`), and a `Tryout` (`crates/studio/src/trial.rs`) plays it with whatever the
+edit is at that moment. Pitch, speed, fades and the knobs of effects change on the way. What cannot, such as another
+chain of effects, starts next to the old one and takes over within 20 ms. Saving evens out the loudness, so this does
+too: it compares what goes into the effects with what comes out.
+
 ## The decks
 
 `crates/dj` has two layers. The `Rig` knows nothing about sound cards: it takes actions and makes blocks of 128
