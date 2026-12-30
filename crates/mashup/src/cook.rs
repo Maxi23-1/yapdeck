@@ -1,66 +1,20 @@
 //! What a producer tries once the arrangement stands: a bar in which only the voice is left, a bar
 //! of drums before everything comes back, filters where songs change hands, chords that are chopped
-//! in a build-up, a last part that is higher than the rest. Every idea is made and listened to, and
-//! only stays if the whole does not suffer.
+//! in a build-up, a voice out of a telephone, a line that comes back an octave lower, a break in
+//! another key, a last part that is higher than the rest. What suits a moment depends on what the
+//! songs do there. Every idea is made and listened to, and only stays if the whole does not suffer.
 
 use crate::{
     chance::share,
     ear::{listen, Heard},
-    lanes::{has_drums, value_at, words, Lanes, CLOSED, OFF},
-    plan::{Clip, Curve, Effect, Kind, Lane, Plan, Stem},
+    lanes::{bend, between, has_drums, sweep, value_at, words, Lanes, OFF},
+    plan::{Clip, Curve, Effect, Kind, Lane, Look, Plan, Spot, Stem},
     study::{DRUMS, REST},
-    wish::Preset,
+    wish::{Preset, Voices},
 };
 
 /// Decibels that nothing is heard of any more.
 const GONE: f32 = -50.0;
-
-/// Moves a curve up and down by another one, which begins and ends with nothing. What is closed
-/// stays closed.
-fn bend(curve: &mut Curve, shape: &[(f64, f32)]) {
-    let mut points = curve.clone();
-    points.extend(
-        shape
-            .iter()
-            .map(|point| (point.0, value_at(curve, point.0))),
-    );
-    points.sort_by(|a, b| a.0.total_cmp(&b.0));
-    for point in &mut points {
-        if point.1 > CLOSED + 10.0 {
-            point.1 += value_at(shape, point.0);
-        }
-    }
-    *curve = points;
-}
-
-/// Lets a filter move for a while and come back to where it was. False if it is busy.
-fn sweep(curve: &mut Curve, path: &[(f64, f32)]) -> bool {
-    let (Some(first), Some(last)) = (path.first(), path.last()) else {
-        return false;
-    };
-    let rests = value_at(curve, first.0);
-    let inside = |point: &(f64, f32)| (first.0..=last.0).contains(&point.0);
-    let is_busy = curve.iter().any(|point| inside(point) && point.1 != rests);
-    if is_busy || value_at(curve, last.0) != rests {
-        return false;
-    }
-    let mut points: Curve = curve
-        .iter()
-        .copied()
-        .filter(|point| !inside(point))
-        .collect();
-    points.push((first.0, rests));
-    points.extend(&path[1..path.len() - 1]);
-    points.push((last.0, rests));
-    points.sort_by(|a, b| a.0.total_cmp(&b.0));
-    *curve = points;
-    true
-}
-
-/// Hertz on the way from one to another, as the ear hears it.
-fn between(from: f32, to: f32, t: f32) -> f32 {
-    from * (to / from).powf(t)
-}
 
 fn plays(lane: &Lane, from: f64, to: f64) -> bool {
     let covers = |clip: &Clip| clip.at <= from + 0.05 && clip.at + clip.beats >= to - 0.05;
@@ -83,6 +37,61 @@ enum Move {
     Gate(usize),
     /// Everything from this section on is higher.
     Lift(usize),
+    /// A section that is lower than everything around it, as if somebody held the record back.
+    Low(usize),
+    /// Some lanes sound like something else between two beats.
+    Dye(Who, Spot),
+    /// The voice of a section has another one below it, an octave lower.
+    Deep(usize),
+    /// A line is heard once more in the pause after it, so many semitones away.
+    Again((f64, f64), f64, f32),
+}
+
+/// Whom a look is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Who {
+    Voice,
+    Chords,
+    Drums,
+    /// The chords and the drums.
+    Band,
+}
+
+impl Who {
+    fn is(self, lane: &Lane) -> bool {
+        match self {
+            Self::Voice => lane.lead && lane.stem == Stem::Voice,
+            Self::Chords => is_music(lane) && lane.stem == Stem::Rest,
+            Self::Drums => lane.stem == Stem::Drums,
+            Self::Band => is_music(lane) && lane.stem != Stem::Bass,
+        }
+    }
+}
+
+impl Move {
+    /// Moves that nobody should hear twice in a row have the same number.
+    fn family(&self) -> usize {
+        match self {
+            Self::Bare(_) => 0,
+            Self::Beat(_) => 1,
+            Self::Filter(_) => 2,
+            Self::Gate(_) => 3,
+            Self::Lift(_) => 4,
+            Self::Low(_) => 5,
+            Self::Deep(_) => 6,
+            Self::Again(..) => 7,
+            Self::Dye(_, spot) => 8 + spot.look as usize,
+        }
+    }
+
+    /// Whether it is about the voice, the music or the key. One of each can happen at once.
+    fn place(&self) -> usize {
+        match self {
+            Self::Dye(Who::Voice, _) | Self::Deep(_) | Self::Again(..) => 0,
+            Self::Lift(_) | Self::Low(_) => 1,
+            _ => 2,
+        }
+    }
 }
 
 struct Idea {
@@ -92,9 +101,11 @@ struct Idea {
     worth: f32,
 }
 
-pub fn cook(base: &Lanes, plan: Plan, heard: Heard) -> (Plan, Heard) {
+pub fn cook(base: &Lanes, plan: Plan) -> (Plan, Heard) {
     let taste = base.taste;
     let together = taste.preset != Preset::Medley;
+    // Listened to again, as the score of a draft also tells how well its songs go together.
+    let heard = listen(base.stage, &plan, together);
     let mut best = (plan, heard);
     // One that stands alone for long after all is told to step back for the others.
     for (from, to) in best.1.lonely.clone() {
@@ -119,12 +130,22 @@ pub fn cook(base: &Lanes, plan: Plan, heard: Heard) -> (Plan, Heard) {
     }
 
     let mut ideas = ideas(base, &best.0);
-    ideas.sort_by(|a, b| b.worth.total_cmp(&a.worth));
-    let mut left = 1 + (taste.effects * 7.0).round() as usize;
-    let mut busy: Vec<usize> = Vec::new();
-    for idea in ideas {
-        // More than one thing at a time would only be confusing.
-        if left == 0 || busy.contains(&idea.span) {
+    let mut left = 1 + (taste.effects * 11.0).round() as usize;
+    let mut busy: Vec<(usize, usize)> = Vec::new();
+    let mut done: Vec<usize> = Vec::new();
+    while left > 0 && !ideas.is_empty() {
+        // What was done already is worth less the second time.
+        let worth = |idea: &Idea| {
+            let again = done.iter().filter(|x| **x == idea.act.family()).count();
+            idea.worth - 0.03 * again as f32
+        };
+        let next = (0..ideas.len()).max_by(|a, b| worth(&ideas[*a]).total_cmp(&worth(&ideas[*b])));
+        let Some(next) = next else { break };
+        let idea = ideas.swap_remove(next);
+        let again = done.iter().filter(|x| **x == idea.act.family()).count();
+        let near = busy.iter().filter(|x| x.0 == idea.span).count();
+        // More than two things at a time would only be confusing.
+        if again > 1 || near > 1 || busy.contains(&(idea.span, idea.act.place())) {
             continue;
         }
         let mut next = best.0.clone();
@@ -135,7 +156,8 @@ pub fn cook(base: &Lanes, plan: Plan, heard: Heard) -> (Plan, Heard) {
         let is_fine = heard.lonely.len() <= best.1.lonely.len();
         if is_fine && heard.score + idea.worth > best.1.score {
             best = (next, heard);
-            busy.push(idea.span);
+            busy.push((idea.span, idea.act.place()));
+            done.push(idea.act.family());
             left -= 1;
         }
     }
@@ -215,7 +237,7 @@ fn ideas(base: &Lanes, plan: &Plan) -> Vec<Idea> {
     let taste = base.taste;
     let leads = leads(plan);
     let mut ideas = Vec::new();
-    let luck = |what: u64, n: usize| 0.02 * share(&[taste.seed, what, n as u64]);
+    let luck = |what: u64, n: usize| 0.035 * share(&[taste.seed, what, n as u64]);
     for (n, span) in base.spans.iter().enumerate() {
         let mut add = |act: Move, worth: f32| {
             ideas.push(Idea {
@@ -271,7 +293,8 @@ fn ideas(base: &Lanes, plan: &Plan) -> Vec<Idea> {
                 add(Move::Filter(n), 0.01 + 0.03 * taste.effects + luck(103, n));
             }
         }
-        if span.kind == Kind::Build && hits_next && taste.energy > 0.45 {
+        looks(base, &leads, n, &mut add);
+        if span.kind == Kind::Build && !span.own && hits_next && taste.energy > 0.45 {
             add(Move::Gate(n), 0.03 * taste.effects + luck(104, n));
         }
     }
@@ -294,6 +317,120 @@ fn ideas(base: &Lanes, plan: &Plan) -> Vec<Idea> {
     ideas
 }
 
+/// What could be done to the voice and to the sound of a section.
+fn looks(base: &Lanes, leads: &[(f64, f64)], n: usize, add: &mut dyn FnMut(Move, f32)) {
+    let taste = base.taste;
+    let span = &base.spans[n];
+    let next = base.spans.get(n + 1);
+    let luck = |what: u64| 0.035 * share(&[taste.seed, what, n as u64]);
+    let cells = &base.cells[span.first..span.last];
+    let mean = |of: &dyn Fn(&crate::arrange::Cell) -> f32| {
+        cells.iter().map(of).sum::<f32>() / cells.len() as f32
+    };
+    let energy = mean(&|cell| base.view(cell.slot.music).energy[cell.music]);
+    let busy = mean(&|cell| base.view(cell.slot.music).busy[cell.music]);
+    let hook = mean(&|cell| {
+        let voice = cell
+            .slot
+            .voice
+            .map(|voice| base.view(voice).hook[cell.voice]);
+        voice.unwrap_or(0.0)
+    });
+    let spot = |from: f64, to: f64, look: Look| Spot { from, to, look };
+    let end = span.to - span.breath;
+    let words: Vec<(f64, f64)> = leads
+        .iter()
+        .copied()
+        .filter(|word| word.0 > span.from - 1.0 && word.1 < span.to + 1.5)
+        .collect();
+
+    // A voice from far away, until the band is there. It changes back between two lines.
+    let is_calm = matches!(
+        span.kind,
+        Kind::Verse | Kind::Break | Kind::Duel | Kind::Switch
+    );
+    if let Some(first) = words.first().filter(|_| is_calm && n > 0) {
+        let to = words
+            .windows(2)
+            .map(|pair| (pair[0].1 + pair[1].0) / 2.0)
+            .filter(|to| (6.0..18.0).contains(&(to - span.from)))
+            .max_by(|a, b| a.total_cmp(b));
+        if let Some(to) = to {
+            let worth = 0.015 + 0.03 * (1.0 - energy) + luck(111);
+            add(
+                Move::Dye(Who::Voice, spot(first.0 - 0.1, to, Look::Phone)),
+                worth,
+            );
+        }
+    }
+    // The last words of a section fly away if something quieter or something big follows.
+    if let Some(word) = words
+        .last()
+        .filter(|word| word.1 > end - 7.0 && next.is_some())
+    {
+        let falls = next.is_some_and(|next| next.hits || !has_drums(next.kind));
+        if falls {
+            let from = word.0.max(word.1 - 5.0) - 0.05;
+            let worth = 0.03 + luck(112);
+            add(
+                Move::Dye(Who::Voice, spot(from, word.1 + 0.2, Look::Hall)),
+                worth,
+            );
+        }
+    }
+    let is_long = end - span.from > 14.0;
+    if let Some(next) = next.filter(|_| is_long && has_drums(span.kind)) {
+        // Dense music has something for the jet to fly through.
+        let worth = 0.03 * taste.effects + 0.03 * (energy - 0.4) + luck(113);
+        let who = if busy > 0.5 { Who::Chords } else { Who::Band };
+        add(Move::Dye(who, spot(end - 8.0, end, Look::Jet)), worth);
+        if next.hits && taste.chaos > 0.45 {
+            let worth = 0.02 * taste.effects + luck(114);
+            add(
+                Move::Dye(Who::Drums, spot(end - 4.0, end, Look::Crush)),
+                worth,
+            );
+        }
+    }
+    if matches!(span.kind, Kind::Break | Kind::Verse) && busy < 0.6 {
+        let worth = 0.01 + 0.03 * (0.6 - busy) + luck(115);
+        add(
+            Move::Dye(Who::Chords, spot(span.from, end, Look::Waves)),
+            worth,
+        );
+    }
+    let is_big = matches!(span.kind, Kind::Drop | Kind::Final | Kind::Chorus);
+    if is_big && !words.is_empty() && taste.voices != Some(Voices::Together) {
+        add(Move::Deep(n), 0.01 + 0.04 * hook + luck(116));
+    }
+    let is_inside = n > 0 && next.is_some_and(|next| next.kind != Kind::Outro);
+    if span.kind == Kind::Break && is_inside && taste.chaos > 0.3 {
+        add(
+            Move::Low(n),
+            0.02 + 0.04 * taste.chaos * (1.0 - energy) + luck(117),
+        );
+    }
+
+    // A line that is worth hearing twice, and the time to do it.
+    let answers = words.iter().filter_map(|word| {
+        let long = word.1 - word.0;
+        let next = leads.iter().find(|other| other.0 > word.0 + 0.01);
+        let until = next.map_or(span.to, |next| next.0).min(end);
+        let by = (long + 0.3).ceil();
+        let fits = (1.2..6.5).contains(&long) && word.1 + by + 0.3 < until;
+        fits.then_some((*word, by))
+    });
+    let best = answers.max_by(|a, b| {
+        let luck = |x: &((f64, f64), f64)| share(&[taste.seed, 118, (x.0 .0 * 4.0) as u64]);
+        luck(a).total_cmp(&luck(b))
+    });
+    if let Some((word, by)) = best {
+        let which = (share(&[taste.seed, 119, n as u64]) * 3.0) as usize;
+        let tune = [-12.0, 0.0, 12.0][which.min(2)];
+        add(Move::Again(word, by, tune), 0.03 + 0.03 * hook + luck(120));
+    }
+}
+
 /// Does it. False if it is not possible.
 fn make(base: &Lanes, plan: &mut Plan, act: Move) -> bool {
     match act {
@@ -312,7 +449,231 @@ fn make(base: &Lanes, plan: &mut Plan, act: Move) -> bool {
         Move::Filter(n) => filter(base, plan, base.spans[n].to),
         Move::Gate(n) => gate(plan, base.spans[n].to - base.spans[n].breath),
         Move::Lift(n) => lift(base, plan, base.spans[n].from),
+        Move::Low(n) => low(base, plan, &base.spans[n]),
+        Move::Dye(who, spot) => {
+            let is_there = |lane: &&mut Lane| who.is(lane) && is_heard(lane, spot);
+            let mut done = false;
+            for lane in plan.lanes.iter_mut().filter(is_there) {
+                lane.spots.push(spot);
+                done = true;
+            }
+            done
+        }
+        Move::Deep(n) => deep(plan, &base.spans[n]),
+        Move::Again(word, by, tune) => again(base, plan, word, by, tune),
     }
+}
+
+/// Whether a lane plays while a look is on.
+fn is_heard(lane: &Lane, spot: Spot) -> bool {
+    let near = |clip: &Clip| clip.at < spot.to && clip.at + clip.beats > spot.from;
+    lane.clips.iter().any(near)
+}
+
+/// What a gain is between two beats, and nothing outside of them, or the other way round. Both are
+/// moments in which nobody sings.
+fn mask(gain: &Curve, from: f64, to: f64, inside: bool) -> Curve {
+    const EDGE: f64 = 0.01;
+    let mut curve: Curve = Vec::new();
+    if inside {
+        if from > 0.02 {
+            curve.extend([(0.0, OFF), (from - EDGE, OFF)]);
+        }
+        curve.push((from, OFF));
+        curve.extend(gain.iter().filter(|x| x.0 > from && x.0 < to));
+        curve.push((to, OFF));
+    } else {
+        curve.extend(gain.iter().filter(|x| x.0 < from - EDGE));
+        curve.extend([(from, OFF), (to, OFF)]);
+        curve.extend(gain.iter().filter(|x| x.0 > to + EDGE));
+    }
+    curve
+}
+
+/// Takes a stretch out of a lane and gives it a lane of its own. Nothing if there is nothing, and
+/// an error if somebody would be cut off.
+fn carve(lane: &mut Lane, from: f64, to: f64) -> Result<Option<Lane>, ()> {
+    /// Beats that chords come in early or ring on.
+    const RINGS: f64 = 2.2;
+    let (mut from, mut to) = (from, to);
+    let is_sung = lane.stem == Stem::Voice;
+    if is_sung {
+        let words = words(lane);
+        for edge in [&mut from, &mut to] {
+            // Also those that begin just there, or they would lose their first sound.
+            let over = words
+                .iter()
+                .find(|word| word.0 < *edge + 0.05 && word.1 > *edge + 0.05);
+            if let Some(word) = over {
+                *edge = match () {
+                    () if word.0 > *edge - 2.5 => word.0 - 0.02,
+                    () if word.1 < *edge + 2.5 => word.1 + 0.02,
+                    () => return Err(()),
+                };
+            }
+        }
+    }
+    let rings = if is_sung { 0.0 } else { RINGS };
+    let (mut outside, mut inside) = (Vec::new(), Vec::new());
+    for clip in &lane.clips {
+        let (start, end) = (clip.at, clip.at + clip.beats);
+        let first = if start >= from - rings {
+            start
+        } else {
+            from.min(end)
+        };
+        let last = if end <= to + rings {
+            end
+        } else {
+            to.max(start)
+        };
+        let add = |list: &mut Vec<Clip>, a: f64, b: f64| {
+            if b - a > 0.05 {
+                list.push(Clip {
+                    from: clip.from + a - start,
+                    at: a,
+                    beats: b - a,
+                    fade_in: if a > start { 0.02 } else { clip.fade_in },
+                    fade_out: if b < end { 0.02 } else { clip.fade_out },
+                    ..*clip
+                });
+            }
+        };
+        if last <= from || first >= to {
+            add(&mut outside, start, end);
+            continue;
+        }
+        add(&mut outside, start, first);
+        add(&mut inside, first, last);
+        add(&mut outside, last, end);
+    }
+    if inside.is_empty() {
+        return Ok(None);
+    }
+    let gain = lane.gain.clone();
+    if is_sung {
+        lane.gain = mask(&gain, from, to, false);
+    }
+    lane.clips = outside;
+    Ok(Some(Lane {
+        clips: inside,
+        gain: if is_sung {
+            mask(&gain, from, to, true)
+        } else {
+            gain
+        },
+        ..lane.clone()
+    }))
+}
+
+/// Tunes everything but the drums down for one section.
+fn low(base: &Lanes, plan: &mut Plan, span: &crate::lanes::Span) -> bool {
+    const BY: f32 = -2.0;
+    let is_low = |song: &usize| {
+        let most = if base.stage.sings(*song) { -3.2 } else { -4.2 };
+        plan.songs[*song].pitch + BY < most
+    };
+    if plan.used.iter().any(is_low) {
+        return false;
+    }
+    let mut lower: Vec<Lane> = Vec::new();
+    for lane in plan
+        .lanes
+        .iter_mut()
+        .filter(|lane| lane.stem != Stem::Drums)
+    {
+        match carve(lane, span.from, span.to) {
+            Err(()) => return false,
+            Ok(None) => {}
+            Ok(Some(part)) => lower.push(Lane {
+                tune: part.tune + BY,
+                ..part
+            }),
+        }
+    }
+    let done = !lower.is_empty();
+    plan.lanes.extend(lower);
+    plan.lanes.retain(|lane| !lane.clips.is_empty());
+    done
+}
+
+/// Adds the voice of a section once more, an octave lower and behind the first one.
+fn deep(plan: &mut Plan, span: &crate::lanes::Span) -> bool {
+    let mut added: Vec<Lane> = Vec::new();
+    for lane in plan.lanes.iter().filter(|lane| Who::Voice.is(lane)) {
+        let mut copy = lane.clone();
+        let Ok(Some(mut part)) = carve(&mut copy, span.from, span.to) else {
+            continue;
+        };
+        for point in part.gain.iter_mut().filter(|point| point.1 > GONE) {
+            point.1 -= 9.0;
+        }
+        added.push(Lane {
+            lead: false,
+            guest: true,
+            tune: part.tune - 12.0,
+            wide: vec![(0.0, 0.6)],
+            low_cut: vec![(0.0, 80.0)],
+            spots: Vec::new(),
+            ..part
+        });
+    }
+    let done = !added.is_empty();
+    plan.lanes.extend(added);
+    done
+}
+
+/// Repeats a line some beats later, in another voice.
+fn again(base: &Lanes, plan: &mut Plan, word: (f64, f64), by: f64, tune: f32) -> bool {
+    let (from, to) = word;
+    let guests = plan.lanes.iter().filter(|lane| lane.guest);
+    let mut answers = guests.flat_map(|lane| &lane.clips);
+    if answers.any(|clip| clip.at < to + by + 0.5 && clip.at + clip.beats > from + by - 0.5) {
+        return false;
+    }
+    let found = plan.lanes.iter().find_map(|lane| {
+        let is_in = |clip: &&Clip| clip.at <= from + 0.01 && clip.at + clip.beats >= to - 0.01;
+        let clip = lane.clips.iter().find(is_in)?;
+        let is_sung = value_at(&lane.gain, (from + to) / 2.0) > GONE;
+        (Who::Voice.is(lane) && is_sung).then_some((lane, *clip))
+    });
+    let Some((lane, clip)) = found else {
+        return false;
+    };
+    let level = value_at(&lane.gain, (from + to) / 2.0) - 4.0;
+    let at = from + by;
+    let look = if tune == 0.0 { Look::Phone } else { Look::Hall };
+    let edge = base.beats(0.03, at);
+    let added = Lane {
+        lead: false,
+        guest: true,
+        tune: lane.tune + tune,
+        wide: vec![(0.0, 1.0)],
+        clips: vec![Clip {
+            from: clip.from + from - clip.at,
+            at,
+            beats: to - from,
+            fade_in: edge,
+            fade_out: edge,
+            ..clip
+        }],
+        gain: vec![
+            (0.0, OFF),
+            (at - 0.02, OFF),
+            (at, level),
+            (at + to - from, level),
+            (at + to - from + 0.1, OFF),
+        ],
+        low_cut: vec![(0.0, 160.0)],
+        spots: vec![Spot {
+            from: at,
+            to: at + to - from,
+            look,
+        }],
+        ..lane.clone()
+    };
+    plan.lanes.push(added);
+    true
 }
 
 /// Silences some lanes for the bar before a beat.

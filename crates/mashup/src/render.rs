@@ -135,7 +135,8 @@ fn clip_cost(clip: &Clip, lane: &Lane, plan: &Plan, pulse: &Pulse) -> f64 {
     } else {
         1.0
     };
-    let each = if clip.way == Way::Stops || is_plain(speed, lane.stem, pitch) {
+    let is_turned = matches!(clip.way, Way::Stops | Way::Back | Way::Spin);
+    let each = if is_turned || is_plain(speed, lane.stem, pitch) {
         cost::PLAY
     } else if lane.stem == Stem::Drums || pitch.abs() < 0.02 {
         cost::STRETCH

@@ -22,11 +22,31 @@ pub struct Edge {
     /// Beats that the first word comes early, or that the last one runs over. Negative if there is
     /// silence instead.
     pub over: f64,
-    /// 1 between sentences, less where there is hardly time to breathe.
+    /// 1 between sentences, less where there is hardly time to breathe, and 0 in the middle of what
+    /// is being said.
     pub clean: f32,
     /// That line.
     pub line: usize,
 }
+
+/// A moment that nobody would want to miss.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Gem {
+    /// Its first bar. It is [`GEM`] bars long.
+    pub bar: usize,
+    /// Whether it is what is sung there that makes it, or the music.
+    pub sung: bool,
+    /// 0 to 1.
+    pub worth: f32,
+}
+
+/// Bars of the best moments.
+pub const GEM: usize = 8;
+
+/// Silence after a line, in seconds, that is heard as the end of a sentence, and the least that is
+/// more than a breath in the middle of one.
+const SENTENCE: f64 = 0.42;
+const BREATH: f64 = 0.1;
 
 pub struct View<'a> {
     pub song: &'a Song,
@@ -56,6 +76,13 @@ pub struct View<'a> {
     /// How a voice can come in before each bar, and leave there. One more than there are bars.
     pub entries: Vec<Option<Edge>>,
     pub exits: Vec<Option<Edge>>,
+    /// The first bar with anything to hear, and the one after the last.
+    pub begins: usize,
+    pub ends: usize,
+    /// How much the song itself lands on each bar, as on the first one of a drop, 0 to 1.
+    pub lands: Vec<f32>,
+    /// The best moments, the very best one first.
+    pub gems: Vec<Gem>,
     /// Loudness of drums, bass and rest in the loud parts, in LUFS.
     pub loud: f32,
 }
@@ -186,6 +213,10 @@ impl<'a> View<'a> {
             since: Vec::new(),
             entries: Vec::new(),
             exits: Vec::new(),
+            begins: 0,
+            ends: 0,
+            lands: Vec::new(),
+            gems: Vec::new(),
             // Where there is hardly anything but a voice, what is left of the music stays quiet.
             loud: if details.split {
                 details.music.max(lufs(details.voice_top) - 12.0)
@@ -221,7 +252,125 @@ impl<'a> View<'a> {
         view.rate();
         view.find_phrases();
         view.find_edges();
+        view.find_moments();
         view
+    }
+
+    /// Seconds that the song rings on after its last bar.
+    pub fn tail(&self) -> f64 {
+        (self.song.end - self.time(self.bar_beat(self.ends))).max(0.0)
+    }
+
+    /// The bar line after which nobody sings any more. Nothing if nobody does.
+    pub fn last_word(&self) -> Option<usize> {
+        let line = self.details.lines.last().filter(|_| self.sings)?;
+        let bars = (self.beat_at(line.to) - self.first as f64 - 2.0) / 4.0;
+        Some((bars.ceil().max(0.0) as usize).min(self.len()))
+    }
+
+    /// The line that ends the sentence which is being sung at the end of a bar, unless that takes
+    /// too long to wait for.
+    pub fn sentence_end(&self, bar: usize) -> Option<usize> {
+        /// Seconds of silence after which it was the end.
+        const PAUSE: f64 = 0.3;
+        /// Beats that it may take.
+        const MOST: f64 = 14.0;
+        let lines = &self.details.lines;
+        let until = self.bar_beat(bar) + MOST;
+        let is_end = |line: &usize| {
+            let next = lines.get(line + 1);
+            next.is_none_or(|next| next.from - lines[*line].to >= PAUSE)
+        };
+        let line = (self.exits[bar]?.line..lines.len()).find(is_end)?;
+        (self.beat_at(lines[line].to) < until).then_some(line)
+    }
+
+    /// Where the song itself begins and ends, lands, and is at its best.
+    fn find_moments(&mut self) {
+        let count = self.len();
+        let floor = 10f32.powf((self.loud + 0.691) / 10.0) * 0.002;
+        let is_there = |bar: &Bar| bar.loud.iter().sum::<f32>() > floor;
+        self.begins = self.bars.iter().position(is_there).unwrap_or(0);
+        self.ends = self
+            .bars
+            .iter()
+            .rposition(is_there)
+            .map_or(count, |at| at + 1);
+
+        let mean = |x: &[f32]| x.iter().sum::<f32>() / x.len().max(1) as f32;
+        self.lands = (0..count)
+            .map(|at| {
+                if at < 4 || at + 4 > count || self.since[at] % 4 != 0 {
+                    return 0.0;
+                }
+                let after = mean(&self.energy[at..at + 4]);
+                let jump = after - mean(&self.energy[at - 2..at]);
+                let back = |has: &[bool]| has[at] && has[at + 1] && !(has[at - 1] && has[at - 2]);
+                let bass = if back(&self.has_bass) { 0.35 } else { 0.0 };
+                let drums = if back(&self.has_drums) { 0.25 } else { 0.0 };
+                let held = if self.stops[at - 1] { 0.15 } else { 0.0 };
+                let is_strong = ((after - 0.55) / 0.25).clamp(0.0, 1.0);
+                ((1.6 * jump).max(0.0) + bass + drums + held).min(1.0) * is_strong
+            })
+            .collect();
+
+        let mut found: Vec<Gem> = Vec::new();
+        for bar in (0..count.saturating_sub(GEM - 1)).filter(|bar| self.since[*bar] % 4 == 0) {
+            let whole = bar..bar + GEM;
+            let hook = mean(&self.hook[whole.clone()]);
+            let sung = mean(
+                &self.bars[whole.clone()]
+                    .iter()
+                    .map(|x| x.sung)
+                    .collect::<Vec<_>>(),
+            );
+            let starts = if self.since[bar] % 8 == 0 { 0.06 } else { 0.0 };
+            if self.sings && sung > 0.35 {
+                let clean = |edge: Option<Edge>| edge.map_or(0.0, |edge| edge.clean);
+                let edges = 0.1 * (clean(self.entries[bar]) + clean(self.exits[bar + GEM]));
+                found.push(Gem {
+                    bar,
+                    sung: true,
+                    worth: hook + starts + edges,
+                });
+            }
+            // A drop without words, which says everything with its melody.
+            if !self.sings || sung < 0.3 {
+                let energy = mean(&self.energy[whole]);
+                found.push(Gem {
+                    bar,
+                    sung: false,
+                    worth: 0.55 * hook + 0.35 * energy + 0.2 * self.lands[bar] + starts,
+                });
+            }
+        }
+        found.sort_by(|a, b| b.worth.total_cmp(&a.worth));
+        let mut gems: Vec<Gem> = Vec::new();
+        for gem in found {
+            let of_kind = || gems.iter().filter(|other| other.sung == gem.sung);
+            let best = of_kind().map(|other| other.worth).fold(0.0, f32::max);
+            let is_new = gems.iter().all(|other| {
+                other.bar.abs_diff(gem.bar) >= GEM
+                    && !(other.sung == gem.sung && self.is_same(*other, gem))
+            });
+            let most = if gem.sung { 3 } else { 2 };
+            if of_kind().count() < most && gem.worth > best * 0.72 && gem.worth > 0.45 && is_new {
+                gems.push(gem);
+            }
+        }
+        self.gems = gems;
+    }
+
+    /// Whether two moments are the same one, played again.
+    fn is_same(&self, a: Gem, b: Gem) -> bool {
+        let part = if a.sung { 0 } else { 2 };
+        let like: f32 = (0..GEM)
+            .map(|n| {
+                let notes = |gem: Gem| &self.bars[gem.bar + n].notes[part];
+                correlation(notes(a), notes(b))
+            })
+            .sum();
+        like > 0.9 * GEM as f32
     }
 
     pub fn len(&self) -> usize {
@@ -505,12 +654,20 @@ impl<'a> View<'a> {
             .iter()
             .map(|line| (self.beat_at(line.from), self.beat_at(line.to)))
             .collect();
-        let clean = |gap: f64| ((gap - 0.1) / 0.9).clamp(0.25, 1.0) as f32;
+        // How much of a pause there is between a line and the next one, in seconds.
+        let pause = |next: usize| match (next.checked_sub(1), lines.get(next)) {
+            (Some(last), Some(next)) => next.from - lines[last].to,
+            _ => f64::MAX,
+        };
+        let clean = |next: usize| {
+            let share = (pause(next) - BREATH) / (SENTENCE - BREATH);
+            share.clamp(0.0, 1.0) as f32
+        };
         let mut entries = Vec::with_capacity(count + 1);
         let mut exits = Vec::with_capacity(count + 1);
         for bar in 0..=count {
             let at = self.bar_beat(bar);
-            if !self.sings {
+            if !self.sings || in_beats.is_empty() {
                 let edge = Some(Edge {
                     over: -0.5,
                     clean: 1.0,
@@ -520,31 +677,62 @@ impl<'a> View<'a> {
                 exits.push(edge);
                 continue;
             }
-            // The first line that is mostly after the bar line, and what is sung before it.
-            let next = in_beats.partition_point(|line| line.1 <= at + 0.75);
-            let before = next.checked_sub(1).map(|i| in_beats[i]);
-            let entry = in_beats.get(next).and_then(|line| {
-                let gap = before.map_or(4.0, |before| line.0 - before.1);
-                let over = at - line.0;
-                (over <= 1.75).then_some(Edge {
-                    over,
-                    clean: clean(gap),
-                    line: next,
+            // Around a bar line, the longest pause is where one sentence ends and the next one begins.
+            // A word or two may come before it, or run over it.
+            let near = in_beats.partition_point(|line| line.0 < at - 3.5);
+            let entry = (near..in_beats.len())
+                .take_while(|n| in_beats[*n].0 < at + 6.0)
+                .map(|n| {
+                    let over = at - in_beats[n].0;
+                    let far = (over.max(0.0) * 0.07 + (-over).max(0.0) * 0.05) as f32;
+                    // What is sung between the bar line and here would be missed.
+                    let missed = in_beats[near..n].iter().filter(|line| line.1 > at + 0.5);
+                    let missed = missed.count() as f32 * 0.12;
+                    let edge = Edge {
+                        over,
+                        clean: clean(n),
+                        line: n,
+                    };
+                    (edge.clean - far - missed, edge)
                 })
-            });
+                .max_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|best| best.1)
+                .or_else(|| {
+                    // Nobody sings for a while.
+                    let line = in_beats.get(near)?;
+                    Some(Edge {
+                        over: at - line.0,
+                        clean: clean(near),
+                        line: near,
+                    })
+                });
             entries.push(entry);
-            // The last line that begins clearly before the bar line, and what comes after.
-            let after = in_beats.partition_point(|line| line.0 < at - 1.8);
-            let exit = after.checked_sub(1).and_then(|i| {
-                let line = in_beats[i];
-                let gap = in_beats.get(after).map_or(4.0, |next| next.0 - line.1);
-                let over = line.1 - at;
-                (over <= 2.0).then_some(Edge {
-                    over,
-                    clean: clean(gap),
-                    line: i,
+            let after = in_beats.partition_point(|line| line.1 <= at + 2.0);
+            let exit = (0..after)
+                .rev()
+                .take_while(|n| in_beats[*n].1 > at - 3.5)
+                .map(|n| {
+                    let over = in_beats[n].1 - at;
+                    let far = (over.max(0.0) * 0.08 + (-over).max(0.0) * 0.04) as f32;
+                    let edge = Edge {
+                        over,
+                        clean: clean(n + 1),
+                        line: n,
+                    };
+                    (edge.clean - far, edge)
                 })
-            });
+                .max_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|best| best.1)
+                .or_else(|| {
+                    let line = after.checked_sub(1)?;
+                    // A line that goes on across the bar line cannot be left there.
+                    let goes_on = in_beats.get(after).is_some_and(|next| next.0 < at - 0.5);
+                    Some(Edge {
+                        over: in_beats[line].1 - at,
+                        clean: if goes_on { 0.0 } else { clean(after) },
+                        line,
+                    })
+                });
             exits.push(exit);
         }
         self.entries = entries;

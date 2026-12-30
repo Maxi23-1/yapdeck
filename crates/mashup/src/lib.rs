@@ -30,8 +30,8 @@ mod view;
 mod wish;
 
 pub use plan::{
-    plan, Change, Clip, Curve, Effect, Kind, Lane, Plan, Reason, Section, Stem, Turn, Warning, Way,
-    VERSION,
+    plan, Change, Clip, Curve, Effect, Kind, Lane, Look, Plan, Reason, Section, Spot, Stem, Turn,
+    Warning, Way, VERSION,
 };
 pub use project::{project, Words};
 pub use pulse::Pulse;

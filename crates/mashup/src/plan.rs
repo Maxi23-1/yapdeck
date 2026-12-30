@@ -106,6 +106,10 @@ pub enum Way {
     Loose,
     /// It slows down until it stands still.
     Stops,
+    /// Backwards.
+    Back,
+    /// A record that is pulled back, fast at first.
+    Spin,
 }
 
 /// A stretch of a song. Everything is in beats: of the song from its first beat, and of the mashup
@@ -121,6 +125,30 @@ pub struct Clip {
     pub fade_out: f64,
     #[serde(default)]
     pub way: Way,
+}
+
+/// What is done to a few bars of a lane, to make them something of their own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Look {
+    /// Out of a telephone.
+    Phone,
+    /// From the far end of a hall that rings for long.
+    Hall,
+    /// A jet that flies through it.
+    Jet,
+    /// Slow waves.
+    Waves,
+    /// An old game console.
+    Crush,
+}
+
+/// Where a look begins and ends, in beats.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Spot {
+    pub from: f64,
+    pub to: f64,
+    pub look: Look,
 }
 
 /// A value that moves in straight lines from one beat to another.
@@ -151,6 +179,8 @@ pub struct Lane {
     pub high_cut: Curve,
     /// How much a voice pushes it aside, 0 to 1.
     pub duck: f32,
+    #[serde(default)]
+    pub spots: Vec<Spot>,
 }
 
 /// A sound that no song brings along. Moments are in beats, levels in decibels.
@@ -282,7 +312,7 @@ pub struct Plan {
 
 /// Goes up whenever the same wish gives something else. What is known about the songs has a version
 /// of its own, see [`crate::DETAILS`].
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
 
 /// Loudness that the music is brought to before the mix is mastered, in LUFS.
 pub const LEVEL: f32 = -18.0;
@@ -313,6 +343,8 @@ pub fn mood(kind: Kind) -> f32 {
 /// Casts that are tried, and how often the best results are repaired.
 const TRIED: usize = 14;
 const REPAIRS: usize = 4;
+/// Skeletons that a promising cast is tried with.
+const SKELETONS: usize = 4;
 
 pub fn plan(
     sources: &[Source],
@@ -426,12 +458,18 @@ fn compose(
             lends: taste.beat.is_none(),
             avoid,
             banned,
+            // Now and then it begins with something else than a song itself does.
+            opens: share(&[taste.seed, 83, variant as u64]) < 0.8,
+            turn: match (taste.preset, taste.weave) {
+                (Preset::Duel, _) => 4,
+                _ => 8,
+            },
         };
         let (cells, fit) = search.fill(&slots(&parts, stage, cast, taste))?;
         let mut plan = write_down(stage, cast, taste, &cells);
         let mut heard = listen(stage, &plan, taste.preset != Preset::Medley);
         // Some variety between versions that are equally good.
-        let luck = share(&[taste.seed, 81, variant as u64]) * 0.05;
+        let luck = share(&[taste.seed, 81, variant as u64]) * 0.12;
         heard.score += 0.6 * fit + 0.4 * cast.score + luck;
         judge(&mut plan, &heard, taste);
         Some(Draft {
@@ -449,9 +487,9 @@ fn compose(
         singers.sort_unstable();
         singers.dedup();
         let count = variants(taste, singers.len());
-        // The most promising ones get to try every skeleton.
+        // The most promising ones get to try several skeletons, which are others for every seed.
         let first = (share(&[taste.seed, 82, at as u64]) * count as f32) as usize;
-        let tries = if at < 4 { count } else { 1 };
+        let tries = if at < 4 { count.min(SKELETONS) } else { 1 };
         for n in 0..tries {
             drafts.extend(make(at, (first + n) % count, &[]));
             let done = (at as f32 + n as f32 / tries as f32) / casts.len() as f32;
@@ -495,7 +533,7 @@ fn compose(
         return Ok(best.plan);
     }
     let base = Lanes::new(stage, &casts[best.cast], taste, &best.cells);
-    let (mut plan, heard) = cook(&base, best.plan, best.heard);
+    let (mut plan, heard) = cook(&base, best.plan);
     judge(&mut plan, &heard, taste);
     Ok(plan)
 }
@@ -637,11 +675,10 @@ fn write_down(stage: &Stage, cast: &Cast, taste: &Taste, cells: &[Cell]) -> Plan
 
     let (reasons, warnings) = notes(stage, cast, taste, cells, &used, &dressed.heard, bpm);
     let key = stage.sources[lead].song.key;
-    let rings = if base.ends_hard() { 3.0 } else { 1.0 };
     Plan {
         version: VERSION,
         seed: taste.seed,
-        duration: base.pulse.time(end) + rings,
+        duration: base.pulse.time(end) + base.rings(),
         bpm,
         tempo: base.tempo.clone(),
         key: key.map(|key| key.shifted(cast.shifts[lead])),

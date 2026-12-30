@@ -2,8 +2,9 @@
 //! what is taken out of it.
 
 use crate::{
-    arrange::{source, Cell},
+    arrange::{is_own_drop, source, Cell, CLEAN},
     cast::{strain, Cast, Stage, WIDE_ROOM},
+    chance::share,
     plan::{mood, Clip, Curve, Kind, Lane, Stem, Way, LEVEL},
     pulse::Pulse,
     study::{db, BASS, DRUMS, REST, VOICE},
@@ -59,6 +60,91 @@ fn with_steps(curve: &Curve, steps: &[(f64, f32)]) -> Curve {
         .collect()
 }
 
+/// Moves a curve up and down by another one, which has nothing to say after its last point. What is
+/// closed stays closed.
+pub fn bend(curve: &mut Curve, shape: &[(f64, f32)]) {
+    let mut points = curve.clone();
+    points.extend(
+        shape
+            .iter()
+            .map(|point| (point.0, value_at(curve, point.0))),
+    );
+    points.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for point in &mut points {
+        if point.1 > CLOSED + 10.0 {
+            point.1 += value_at(shape, point.0);
+        }
+    }
+    *curve = points;
+}
+
+/// Lets a filter move for a while and come back to where it was. False if it is busy.
+pub fn sweep(curve: &mut Curve, path: &[(f64, f32)]) -> bool {
+    let (Some(first), Some(last)) = (path.first(), path.last()) else {
+        return false;
+    };
+    let rests = value_at(curve, first.0);
+    let inside = |point: &(f64, f32)| (first.0..=last.0).contains(&point.0);
+    let is_busy = curve.iter().any(|point| inside(point) && point.1 != rests);
+    if is_busy || value_at(curve, last.0) != rests {
+        return false;
+    }
+    let mut points: Curve = curve
+        .iter()
+        .copied()
+        .filter(|point| !inside(point))
+        .collect();
+    points.push((first.0, rests));
+    points.extend(&path[1..path.len() - 1]);
+    points.push((last.0, rests));
+    points.sort_by(|a, b| a.0.total_cmp(&b.0));
+    *curve = points;
+    true
+}
+
+/// Hertz on the way from one to another, as the ear hears it.
+pub fn between(from: f32, to: f32, t: f32) -> f32 {
+    from * (to / from).powf(t)
+}
+
+/// What suits the last bars best, with a little chance, so that not every mashup ends alike.
+fn ending(stage: &Stage, taste: &Taste, cells: &[Cell]) -> Ending {
+    let last = &cells[cells.len() - 1];
+    let slot = &last.slot;
+    let view = &stage.players[slot.music].view;
+    let is_end = slot.kind == Kind::Outro && last.music + slot.bars == view.ends;
+    // Only words that are over can be the last ones.
+    let is_said = slot.voice.is_some_and(|voice| {
+        let view = &stage.players[voice].view;
+        let exit = view.exits[last.voice + slot.bars];
+        view.sings && exit.is_some_and(|exit| exit.clean >= CLEAN && exit.over > -8.0)
+    });
+    let energy = view.energy[last.music..last.music + slot.bars]
+        .iter()
+        .sum::<f32>()
+        / slot.bars as f32;
+    let suits = |ending: Ending| match ending {
+        // A song that fades away or rings out has an end that nobody could make up.
+        Ending::Own if is_end => 0.75 + 0.25 * (1.0 - energy),
+        Ending::Hit => 0.25 + 0.3 * energy + 0.2 * taste.energy,
+        Ending::Alone if is_said && slot.kind == Kind::Outro && slot.done > 0 => 0.65,
+        Ending::Tape if taste.effects > 0.3 => 0.1 + 0.4 * energy + 0.15 * taste.chaos,
+        Ending::Fade if slot.kind == Kind::Outro => 0.35 - 0.3 * taste.energy,
+        _ => -1.0,
+    };
+    let all = [
+        Ending::Own,
+        Ending::Hit,
+        Ending::Alone,
+        Ending::Tape,
+        Ending::Fade,
+    ];
+    let score = |ending: Ending| suits(ending) + 0.45 * share(&[taste.seed, 91, ending as u64]);
+    all.into_iter()
+        .max_by(|a, b| score(*a).total_cmp(&score(*b)))
+        .unwrap_or(Ending::Hit)
+}
+
 /// Whether there are drums in such a section.
 pub fn has_drums(kind: Kind) -> bool {
     !matches!(kind, Kind::Break | Kind::Tease)
@@ -77,7 +163,31 @@ pub struct Span {
     pub hits: bool,
     /// Beats of silence that it holds before the next one lands.
     pub breath: f64,
+    /// Whether the song that plays builds up to its own drop here, and needs no help with it.
+    pub own: bool,
 }
+
+/// How a mashup says goodbye.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ending {
+    /// The way the song itself ends, until its last note is gone.
+    Own,
+    /// One last hit, and a word that echoes.
+    Hit,
+    /// The music leaves, and the last words are sung alone.
+    Alone,
+    /// Everything slows down until it stands still.
+    Tape,
+    /// It gets quieter and duller, part by part.
+    Fade,
+}
+
+/// Bars at the end in which only the voice is left.
+pub const ALONE: f64 = 4.0;
+/// Beats in which everything comes to a stop.
+pub const BRAKE: f64 = 4.0;
+/// Seconds that the last note of a song may ring at most.
+const LONGEST: f64 = 9.0;
 
 /// Turns cells into lanes.
 pub struct Lanes<'a> {
@@ -93,6 +203,7 @@ pub struct Lanes<'a> {
     /// All tempos, with the beat at which each one begins.
     pub tempo: Vec<(f64, f64)>,
     pub pulse: Pulse,
+    pub ending: Ending,
 }
 
 impl<'a> Lanes<'a> {
@@ -120,12 +231,16 @@ impl<'a> Lanes<'a> {
                         hits: slot.kind == Kind::Drop
                             || built && matches!(slot.kind, Kind::Final | Kind::Chorus),
                         breath: 0.0,
+                        own: false,
                     });
                 }
             }
         }
         for n in 1..spans.len() {
-            if spans[n].hits {
+            let first = spans[n].first;
+            if is_own_drop(stage, &cells[first - 1], &cells[first]) {
+                spans[n - 1].own = true;
+            } else if spans[n].hits {
                 let is_long = taste.effects > 0.85 && spans[n - 1].to - spans[n - 1].from > 30.0;
                 spans[n - 1].breath = if is_long { 2.0 } else { 1.0 };
             }
@@ -142,6 +257,7 @@ impl<'a> Lanes<'a> {
             pulse: Pulse::new(&tempo),
             bpms,
             tempo,
+            ending: ending(stage, taste, cells),
         }
     }
 
@@ -161,9 +277,18 @@ impl<'a> Lanes<'a> {
         self.starts[self.starts.len() - 1]
     }
 
-    /// Everything ends with one last hit instead of getting quieter.
-    pub fn ends_hard(&self) -> bool {
-        self.taste.energy > 0.6
+    /// Seconds that there is something to hear after the last beat.
+    pub fn rings(&self) -> f64 {
+        match self.ending {
+            Ending::Own => {
+                let last = &self.cells[self.cells.len() - 1];
+                self.view(last.slot.music).tail().clamp(1.0, LONGEST) + 0.3
+            }
+            Ending::Hit => 3.2,
+            Ending::Alone => 3.8,
+            Ending::Tape => 1.2,
+            Ending::Fade => 1.0,
+        }
     }
 
     pub fn view(&self, player: usize) -> &View<'_> {
@@ -311,14 +436,24 @@ impl<'a> Lanes<'a> {
                 (0.0, 0.0)
             };
             let lead = if first == 0 { 0.0 } else { enters.max(join) };
-            let rings = rings.max(leaves);
+            let mut rings = rings.max(leaves);
+            let mut sinks = 0.0;
+            if last == self.cells.len() && self.ending == Ending::Own {
+                // What was recorded after the last bar is what makes it an end.
+                let bars = ((end - at) / 4.0).round() as usize;
+                if bar + bars == view.ends {
+                    let tail = view.tail().clamp(0.4, LONGEST);
+                    rings = self.beats(tail, end);
+                    sinks = self.beats(tail.min(2.0), end);
+                }
+            }
             clips.push(Clip {
                 from: view.bar_beat(bar) - lead,
                 at: at - lead,
                 beats: end - at + lead + rings,
                 // It is there when the bar begins, and only then the other one goes.
                 fade_in: lead,
-                fade_out: rings.max(join),
+                fade_out: if sinks > 0.0 { sinks } else { rings.max(join) },
                 way: Way::Tied,
             });
         }
@@ -368,6 +503,7 @@ impl<'a> Lanes<'a> {
             set(&mut gain, start, level);
             let long = end - start;
             match span.kind {
+                Kind::Intro if self.opens_itself() => {}
                 Kind::Intro => {
                     // It opens up, and the bass waits for the second half.
                     let open = (long / 2.0).max(8.0);
@@ -379,6 +515,7 @@ impl<'a> Lanes<'a> {
                 Kind::Tease => {
                     high_cut = vec![(0.0, 900.0), (long - 4.0, 2500.0), (long, top)];
                 }
+                Kind::Build if span.own => {}
                 Kind::Build => {
                     let rise = end - long.min(32.0);
                     let edge = if part == DRUMS { 260.0 } else { 480.0 };
@@ -392,7 +529,17 @@ impl<'a> Lanes<'a> {
                         low_cut.push((end, 20.0));
                     }
                 }
-                Kind::Outro if self.ends_hard() => {}
+                Kind::Outro if self.ending == Ending::Alone => {
+                    let gone = end - ALONE * 4.0;
+                    let sinks = if part == REST { 6.0 } else { 0.05 };
+                    gain.push((gone, level));
+                    gain.push((gone + sinks, OFF));
+                    if part == REST {
+                        high_cut.push((gone - 2.0, top));
+                        high_cut.push((gone + sinks, 600.0));
+                    }
+                }
+                Kind::Outro if self.ending != Ending::Fade => {}
                 Kind::Outro => {
                     let half = start + long / 2.0;
                     if part == REST {
@@ -424,6 +571,7 @@ impl<'a> Lanes<'a> {
             }
             gain = with_steps(&gain, &steps);
         }
+        bend(&mut gain, &self.arrival());
         Some(Lane {
             stem: [Stem::Voice, Stem::Drums, Stem::Bass, Stem::Rest][part],
             clips,
@@ -437,6 +585,28 @@ impl<'a> Lanes<'a> {
             },
             ..self.lane(player)
         })
+    }
+
+    /// Whether it begins just as one of the songs does.
+    fn opens_itself(&self) -> bool {
+        let first = &self.cells[0];
+        first.slot.kind == Kind::Intro && first.music == self.view(first.slot.music).begins
+    }
+
+    /// How the music comes up at the very beginning. A song that starts softly needs no help, and
+    /// one that starts with everything it has gets time to arrive.
+    fn arrival(&self) -> [(f64, f32); 3] {
+        let first = &self.cells[0];
+        let view = self.view(first.slot.music);
+        let strong = view.energy.get(first.music).copied().unwrap_or(0.5);
+        let (from, beats) = match first.slot.kind {
+            Kind::Intro if self.opens_itself() => {
+                (-6.0 - 12.0 * strong, 2.0 + 8.0 * f64::from(strong))
+            }
+            Kind::Intro => (-12.0, 4.0),
+            _ => (-16.0, 8.0),
+        };
+        [(0.0, from), (beats * 0.6, from * 0.25), (beats, 0.0)]
     }
 
     /// The same clip, with every beat on its own at the speed it always had. Drums are heard as
@@ -479,6 +649,7 @@ impl<'a> Lanes<'a> {
             low_cut: vec![(0.0, 105.0)],
             high_cut: vec![(0.0, 20_000.0)],
             duck: 0.0,
+            spots: Vec::new(),
         }
     }
 
@@ -519,6 +690,31 @@ impl<'a> Lanes<'a> {
         let short = db(chords) - 3.0 + 3.0 - presence;
         wanted += short.clamp(-2.0, 4.0);
         (wanted, (short - 4.0).clamp(0.0, 3.0))
+    }
+
+    /// The last line that a singer sings before a cell, and the beat where it is over. Whoever is in
+    /// the middle of a sentence finishes it first, unless somebody else has the word by then.
+    pub fn last_words(&self, player: usize, cell: usize, bar: usize) -> Option<(usize, f64)> {
+        let view = self.view(player);
+        let lines = &view.details.lines;
+        let exit = view.exits[bar]?;
+        let end = self.starts[cell];
+        let to_beat = |time: f64| view.beat_at(time) - view.bar_beat(bar) + end;
+        let usual = (exit.line, end + exit.over);
+        if !view.sings || exit.clean >= CLEAN {
+            return Some(usual);
+        }
+        // Whoever comes next may begin a little before their own bar.
+        let next = (cell..self.cells.len()).find_map(|at| {
+            let next = &self.cells[at];
+            let entry = self.view(next.slot.voice?).entries[next.voice];
+            Some(self.starts[at] - entry.map_or(0.0, |entry| entry.over.max(0.0)))
+        });
+        let until = next.unwrap_or(self.end()) - 1.0;
+        let last = view
+            .sentence_end(bar)
+            .map(|line| (line, to_beat(lines[line].to)));
+        Some(last.filter(|last| last.1 < until).unwrap_or(usual))
     }
 
     /// The melody of a player: its voice, line by line, or an instrument.
@@ -573,7 +769,9 @@ impl<'a> Lanes<'a> {
             if exit.line < entry.line {
                 continue;
             }
-            let sung = &lines[entry.line..=exit.line];
+            let said = self.last_words(player, last, bar + bars);
+            let said = said.map_or(exit.line, |said| said.0);
+            let sung = &lines[entry.line..=said];
             let power: f32 = sung
                 .iter()
                 .map(|line| 10f32.powf(line.loud / 10.0) * (line.to - line.from) as f32)
@@ -586,7 +784,8 @@ impl<'a> Lanes<'a> {
                 // A little air before and after each line, but never into its neighbours.
                 let before = index.checked_sub(1).map_or(0.0, |i| lines[i].to);
                 let after = lines.get(index + 1).map_or(f64::MAX, |line| line.from);
-                let span = self.span_at(to_beat(line.from) + 0.5);
+                // The end of a sentence is as loud as the rest of it.
+                let span = self.span_at((to_beat(line.from) + 0.5).min(end - 0.5));
                 let wanted = self.balance(span, player).0;
                 // Quiet lines come up most of the way, not all of it.
                 let level = wanted - usual - 0.75 * (line.loud - usual).clamp(-10.0, 10.0);

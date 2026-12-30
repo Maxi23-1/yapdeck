@@ -29,6 +29,8 @@ pub struct Heard {
 
 /// Bars after which one song on its own begins to sound as if there was no other.
 pub const ALONE: usize = 8;
+/// Bars at the beginning and at the end in which a song may be itself.
+const EDGES: (usize, usize) = (4, 8);
 /// Share of everything that is heard which a song needs to be noticed.
 const NOTICED: f32 = 0.05;
 
@@ -226,7 +228,7 @@ pub fn listen(stage: &Stage, plan: &Plan, together: bool) -> Heard {
     };
     let usual = mean(0.0, end);
     // Moments in which hardly anything happens, apart from the breath before a drop.
-    let holes = (8..halves.saturating_sub(16))
+    let holes = (8 * EDGES.0..halves.saturating_sub(8 * EDGES.1))
         .filter(|half| {
             let around = &loud[half - 2..half + 3];
             db(around.iter().sum::<f32>() / 5.0) < usual - 15.0
@@ -252,13 +254,17 @@ pub fn listen(stage: &Stage, plan: &Plan, together: bool) -> Heard {
         .max(1) as f32;
     let mut bars = [0.0f32; MOST_SONGS];
     let mut mixed = 0.0;
-    for bar in &parts {
+    let inner = parts.len().saturating_sub(EDGES.0 + EDGES.1).max(1) as f32;
+    for (n, bar) in parts.iter().enumerate() {
         let all: f32 = bar.iter().sum();
         let there = bar.map(|part| part > NOTICED * all);
         for (bars, there) in bars.iter_mut().zip(there) {
             *bars += f32::from(u8::from(there)) / parts.len() as f32;
         }
-        mixed += f32::from(u8::from(there.iter().filter(|x| **x).count() > 1)) / parts.len() as f32;
+        let is_edge = n < EDGES.0 || n + EDGES.1 >= parts.len();
+        if !is_edge && there.iter().filter(|x| **x).count() > 1 {
+            mixed += 1.0 / inner;
+        }
     }
     // A song that is hardly there might as well not have been chosen.
     let fair = 0.6 / plan.songs.len() as f32;
@@ -271,7 +277,8 @@ pub fn listen(stage: &Stage, plan: &Plan, together: bool) -> Heard {
         let all: f32 = parts[bar].iter().sum();
         parts[bar].iter().filter(|x| **x > NOTICED * all).count()
     };
-    let lonely: Vec<(usize, usize)> = runs(count, |bar| songs(bar) < 2)
+    let is_edge = |bar: usize| bar < EDGES.0 || bar + EDGES.1 >= count;
+    let lonely: Vec<(usize, usize)> = runs(count, |bar| !is_edge(bar) && songs(bar) < 2)
         .into_iter()
         .filter(|run| run.1 - run.0 > ALONE)
         .collect();
@@ -307,7 +314,7 @@ pub fn listen(stage: &Stage, plan: &Plan, together: bool) -> Heard {
         .map(|song| {
             let is_his = |bar: usize| {
                 let own = ((texture[bar] >> (4 * song)) & 15).count_ones();
-                own >= 3 && own * 4 >= texture[bar].count_ones() * 3
+                !is_edge(bar) && own >= 3 && own * 4 >= texture[bar].count_ones() * 3
             };
             over(runs(count, is_his), ALONE)
         })

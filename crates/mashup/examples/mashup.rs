@@ -6,6 +6,7 @@
 //! `{'preset':'duel','seed':3}`.
 //!
 //! What was found out about a song is kept in its folder, unless it is to be found out `--fresh`.
+//! With `--plans 10` only the plans of ten versions are made.
 //! With `--costs` every lane is also made on its own, to see how long it takes. With `--keep` the recordings of all lanes stay, to be looked at.
 
 use std::{collections::HashMap, error::Error, fs, path::Path, path::PathBuf, time::Instant};
@@ -91,6 +92,26 @@ fn main() -> Result<()> {
         Some(text) => serde_json::from_str(&text.replace('\'', "\""))?,
         None => Wish::default(),
     };
+    // Only the plans of many versions, to see what they have in common.
+    if let Some(count) = options.get("plans") {
+        for seed in 1..=count.parse::<u64>()? {
+            let begin = Instant::now();
+            let made = plan(
+                &sources,
+                &Wish {
+                    seed,
+                    ..wish.clone()
+                },
+                |_| true,
+            )?;
+            println!("{name} {seed}: {:.1} s", begin.elapsed().as_secs_f32());
+            fs::write(
+                out.join(format!("{name}-{seed}.json")),
+                serde_json::to_vec(&serde_json::json!({ "plan": made }))?,
+            )?;
+        }
+        return Ok(());
+    }
     let begin = Instant::now();
     let plan = plan(&sources, &wish, |_| true)?;
     let planned = begin.elapsed().as_secs_f32();

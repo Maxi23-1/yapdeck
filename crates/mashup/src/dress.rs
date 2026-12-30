@@ -4,7 +4,9 @@
 use crate::{
     arrange::Cell,
     chance::share,
-    lanes::{has_drums, words, Lanes, Span, CLOSED, OFF},
+    lanes::{
+        bend, between, has_drums, sweep, value_at, words, Ending, Lanes, Span, BRAKE, CLOSED, OFF,
+    },
     plan::{Clip, Effect, Kind, Lane, Stem, Way},
     study::{lufs, BASS, REST},
     wish::{DropKind, Preset, Voices},
@@ -63,28 +65,27 @@ fn quicker(beats: f64) -> Vec<(f64, f64)> {
     steps
 }
 
-/// Lets the music slow down until it stands still at a beat, and returns the lanes that do.
-fn stop(lanes: &mut [Lane], end: f64) -> Vec<&mut Lane> {
-    const LONG: f64 = 2.0;
+/// Lets the music play its last beats before `end` in another way, such as slower until it stands
+/// still, and returns the lanes that do.
+fn stop(lanes: &mut [Lane], end: f64, long: f64, way: Way) -> Vec<&mut Lane> {
     lanes
         .iter_mut()
         .filter(|lane| !lane.lead && lane.stem != Stem::Bass)
         .filter(move |lane| {
             let is_there =
-                |clip: &Clip| clip.at <= end - LONG && clip.at + clip.beats >= end - 0.02;
+                |clip: &Clip| clip.at <= end - long && clip.at + clip.beats >= end - 0.02;
             lane.clips.iter().any(is_there)
         })
         .map(move |lane| {
-            splice(
-                lane,
-                end - LONG,
-                LONG,
-                &[(0.0, 0.0, LONG - 0.05)],
-                Way::Stops,
-            );
+            splice(lane, end - long, long, &[(0.0, 0.0, long - 0.05)], way);
             lane
         })
         .collect()
+}
+
+/// Whether a lane belongs to the music, and not to somebody who sings.
+fn is_music(lane: &Lane) -> bool {
+    !lane.lead && !lane.guest
 }
 
 /// Lanes and sounds that are added to those of [`Lanes`].
@@ -110,14 +111,15 @@ pub fn dress(base: &Lanes, mut lanes: Vec<Lane>) -> Dressed {
         leads,
         effects: Vec::new(),
         heard: Vec::new(),
+        drops: Vec::new(),
+        fills: Vec::new(),
     };
-    let mut last_kind = None;
     for n in 0..base.spans.len() {
         let span = base.spans[n];
         let next = base.spans.get(n + 1).copied();
         if let Some(next) = next.filter(|next| next.hits) {
-            let kind = dresser.kind(n, last_kind);
-            last_kind = Some(kind);
+            let kind = dresser.kind(n);
+            dresser.drops.push(kind);
             dresser.announce(n, &next, kind, &mut lanes);
         } else if let Some(next) = next {
             let act = |cell: usize| base.cells[cell].slot.act;
@@ -125,7 +127,7 @@ pub fn dress(base: &Lanes, mut lanes: Vec<Lane>) -> Dressed {
                 dresser.fill(n, &mut lanes);
             } else {
                 // Nobody can dance through a change of tempo, so the old one comes to an end.
-                stop(&mut lanes, span.to);
+                stop(&mut lanes, span.to, 2.0, Way::Stops);
             }
         }
         dresser.land(n);
@@ -138,7 +140,7 @@ pub fn dress(base: &Lanes, mut lanes: Vec<Lane>) -> Dressed {
             dresser.throw(cell);
         }
     }
-    dresser.end();
+    dresser.end(&mut lanes);
     dresser.answers(&mut lanes);
     if base.taste.voices == Some(Voices::Together) {
         dresser.harmonies(&mut lanes);
@@ -160,6 +162,9 @@ struct Dresser<'a> {
     leads: Vec<(f64, f64)>,
     effects: Vec<Effect>,
     heard: Vec<usize>,
+    /// How the drops were announced so far, and which fills there were.
+    drops: Vec<DropKind>,
+    fills: Vec<usize>,
 }
 
 impl Dresser<'_> {
@@ -168,7 +173,7 @@ impl Dresser<'_> {
     }
 
     /// How the drop after a section is announced.
-    fn kind(&self, n: usize, last: Option<DropKind>) -> DropKind {
+    fn kind(&self, n: usize) -> DropKind {
         let taste = self.base.taste;
         let is_build = self.base.spans[n].kind == Kind::Build;
         let wanted = match taste.drop_kind {
@@ -186,21 +191,24 @@ impl Dresser<'_> {
         if let Some(kind) = wanted {
             return kind;
         }
+        if self.base.spans[n].own {
+            return DropKind::Own;
+        }
         use DropKind::*;
+        // The first ones are what such a mashup is known for.
         let mut kinds: Vec<DropKind> = match taste.preset {
-            Preset::Festival => vec![Snare, Vocal, Snare, Riser],
-            Preset::Party => vec![Vocal, Stutter, Snare],
-            Preset::Vocal => vec![Riser, Snare],
-            Preset::Medley => vec![Riser, Stutter, Snare, Tape],
-            _ => vec![Snare, Vocal, Riser, Stutter],
+            Preset::Festival => vec![Snare, Riser, Vocal, Filter, Hold, Stutter, Echo],
+            Preset::Party => vec![Vocal, Stutter, Spin, Snare, Hold, Tape, Echo, Filter],
+            Preset::Vocal => vec![Hold, Filter, Riser, Echo, Snare],
+            Preset::Medley => vec![Filter, Echo, Riser, Hold, Stutter, Snare, Tape, Spin],
+            _ => vec![Snare, Vocal, Hold, Riser, Filter, Stutter, Echo, Tape, Spin],
         };
-        if taste.chaos > 0.55 {
-            kinds.push(Tape);
+        if taste.chaos < 0.4 {
+            kinds.retain(|kind| !matches!(kind, Tape | Spin));
         }
         if !is_build {
-            kinds.retain(|kind| !matches!(kind, Vocal | Snare));
+            kinds.retain(|kind| !matches!(kind, Vocal | Snare | Filter));
         }
-        kinds.retain(|kind| Some(*kind) != last);
         // What suits the moment, with a little chance between those that are equally good.
         let base = self.base;
         let span = &base.spans[n];
@@ -216,8 +224,16 @@ impl Dresser<'_> {
             hook.copied().unwrap_or(0.0)
         });
         let is_new = next.slot.music != cell.slot.music;
+        // Words right before the hit, which can stand there alone.
+        let last_words = !self.is_free(span.to - 3.5, span.to - 0.5);
         let suits = |place: usize, kind: DropKind| {
-            let usual = if place == 0 { 0.15 } else { 0.0 };
+            let usual = match place {
+                0 => 0.15,
+                1 => 0.08,
+                _ => 0.0,
+            };
+            // Always the same would soon be boring.
+            let again = self.drops.iter().filter(|x| **x == kind).count() as f32;
             let suits = match kind {
                 // There has to be a word that is worth it, and room for it.
                 Vocal => 0.8 * hook - 0.8 * sung,
@@ -225,10 +241,15 @@ impl Dresser<'_> {
                 Stutter => 0.6 * dense - 0.3 * sung,
                 Snare => 0.45 - 0.2 * dense,
                 Tape => 0.1 + if is_new { 0.3 } else { 0.0 } - 0.3 * sung,
-                Riser | Double => 0.1 + 0.3 * sung,
+                Hold if last_words => 0.5,
+                Hold => -1.0,
+                Filter => 0.15 + 0.3 * dense,
+                Echo => 0.2 + 0.2 * (1.0 - dense) - 0.1 * sung,
+                Spin => 0.05 + if is_new { 0.25 } else { 0.0 } + 0.15 * dense - 0.3 * sung,
+                Riser | Double | Own => 0.1 + 0.3 * sung,
             };
             let chance = share(&[taste.seed, 41, n as u64, kind as u64]);
-            usual + suits + 0.5 * chance
+            usual + suits + 0.5 * chance - 0.5 * again
         };
         let kinds = kinds.into_iter().enumerate();
         kinds
@@ -254,11 +275,20 @@ impl Dresser<'_> {
             8.0
         };
         let effects = base.taste.effects;
-        self.effects.push(Effect::Riser {
-            at: end - breath,
-            beats: long - breath,
-            level: -11.0 + 6.0 * effects,
-        });
+        // What the song or the music does by itself is not covered with noise.
+        let rises = match kind {
+            DropKind::Own | DropKind::Echo | DropKind::Spin => 0.0,
+            DropKind::Hold => 4.0,
+            DropKind::Vocal | DropKind::Tape => long / 2.0,
+            _ => long,
+        };
+        if rises > 0.0 {
+            self.effects.push(Effect::Riser {
+                at: end - breath,
+                beats: rises - breath,
+                level: -11.0 + 6.0 * effects,
+            });
+        }
         // The snare comes from whoever plays next, or from any other song.
         let players = [next.first, span.first]
             .into_iter()
@@ -268,7 +298,11 @@ impl Dresser<'_> {
             .map(|player| &base.stage.players[player])
             .find_map(|player| Some((player.song, player.view.details.snare?)));
         // In the breath before the hit, the floor falls away.
-        if effects > 0.55 && is_build && !matches!(kind, DropKind::Tape | DropKind::Vocal) {
+        let falls = matches!(
+            kind,
+            DropKind::Snare | DropKind::Riser | DropKind::Stutter | DropKind::Filter
+        );
+        if effects > 0.55 && is_build && falls && breath > 0.0 {
             self.effects.push(Effect::Sub {
                 at: end - breath,
                 beats: breath,
@@ -311,8 +345,44 @@ impl Dresser<'_> {
                     roll(long / 2.0 - breath, -9.0);
                 }
             }
-            DropKind::Tape => {
-                for lane in stop(lanes, end) {
+            DropKind::Hold => {
+                let from = end - 4.0;
+                let shape = [
+                    (from - 0.06, 0.0),
+                    (from, OFF),
+                    (end - 0.05, OFF),
+                    (end, 0.0),
+                ];
+                for lane in lanes.iter_mut().filter(|lane| is_music(lane)) {
+                    bend(&mut lane.gain, &shape);
+                }
+            }
+            DropKind::Filter => {
+                let beats = long.min(16.0) as usize;
+                for lane in lanes.iter_mut().filter(|lane| is_music(lane)) {
+                    let begins = end - beats as f64;
+                    let top = value_at(&lane.high_cut, begins);
+                    let mut path: Vec<(f64, f32)> = (0..beats)
+                        .map(|n| {
+                            let t = n as f32 / (beats - 1) as f32;
+                            (begins + n as f64, between(top, 850.0, t))
+                        })
+                        .collect();
+                    path.extend([(end - 0.05, 850.0), (end, top)]);
+                    sweep(&mut lane.high_cut, &path);
+                }
+            }
+            DropKind::Echo => {
+                let from = end - breath - 3.0;
+                self.lose(lanes, from, 3.0);
+            }
+            DropKind::Tape | DropKind::Spin => {
+                let (beats, way) = if kind == DropKind::Tape {
+                    (2.0, Way::Stops)
+                } else {
+                    (1.5, Way::Spin)
+                };
+                for lane in stop(lanes, end, beats, way) {
                     // What stops has to be heard, instead of a breath.
                     lane.gain.retain(|point| {
                         point.1 > OFF || point.0 < end - breath - 0.2 || point.0 >= end
@@ -339,6 +409,29 @@ impl Dresser<'_> {
         // A word before the hit, if nobody has the word anyway.
         if !chopped && is_build && effects > 0.8 {
             self.chop(next, end - breath, 4.0 - breath, lanes);
+        }
+    }
+
+    /// What the music plays at a beat comes back quieter and quieter, instead of going on.
+    fn lose(&self, lanes: &mut [Lane], from: f64, beats: f64) {
+        const STEP: f64 = 0.75;
+        let count = (beats / STEP).ceil() as usize;
+        let slices: Vec<Slice> = (0..count)
+            .map(|n| (0.0, n as f64 * STEP, 0.5f64.min(beats - n as f64 * STEP)))
+            .collect();
+        let mut shape = vec![(from - 0.02, 0.0)];
+        for n in 0..count {
+            let (at, by) = (from + n as f64 * STEP, -6.0 * n as f32);
+            shape.extend([(at, by), (at + STEP - 0.03, by)]);
+        }
+        shape.extend([
+            (from + beats - 0.02, -6.0 * count as f32),
+            (from + beats, 0.0),
+        ]);
+        shape.dedup_by(|a, b| a.0 <= b.0);
+        for lane in lanes.iter_mut().filter(|lane| is_music(lane)) {
+            splice(lane, from, beats, &slices, Way::Tied);
+            bend(&mut lane.gain, &shape);
         }
     }
 
@@ -424,7 +517,9 @@ impl Dresser<'_> {
         if !has_drums(span.kind) || span.kind == Kind::Build {
             return;
         }
-        if self.chance(51, n) > 0.35 + base.taste.effects {
+        let effects = base.taste.effects;
+        // An end does not need to be announced.
+        if self.chance(51, n) > 0.35 + effects || next.kind == Kind::Outro {
             return;
         }
         let end = span.to;
@@ -433,7 +528,18 @@ impl Dresser<'_> {
             .filter(|lane| lane.stem == Stem::Drums)
             .collect();
         let snare = base.view(cell.slot.drums).details.snare;
-        match ((self.chance(52, n) * 4.0) as usize, snare) {
+        // Every one gets its turn before one comes back.
+        let count = if effects > 0.4 { 8 } else { 5 };
+        let which = (0..count)
+            .min_by_key(|which| {
+                let again = self.fills.iter().filter(|x| *x == which).count();
+                let chance = share(&[base.taste.seed, 52, n as u64, *which as u64]);
+                (again, (chance * 1000.0) as usize)
+            })
+            .unwrap_or(0);
+        self.fills.push(which);
+        let is_quiet = self.is_free(end - 2.0, end);
+        match (which, snare) {
             (0, _) => {
                 let slices = [(0.0, 0.0, 0.48), (0.0, 0.5, 0.23), (0.0, 0.75, 0.23)];
                 for lane in &mut drums {
@@ -456,6 +562,30 @@ impl Dresser<'_> {
                 for lane in &mut drums {
                     splice(lane, end - 1.0, 1.0, &[(0.0, 0.0, 0.3)], Way::Tied);
                 }
+            }
+            // A bar that runs into the next one backwards.
+            (3, _) => {
+                for lane in &mut drums {
+                    splice(lane, end - 1.0, 1.0, &[(0.0, 0.0, 0.98)], Way::Back);
+                }
+            }
+            // The whole music is caught in a loop that gets shorter.
+            (5, _) if is_quiet => {
+                let slices = [
+                    (0.0, 0.0, 0.48),
+                    (0.0, 0.5, 0.48),
+                    (0.0, 1.0, 0.23),
+                    (0.0, 1.25, 0.23),
+                    (0.0, 1.5, 0.23),
+                    (0.0, 1.75, 0.23),
+                ];
+                for lane in lanes.iter_mut().filter(|lane| is_music(lane)) {
+                    splice(lane, end - 2.0, 2.0, &slices, Way::Tied);
+                }
+            }
+            (6, _) if is_quiet => self.lose(lanes, end - 2.25, 2.25),
+            (7, _) if is_quiet && has_drums(next.kind) => {
+                stop(lanes, end, 1.0, Way::Spin);
             }
             (_, Some(from)) => self.effects.push(Effect::Roll {
                 song: base.stage.players[cell.slot.drums].song,
@@ -510,7 +640,8 @@ impl Dresser<'_> {
         }
         // After a drop the air goes out of it, so that everybody hears that something else begins.
         let was_loud = last.is_some_and(|last| last.hits && !span.hits);
-        if (was_loud || span.kind == Kind::Break && n > 0) && effects > 0.15 {
+        let is_calm = matches!(span.kind, Kind::Break | Kind::Tease);
+        if (was_loud || is_calm && n > 0) && span.kind != Kind::Outro && effects > 0.15 {
             self.effects.push(Effect::Fall {
                 at: span.from,
                 beats: 8.0,
@@ -523,7 +654,6 @@ impl Dresser<'_> {
         let base = self.base;
         let last = &base.cells[cell];
         let next = base.cells.get(cell + 1);
-        let end = base.starts[cell + 1];
         let changes = next.is_none_or(|next| next.slot.voice != last.slot.voice);
         let Some(player) = last.slot.voice else {
             return;
@@ -531,8 +661,8 @@ impl Dresser<'_> {
         let view = base.view(player);
         let bar = last.voice + last.slot.bars;
         let wants = self.chance(61, cell) < base.taste.effects;
-        if let (true, Some(exit)) = (view.sings, view.exits[bar]) {
-            let at = end + exit.over;
+        let said = base.last_words(player, cell + 1, bar);
+        if let (true, Some((_, at))) = (view.sings, said) {
             // Another singer who comes in right away should not have to fight it.
             let follows = !self.is_free(at + 0.25, at + 3.0);
             if !changes && (follows || !wants) {
@@ -547,14 +677,22 @@ impl Dresser<'_> {
         }
     }
 
-    fn end(&mut self) {
-        let base = self.base;
-        if base.ends_hard() {
-            self.effects.push(Effect::Impact {
-                at: base.end(),
+    fn end(&mut self, lanes: &mut [Lane]) {
+        let at = self.base.end();
+        match self.base.ending {
+            Ending::Hit => self.effects.push(Effect::Impact {
+                at,
                 deep: true,
                 level: 0.0,
-            });
+            }),
+            Ending::Tape => {
+                stop(lanes, at, BRAKE, Way::Stops);
+                let sinks = [(at - BRAKE, 0.0), (at - 0.5, OFF), (at + 1.0, OFF)];
+                for lane in lanes.iter_mut().filter(|lane| lane.stem == Stem::Bass) {
+                    bend(&mut lane.gain, &sinks);
+                }
+            }
+            Ending::Own | Ending::Alone | Ending::Fade => {}
         }
     }
 
@@ -577,7 +715,8 @@ impl Dresser<'_> {
                 cell.slot.kind,
                 Kind::Verse | Kind::Chorus | Kind::Drop | Kind::Duel | Kind::Final
             ) || base.taste.is_woven()
-                && matches!(cell.slot.kind, Kind::Intro | Kind::Break)
+                && (cell.slot.kind == Kind::Intro && cell.slot.done >= 4
+                    || cell.slot.kind == Kind::Break)
                 || cell.slot.kind == Kind::Switch;
             let (from, to) = (base.starts[n], base.starts[n + 1]);
             if !is_place {

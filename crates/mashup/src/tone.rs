@@ -1,7 +1,7 @@
 //! What a mixing engineer does to each lane: makes the voice clear and even, and gives it room.
 
 use crate::{
-    plan::{Lane, Stem, LEVEL},
+    plan::{Lane, Look, Spot, Stem, LEVEL},
     pulse::Pulse,
     study::db,
     tape::Reader,
@@ -283,6 +283,140 @@ impl Doubles {
     }
 }
 
+/// Something that is done to a lane for a while, and that comes and goes without a click.
+struct Colour {
+    spot: Spot,
+    /// What the chain does, one for each ear. A telephone is only made of filters.
+    chain: Option<[Chain; 2]>,
+    band: [Both; 3],
+    sides: [Vec<f32>; 2],
+    /// How much of it there is now.
+    amount: f32,
+    /// Frames since it went.
+    gone: usize,
+}
+
+impl Colour {
+    /// Frames that a hall rings after the last sound in it.
+    const RINGS: usize = 5 * RATE as usize;
+
+    fn new(spot: Spot) -> Self {
+        let chain = |kind: &str, params: &[(&str, f32)]| {
+            let config = EffectConfig {
+                kind: kind.into(),
+                enabled: true,
+                params: params
+                    .iter()
+                    .map(|(id, value)| ((*id).into(), *value))
+                    .collect(),
+            };
+            Some(Chain::stereo(RATE, &[config]))
+        };
+        let chain = match spot.look {
+            Look::Phone => None,
+            Look::Hall => chain(
+                "reverb",
+                &[
+                    ("size", 80.0),
+                    ("decay", 3.6),
+                    ("damping", 5000.0),
+                    ("predelay", 30.0),
+                    ("mix", 100.0),
+                ],
+            ),
+            Look::Jet => chain(
+                "flanger",
+                &[
+                    ("rate", 0.11),
+                    ("depth", 5.0),
+                    ("feedback", 62.0),
+                    ("mix", 50.0),
+                ],
+            ),
+            Look::Waves => chain(
+                "phaser",
+                &[
+                    ("rate", 0.22),
+                    ("depth", 85.0),
+                    ("feedback", 45.0),
+                    ("mix", 50.0),
+                ],
+            ),
+            Look::Crush => chain("crusher", &[("bits", 8.0), ("rate", 7000.0), ("mix", 75.0)]),
+        };
+        Self {
+            spot,
+            chain,
+            band: [
+                Both::new(Shape::HighPass, 420.0, 0.8, 0.0),
+                Both::new(Shape::LowPass, 2900.0, 0.8, 0.0),
+                Both::new(Shape::Peak, 1500.0, 0.9, 5.0),
+            ],
+            sides: Default::default(),
+            amount: 0.0,
+            gone: Self::RINGS,
+        }
+    }
+
+    fn process(&mut self, piece: &mut [Frame], beat: f64) {
+        let is_on = (self.spot.from..self.spot.to).contains(&beat);
+        self.gone = if is_on {
+            0
+        } else {
+            self.gone.saturating_add(piece.len())
+        };
+        let is_hall = self.spot.look == Look::Hall;
+        let rests = if is_hall {
+            Self::RINGS
+        } else {
+            RATE as usize / 4
+        };
+        if self.gone > rests {
+            self.amount = 0.0;
+            return;
+        }
+        let from = self.amount;
+        let wanted = if is_on { 1.0 } else { 0.0 };
+        self.amount += (wanted - self.amount) * pace(0.012, piece.len());
+        let step = (self.amount - from) / piece.len() as f32;
+        let share = |n: usize| from + step * n as f32;
+        let Some(chain) = &mut self.chain else {
+            for (n, frame) in piece.iter_mut().enumerate() {
+                let thin = self.band.iter_mut().fold(*frame, |x, both| both.next(x));
+                // Such a small speaker is always close to its limit.
+                let small = thin.map(|x| (x * 3.0).tanh() * 0.55);
+                let share = share(n);
+                *frame = [0, 1].map(|side| frame[side] + (small[side] - frame[side]) * share);
+            }
+            return;
+        };
+        for (side, buffer) in self.sides.iter_mut().enumerate() {
+            buffer.clear();
+            // What goes into the hall stops with the spot, but the hall rings on.
+            let sent = |n: usize| if is_hall { share(n) } else { 1.0 };
+            buffer.extend(piece.iter().enumerate().map(|(n, x)| x[side] * sent(n)));
+        }
+        for (chain, buffer) in chain.iter_mut().zip(&mut self.sides) {
+            chain.process(buffer);
+        }
+        for (n, frame) in piece.iter_mut().enumerate() {
+            let share = share(n);
+            for (side, x) in frame.iter_mut().enumerate() {
+                let made = self.sides[side][n];
+                *x = if is_hall {
+                    *x * (1.0 - 0.3 * share) + made * 0.55
+                } else {
+                    *x + (made - *x) * share
+                };
+            }
+        }
+    }
+}
+
+fn colours(lane: &Lane) -> Vec<Colour> {
+    lane.spots.iter().copied().map(Colour::new).collect()
+}
+
 /// The lane that carries the melody.
 pub struct Voice<'a> {
     moves: Moves<'a>,
@@ -305,6 +439,7 @@ pub struct Voice<'a> {
     sends: [Vec<f32>; 2],
     /// Frames since there was anything to hear.
     quiet: usize,
+    colours: Vec<Colour>,
     pub heard: Envelope,
 }
 
@@ -344,6 +479,7 @@ impl<'a> Voice<'a> {
             wet: 0.0,
             sends: Default::default(),
             quiet: 0,
+            colours: colours(lane),
             heard: Envelope::default(),
         }
     }
@@ -354,7 +490,7 @@ impl<'a> Voice<'a> {
         const STAYS: f32 = 0.45;
         const MAKE_UP: f32 = 3.8;
         /// Frames after which the room has fallen silent too.
-        const RINGS: usize = 3 * RATE as usize;
+        const RINGS: usize = 5 * RATE as usize;
         for piece in audio.chunks_mut(PIECE) {
             let (beat, next) = self.clock.beats(piece.len());
             self.moves.process(piece, beat, next);
@@ -393,6 +529,9 @@ impl<'a> Voice<'a> {
                 let gain = from + (to - from) * n as f32 / count;
                 *frame = frame.map(|x| x * gain);
                 self.heard.push(frame[0] * frame[0] + frame[1] * frame[1]);
+            }
+            for colour in &mut self.colours {
+                colour.process(piece, beat);
             }
             self.doubles.add(piece, 0.42 * self.wide.value(beat));
 
@@ -434,6 +573,7 @@ pub struct Music<'a> {
     low: Filter,
     /// Power below 120 Hz, which is where a kick is.
     pub thump: Envelope,
+    colours: Vec<Colour>,
 }
 
 impl<'a> Music<'a> {
@@ -450,6 +590,7 @@ impl<'a> Music<'a> {
             centre: bass.then(|| Filter::new(Shape::HighPass, RATE, 120.0, 0.707, 0.0)),
             low: Filter::new(Shape::LowPass, RATE, 120.0, 0.707, 0.0),
             thump: Envelope::default(),
+            colours: colours(lane),
         }
     }
 
@@ -467,6 +608,9 @@ impl<'a> Music<'a> {
                     let once = self.dips[0].next(*frame);
                     *frame = self.dips[1].next(once);
                 }
+            }
+            for colour in &mut self.colours {
+                colour.process(piece, beat);
             }
             let kick = self.kick.get(at).copied().unwrap_or(0.0);
             let gain = ratio(-4.5 * kick);

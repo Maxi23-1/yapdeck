@@ -89,16 +89,31 @@ pub enum DropKind {
     Tape,
     /// It drops, takes it back, and drops again with the other song.
     Double,
+    /// The song builds up to its own drop, and nobody helps it.
+    Own,
+    /// The music is gone for a bar, and only the voice is left.
+    Hold,
+    /// Everything sinks under water until it hits.
+    Filter,
+    /// The music gets lost in its own echo.
+    Echo,
+    /// The record is pulled back.
+    Spin,
 }
 
 impl DropKind {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 11] = [
         Self::Riser,
         Self::Snare,
         Self::Stutter,
         Self::Vocal,
         Self::Tape,
         Self::Double,
+        Self::Own,
+        Self::Hold,
+        Self::Filter,
+        Self::Echo,
+        Self::Spin,
     ];
 }
 
@@ -192,7 +207,7 @@ impl Wish {
     pub fn length(&self, songs: usize) -> f64 {
         let more = songs.clamp(2, MOST_SONGS) as f32 - 2.0;
         let usual = match self.preset {
-            Preset::Auto => 175.0 + 20.0 * more,
+            Preset::Auto => 190.0 + 20.0 * more,
             Preset::Vocal => 180.0 + 10.0 * more,
             Preset::Duel => 160.0 + 20.0 * more,
             Preset::Party => 165.0 + 20.0 * more,

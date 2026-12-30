@@ -16,6 +16,8 @@ use yapdeck_studio::Pcm;
 const PLAIN: f64 = 0.13;
 /// The same for everything else: five hundredths of a semitone.
 const NOTHING: f64 = 0.003;
+/// How fast a record is pulled back on average, against its own speed.
+const SPIN: f64 = 2.5;
 /// Seconds of the song around a stretch, so that its edges are settled.
 const MARGIN: f64 = 0.5;
 
@@ -162,8 +164,14 @@ fn cut(
     let (start, end) = (map[0], map[map.len() - 1]);
     let speed = (end.0 - start.0) / (end.1 - start.1);
 
-    let from = (start.0 - MARGIN * rate).floor() as i64;
-    let length = (end.0 - start.0 + 2.0 * MARGIN * rate) as usize;
+    // A record that is pulled back plays what was heard before.
+    let back = if clip.way == Way::Spin {
+        (end.1 - start.1) * SPIN
+    } else {
+        0.0
+    };
+    let from = (start.0 - back - MARGIN * rate).floor() as i64;
+    let length = (end.0 - start.0 + back + 2.0 * MARGIN * rate) as usize;
     let audio = read(pcm, from, length);
     let map: Vec<Knot> = map
         .iter()
@@ -171,7 +179,23 @@ fn cut(
         .collect();
     let count = (end.1 - start.1).round() as usize;
 
-    let mut sound = if clip.way == Way::Stops {
+    let mut sound = if matches!(clip.way, Way::Back | Way::Spin) {
+        let is_spin = clip.way == Way::Spin;
+        let between = Between::new(if is_spin { 1.6 * SPIN } else { 1.0 });
+        let long = (map[1].0 - map[0].0).max(1.0);
+        (0..count)
+            .map(|n| {
+                let t = n as f64 / count as f64;
+                let gone = if is_spin {
+                    // Twice as fast as on average at first, and hardly at all in the end.
+                    -SPIN * count as f64 * (2.0 * t - t * t)
+                } else {
+                    long * (1.0 - t)
+                };
+                between.read(&audio, map[0].0 + gone)
+            })
+            .collect()
+    } else if clip.way == Way::Stops {
         let between = Between::new(1.0);
         let pitch = if stem == Stem::Drums { 0.0 } else { pitch };
         let ratio = 2f64.powf(f64::from(pitch) / 12.0);

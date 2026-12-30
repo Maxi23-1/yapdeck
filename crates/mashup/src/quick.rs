@@ -186,6 +186,12 @@ pub fn plan(sources: &[Source], details: &[&Details], taste: &Taste) -> Result<P
         }
         let view = &views[song];
         let runs_on = last.and_then(|last| last.next(song));
+        // It begins and ends the way that a song does.
+        let edge = match kind {
+            Kind::Intro => Some(view.begins),
+            Kind::Outro => view.ends.checked_sub(bars),
+            _ => None,
+        };
         let fits = |at: usize| {
             let mean = |x: &[f32]| x[at..at + bars].iter().sum::<f32>() / bars as f32;
             let fit = match kind {
@@ -201,11 +207,12 @@ pub fn plan(sources: &[Source], details: &[&Details], taste: &Taste) -> Result<P
                 .filter(|bar| (at..at + bars).contains(bar))
                 .count();
             let next = if runs_on == Some(at) { 0.6 } else { 0.0 };
+            let fit = fit + if edge == Some(at) { 1.5 } else { 0.0 };
             fit + phase + next - again as f32 / bars as f32
                 + (0.03 + 0.08 * taste.chaos) * noise(&[taste.seed, number as u64, at as u64])
         };
         let (fit, bar) = (0..view.len().saturating_sub(bars - 1))
-            .filter(|at| view.since[*at] % 4 == 0 || runs_on == Some(*at))
+            .filter(|at| view.since[*at] % 4 == 0 || [runs_on, edge].contains(&Some(*at)))
             .map(|at| (fits(at), at))
             .max_by(|a, b| a.0.total_cmp(&b.0))
             .ok_or(Error::NothingFits)?;
@@ -338,6 +345,7 @@ fn write_down(
             low_cut: vec![(0.0, 20.0)],
             high_cut: vec![(0.0, 20_000.0)],
             duck: 0.0,
+            spots: Vec::new(),
         })
         .collect();
     let quick = 0.012 / pulse.length(0.0);
@@ -350,6 +358,7 @@ fn write_down(
     let mut effects = Vec::new();
     let mut at = 0.0;
     let mut part = usize::MAX;
+    let mut rings = 2.0;
     for (n, turn) in turns.iter().enumerate() {
         let end = at + turn.bars as f64 * 4.0;
         let last = n.checked_sub(1).map(|n| &turns[n]);
@@ -404,7 +413,12 @@ fn write_down(
         let edge = if turn.under.is_some() { CROSS } else { 20.0 };
         let lane = &mut lanes[turn.song];
         set(&mut lane.low_cut, at, edge);
-        if turn.kind == Kind::Intro {
+        if turn.kind == Kind::Intro && turn.bar == view.begins {
+            lane.gain.insert(0, (0.0, level - 12.0));
+            lane.gain
+                .retain(|point| point.0 > 0.0 || point.1 == level - 12.0);
+            lane.gain.push((4.0, level));
+        } else if turn.kind == Kind::Intro {
             lane.high_cut = vec![(0.0, 400.0), ((end / 2.0).max(8.0), 20_000.0)];
         } else {
             set(&mut lane.high_cut, at, 20_000.0);
@@ -446,7 +460,15 @@ fn write_down(
                 level: -11.0,
             });
         }
-        if next.is_none() {
+        if next.is_none() && turn.bar + turn.bars == view.ends {
+            // Until its last note is gone.
+            let tail = view.tail().clamp(0.4, 8.0);
+            rings = tail + 0.3;
+            if let Some(clip) = lane.clips.last_mut() {
+                clip.beats += tail / pulse.length(end);
+                clip.fade_out = tail.min(1.5) / pulse.length(end);
+            }
+        } else if next.is_none() {
             lane.gain.push((end - 8.0, level));
             lane.gain.push((end, -70.0));
         }
@@ -544,7 +566,7 @@ fn write_down(
     Plan {
         version: VERSION,
         seed: taste.seed,
-        duration: pulse.time(at) + 2.0,
+        duration: pulse.time(at) + rings,
         bpm: turns[0].bpm,
         tempo,
         key: key(0),

@@ -50,6 +50,20 @@ fn song(store: &Store, name: &str, bpm: f64, tonic: i32, sings: bool, split: boo
 /// The same with only some of its parts. Of the others there is as little left as when a real song
 /// is taken apart.
 fn made_of(store: &Store, name: &str, bpm: f64, tonic: i32, has: [bool; 4], split: bool) -> Source {
+    sung_in(store, name, bpm, tonic, has, split, 8.0)
+}
+
+/// The same with sentences of so many beats, the last one of which is silent. Those that are longer
+/// than two bars have a short breath in every other bar, which is not the end of anything.
+fn sung_in(
+    store: &Store,
+    name: &str,
+    bpm: f64,
+    tonic: i32,
+    has: [bool; 4],
+    split: bool,
+    sentence: f64,
+) -> Source {
     let sings = has[0];
     let beat = 60.0 / bpm;
     let seconds = FIRST + BARS as f64 * 4.0 * beat + 0.5;
@@ -91,11 +105,12 @@ fn made_of(store: &Store, name: &str, bpm: f64, tonic: i32, has: [bool; 4], spli
             .sum();
         parts[3][n] = [pad * 0.06 * big * hold; 2];
 
-        let place = at % 8.0;
-        if sings && bar >= 8 && place < 7.0 {
+        let place = at % sentence;
+        let is_breath = place > 4.0 && (place % 8.0) * beat < 0.07;
+        if sings && bar >= 8 && place < sentence - 1.0 && !is_breath {
             let note = chord[(at * 2.0) as usize % 3];
             let hold = (place as f32 * 8.0)
-                .min((7.0 - place) as f32 * 8.0)
+                .min((sentence - 1.0 - place) as f32 * 8.0)
                 .min(1.0);
             let voice: f32 = (1..6)
                 .map(|k| wave(hertz(note) * k as f32) / k as f32)
@@ -156,13 +171,24 @@ fn check(plan: &Plan, what: &str) {
     let sounds = |lane: &&Lane| lane.stem == Stem::Voice;
     // Only one leads at a time, and is never cut short: two bars of singing, less one beat.
     let mut leads: Vec<(f64, f64, usize)> = Vec::new();
+    let end = plan
+        .sections
+        .last()
+        .map_or(0.0, |last| pulse.beat(last.from));
+    let is_end = |beat: f64| beat > end - 2.0;
     for lane in plan.lanes.iter().filter(sounds).filter(|lane| lane.lead) {
         for (from, to) in words(lane) {
             let beats = (to - from) / f64::from(lane.times);
+            // Those in the last bars may have begun before them.
             assert!(
-                beats > 6.8 || from < 0.1,
-                "{what}: {beats} beats of song {} at {from}",
-                lane.song
+                beats > 6.8 || from < 0.1 || is_end(from),
+                "{what}: {beats} beats of song {} at {from}, {} higher: {:?}",
+                lane.song,
+                lane.tune,
+                lane.gain
+                    .iter()
+                    .filter(|point| (point.0 - from).abs() < 20.0)
+                    .collect::<Vec<_>>()
             );
             leads.push((from, to, lane.song));
         }
@@ -515,27 +541,26 @@ fn songs_are_woven_into_each_other() {
             let pulse = made.pulse();
             let turns: Vec<&Turn> = made.sections.iter().flat_map(|part| &part.turns).collect();
             let mut alone = 0.0;
+            let edges = [&made.sections[0], &made.sections[made.sections.len() - 1]];
             for turn in &turns {
                 let songs = [turn.voice, turn.drums, turn.bass, turn.music];
                 let is_there = |song: usize| songs.contains(&Some(song));
-                if !(is_there(0) && is_there(1)) {
+                // How a song begins and ends is heard as it is.
+                let is_edge = edges
+                    .iter()
+                    .any(|part| turn.from >= part.from && turn.to <= part.to);
+                if !(is_edge || is_there(0) && is_there(1)) {
                     alone += turn.to - turn.from;
                 }
                 let bars = (pulse.beat(turn.to) - pulse.beat(turn.from)) / 4.0;
-                assert!(bars < 12.1, "{what}: {bars} bars of {turn:?}");
+                assert!(bars < 16.1, "{what}: {bars} bars of {turn:?}");
             }
             assert!(alone < 0.12 * made.duration, "{what}: {alone} s: {turns:?}");
-            // Each of them sings in both halves.
+            // Each of them has its say.
             for song in [0, 1] {
-                for half in [0.0, 0.5] {
-                    let within =
-                        |turn: &&&Turn| (half..half + 0.5).contains(&(turn.from / made.duration));
-                    let mut sung = turns.iter().filter(within);
-                    assert!(
-                        sung.any(|turn| turn.voice == Some(song)),
-                        "{what}: {song} is silent from {half}"
-                    );
-                }
+                let sings = turns.iter().filter(|turn| turn.voice == Some(song));
+                let sung: f64 = sings.map(|turn| turn.to - turn.from).sum();
+                assert!(sung > 15.0, "{what}: {song} sings for {sung} s");
             }
         }
     }
@@ -736,4 +761,88 @@ fn listening_can_be_stopped() {
     assert!(source.study(&|done| done < 0.3).is_none());
     let details = source.study(&|_| true).unwrap();
     assert!(!details.sings && details.beats.len() == BARS * 4 + 1);
+}
+
+/// What people notice first: nobody is interrupted, no drop comes out of nowhere, and not every
+/// mashup is made and ends in the same way.
+#[test]
+fn everybody_may_finish_what_they_say() {
+    let folder = Folder::new("sentences");
+    let store = folder.store();
+    let long = |name: &str, bpm, tonic| sung_in(&store, name, bpm, tonic, [true; 4], true, 16.0);
+    let sources = [long("a", 124.0, 0), long("b", 118.0, 5)];
+    for source in &sources {
+        let lines = &source.study(&|_| true).unwrap().lines;
+        assert!(lines.len() > 10, "{} lines", lines.len());
+    }
+    let (mut stories, mut ends, mut turns) = (Vec::new(), Vec::new(), Vec::new());
+    for seed in 0..8 {
+        let wish = Wish {
+            seed,
+            ..Wish::default()
+        };
+        let made = plan(&sources, &wish, |_| true).unwrap();
+        let what = format!("seed {seed}");
+        let mut stops = 0;
+        for lane in made.lanes.iter().filter(|lane| lane.lead) {
+            let view = view::View::new(
+                &sources[lane.song].song,
+                sources[lane.song].study(&|_| true).unwrap(),
+                lane.times,
+                true,
+            );
+            for clip in &lane.clips {
+                // Where the voice stops, a sentence of four bars has to be over.
+                let words = words(lane);
+                let end = clip.at + clip.beats;
+                let last = words.iter().rfind(|word| word.0 < end && word.1 > clip.at);
+                let Some(last) = last else { continue };
+                let own = clip.from + last.1.min(end) - clip.at;
+                let time = view.time(own);
+                let next = view
+                    .details
+                    .lines
+                    .iter()
+                    .find(|line| line.from > time - 0.2);
+                let pause = next.map_or(9.0, |next| next.from - time);
+                assert!(pause > 0.1, "{what}: cut after {last:?}, {pause} s");
+                stops += 1;
+            }
+        }
+        assert!(stops > 1, "{what}");
+        let drop = made.sections.iter().find(|part| part.kind == Kind::Drop);
+        assert!(drop.unwrap().from > 24.0, "{what}: {:?}", drop);
+        let kinds: Vec<Kind> = made.sections.iter().map(|part| part.kind).collect();
+        assert!(matches!(kinds[0], Kind::Intro | Kind::Break), "{kinds:?}");
+        let pulse = made.pulse();
+        let voices = made.sections.iter().flat_map(|part| &part.turns);
+        let mut held: Vec<(Option<usize>, f64)> = Vec::new();
+        for turn in voices {
+            let bars = (pulse.beat(turn.to) - pulse.beat(turn.from)) / 4.0;
+            match held.last_mut().filter(|last| last.0 == turn.voice) {
+                Some(last) => last.1 += bars,
+                None => held.push((turn.voice, bars)),
+            }
+        }
+        let sung = held.iter().filter(|x| x.0.is_some());
+        turns.extend(sung.map(|x| x.1));
+        stories.push(format!("{kinds:?}"));
+        let end = pulse.beat(made.sections[kinds.len() - 1].to);
+        ends.push((
+            made.effects
+                .iter()
+                .any(|x| matches!(x, Effect::Impact { at, .. } if *at == end)),
+            (made.duration - pulse.time(end)).round() as i32,
+        ));
+    }
+    let mean = turns.iter().sum::<f64>() / turns.len() as f64;
+    assert!(mean > 7.0, "voices change every {mean} bars: {turns:?}");
+    for list in [
+        &mut stories,
+        &mut ends.iter().map(|x| format!("{x:?}")).collect(),
+    ] {
+        list.sort();
+        list.dedup();
+        assert!(list.len() > 1, "{list:?}");
+    }
 }

@@ -49,9 +49,11 @@ fn part(kind: Kind, bars: usize, scene: usize, sung: Sung) -> Part {
 /// How many skeletons there are to choose from.
 pub fn variants(taste: &Taste, singers: usize) -> usize {
     match taste.preset {
-        Preset::Auto if singers > 1 => 4,
-        Preset::Auto => 3,
-        Preset::Vocal | Preset::Party | Preset::Chill => 2,
+        // The last ones are for singers who trade.
+        Preset::Auto if singers > 1 => 8,
+        Preset::Auto => 6,
+        Preset::Vocal | Preset::Party | Preset::Chill | Preset::Festival => 3,
+        Preset::Duel => 2,
         _ => 1,
     }
 }
@@ -74,30 +76,29 @@ fn skeleton(taste: &Taste, variant: usize, scenes: usize) -> Vec<Part> {
                 add(Build, 8, scene, All);
                 add(Drop, 16, scene, All);
             }
-            add(Final, 16, 1, Turns(4));
-            add(Outro, 8, 1, Nobody);
+            add(Final, 16, 1, Turns(8));
+            add(Outro, 8, 1, All);
         }
-        // A voice almost alone, and straight into the first drop.
+        // A voice almost alone, then a whole verse, and the drop when everybody is there.
         (Preset::Auto, 1) => {
             add(Break, 8, 0, All);
-            add(Build, 4, 0, All);
+            add(Verse, 16, 0, All);
+            add(Build, 8, 0, All);
             add(Drop, 16, 0, All);
             add(Verse, 16, 1, All);
-            add(Build, 8, 1, All);
-            add(Drop, 16, 1, All);
+            add(Chorus, 8, 1, All);
             for scene in more {
                 add(Verse, 8, scene, All);
-                add(Build, 4, scene, All);
-                add(Drop, 16, scene, All);
+                add(Chorus, 8, scene, All);
             }
             add(Break, 8, 0, All);
-            add(Build, 8, 0, Until(4));
-            add(Final, 16, 0, Turns(4));
-            add(Outro, 4, 0, Nobody);
+            add(Build, 8, 1, Until(4));
+            add(Drop, 16, 1, All);
+            add(Outro, 8, 0, All);
         }
         // A song like on the radio, whose drop comes late.
         (Preset::Auto, 2) => {
-            add(Intro, 4, 0, Nobody);
+            add(Intro, 8, 0, Nobody);
             add(Verse, 16, 0, All);
             add(Chorus, 16, 0, All);
             add(Verse, 16, 1, All);
@@ -110,12 +111,64 @@ fn skeleton(taste: &Taste, variant: usize, scenes: usize) -> Vec<Part> {
             add(Break, 8, 0, All);
             add(Build, 8, 0, Until(4));
             add(Drop, 16, 0, All);
+            add(Outro, 8, 1, All);
+        }
+        // The drops belong to the music: nobody sings when they land.
+        (Preset::Auto, 3) => {
+            add(Intro, 8, 0, Nobody);
+            add(Verse, 16, 0, All);
+            add(Build, 8, 0, Until(4));
+            add(Drop, 16, 0, From(8));
+            add(Verse, 16, 1, All);
+            add(Build, 8, 1, Until(4));
+            add(Drop, 16, 1, From(8));
+            for scene in more {
+                add(Break, 8, scene, All);
+                add(Build, 8, scene, Until(4));
+                add(Drop, 16, scene, From(8));
+            }
+            add(Break, 8, 0, All);
+            add(Final, 16, 0, All);
             add(Outro, 8, 0, Nobody);
         }
+        // It takes its time, and everything leads to one huge drop.
+        (Preset::Auto, 4) => {
+            add(Intro, 8, 0, Nobody);
+            add(Verse, 16, 0, All);
+            add(Break, 8, 1, All);
+            add(Chorus, 16, 1, All);
+            for scene in more {
+                add(Verse, 8, scene, All);
+                add(Chorus, 8, scene, All);
+            }
+            add(Break, 8, 0, All);
+            add(Build, 16, 0, Until(8));
+            add(Drop, 24, 0, All);
+            add(Final, 16, 1, All);
+            add(Outro, 8, 1, All);
+        }
+        // Chorus into chorus: one song hands over to the other while everything keeps moving.
+        (Preset::Auto, 5) => {
+            add(Intro, 8, 0, Nobody);
+            add(Verse, 8, 0, All);
+            add(Chorus, 16, 0, All);
+            add(Switch, 8, 1, All);
+            add(Chorus, 16, 1, All);
+            for scene in more {
+                add(Switch, 8, scene, All);
+                add(Chorus, 16, scene, All);
+            }
+            add(Break, 8, 0, All);
+            add(Build, 8, 0, All);
+            add(Drop, 16, 1, All);
+            add(Final, 16, 0, All);
+            add(Outro, 8, 0, All);
+        }
         // Both singers from the beginning.
-        (Preset::Auto, _) => {
-            add(Intro, 4, 0, Nobody);
+        (Preset::Auto, 6) => {
+            add(Intro, 8, 0, Nobody);
             add(Duel, 16, 0, Turns(8));
+            add(Chorus, 8, 0, All);
             add(Build, 8, 0, All);
             add(Drop, 16, 0, All);
             add(Break, 8, 1, All);
@@ -123,76 +176,110 @@ fn skeleton(taste: &Taste, variant: usize, scenes: usize) -> Vec<Part> {
                 add(Verse, 8, scene, All);
                 add(Chorus, 8, scene, All);
             }
-            add(Duel, 16, 1, Turns(4));
+            add(Duel, 16, 1, Turns(8));
             add(Build, 8, 1, All);
             add(Drop, 16, 1, All);
-            add(Outro, 8, 1, Nobody);
+            add(Outro, 8, 1, All);
+        }
+        // Calm at first, and in the end the two trade over the biggest moment.
+        (Preset::Auto, _) => {
+            add(Break, 8, 0, All);
+            add(Verse, 16, 0, All);
+            add(Chorus, 16, 0, All);
+            add(Break, 8, 1, All);
+            add(Build, 8, 1, All);
+            add(Drop, 16, 1, All);
+            for scene in more {
+                add(Verse, 8, scene, All);
+                add(Chorus, 8, scene, All);
+            }
+            add(Verse, 8, 0, All);
+            add(Final, 16, 0, Turns(8));
+            add(Outro, 8, 1, All);
         }
         (Preset::Vocal, variant) => {
-            if variant == 0 {
-                add(Intro, 8, 0, Nobody);
-            } else {
+            if variant == 1 {
                 add(Break, 8, 0, All);
+            } else {
+                add(Intro, 8, 0, Nobody);
             }
             add(Verse, 16, 0, All);
             add(Chorus, 16, 0, All);
             for scene in 1..scenes.max(2) {
                 add(Verse, 16, scene, All);
-                add(Chorus, 16, scene, All);
+                add(if variant == 2 { Final } else { Chorus }, 16, scene, All);
             }
             add(Break, 8, 0, All);
             add(Build, 4, 0, All);
             add(Drop, 16, 0, All);
-            add(Outro, 8, 0, Nobody);
+            add(Outro, 8, 0, All);
         }
-        (Preset::Duel, _) => {
-            add(Intro, 4, 0, Nobody);
+        (Preset::Duel, variant) => {
+            add(Intro, 8, 0, Nobody);
+            if variant == 1 {
+                add(Verse, 8, 0, All);
+                add(Verse, 8, 1, All);
+            }
             add(Duel, 16, 0, Turns(8));
-            add(Build, 4, 0, Nobody);
-            add(Drop, 16, 0, Turns(4));
+            add(Build, 8, 0, Until(4));
+            add(Drop, 16, 0, Turns(8));
             for scene in 1..scenes.max(2) {
-                add(Break, 8, scene, Turns(4));
+                add(Break, 8, scene, All);
                 add(Duel, 16, scene, Turns(4));
                 add(Build, 8, scene, Until(4));
-                add(Drop, 16, scene, Turns(4));
+                add(Drop, 16, scene, Turns(8));
             }
-            add(Final, 8, 0, Turns(2));
-            add(Outro, 4, 0, Nobody);
+            add(Final, 8, 0, Turns(4));
+            add(Outro, 8, 0, All);
         }
         (Preset::Party, variant) => {
-            if variant == 0 {
-                add(Build, 4, 0, Nobody);
-            } else {
+            add(Intro, 8, 0, Nobody);
+            if variant == 1 {
                 add(Tease, 4, 0, All);
-                add(Build, 4, 0, Nobody);
+            } else {
+                add(Verse, 8, 0, All);
             }
+            add(Build, 8, 0, Until(4));
             add(Drop, 16, 0, All);
             for scene in 1..scenes.max(2) {
                 add(Verse, 8, scene, All);
                 add(Build, 4, scene, Nobody);
-                add(Drop, 16, scene, All);
+                add(Drop, 16, scene, if variant == 2 { From(8) } else { All });
             }
             add(Break, 4, 0, All);
             add(Build, 4, 0, Nobody);
-            add(Drop, 16, 0, Turns(4));
-            add(Final, 8, 1, Turns(4));
-            add(Outro, 4, 1, Nobody);
+            add(Drop, 16, 0, Turns(8));
+            add(Final, 8, 1, All);
+            add(Outro, 8, 1, All);
         }
-        (Preset::Festival, _) => {
-            add(Intro, 8, 0, Nobody);
+        (Preset::Festival, variant) => {
+            if variant == 1 {
+                add(Break, 8, 0, All);
+            } else {
+                add(Intro, 8, 0, Nobody);
+            }
             add(Verse, 8, 0, All);
             for scene in 0..scenes.max(2) {
                 if scene > 0 {
                     add(Break, 16, scene, All);
                 }
                 add(Build, 16, scene, Until(8));
-                add(Drop, 16, scene, From(8));
+                let sung = if variant == 2 && scene > 0 {
+                    All
+                } else {
+                    From(8)
+                };
+                add(Drop, 16, scene, sung);
             }
-            add(Final, 8, 1, Turns(4));
-            add(Outro, 8, 1, Nobody);
+            add(Final, 8, 1, All);
+            add(Outro, 8, 1, All);
         }
         (Preset::Chill, variant) => {
-            add(Intro, 8, 0, Nobody);
+            if variant == 2 {
+                add(Break, 8, 0, All);
+            } else {
+                add(Intro, 8, 0, Nobody);
+            }
             for scene in 0..scenes.max(2) {
                 if scene > 0 || variant == 1 {
                     add(Break, 8, scene, All);
@@ -200,10 +287,10 @@ fn skeleton(taste: &Taste, variant: usize, scenes: usize) -> Vec<Part> {
                 add(Verse, 16, scene, All);
                 add(Chorus, 16, scene, All);
             }
-            add(Outro, 8, 1, Nobody);
+            add(Outro, 8, 1, All);
         }
         (Preset::Medley, _) => {
-            add(Intro, 4, 0, Nobody);
+            add(Intro, 8, 0, Nobody);
             add(Verse, 8, 0, All);
             for scene in 0..scenes {
                 if scene > 0 {
@@ -214,14 +301,15 @@ fn skeleton(taste: &Taste, variant: usize, scenes: usize) -> Vec<Part> {
                 }
                 parts.push(part(Drop, 16, scene, All));
             }
-            parts.push(part(Outro, 4, scenes - 1, Nobody));
+            parts.push(part(Outro, 8, scenes - 1, All));
         }
         (Preset::Short, _) => {
+            add(Build, 4, 0, All);
             add(Drop, 8, 0, All);
             add(Verse, 8, 1, All);
             add(Build, 4, 1, All);
             add(Drop, 16, 1, All);
-            add(Outro, 4, 1, Nobody);
+            add(Outro, 4, 1, All);
         }
     }
     parts
@@ -287,13 +375,13 @@ fn shorter(part: &Part, preset: Preset) -> Option<(usize, f32)> {
     Some(match (part.kind, part.bars) {
         (Outro, 4) if is_short => (0, 0.9),
         (Drop, 8) if is_short => (4, 1.1),
-        (Intro, 8) => (4, 0.1),
-        (Intro, _) => (0, 0.72),
-        (Outro, 8) => (4, 0.15),
+        (Intro, 8) => (4, 0.45),
+        (Intro, _) => (0, 0.9),
+        (Outro, 8) => (4, 0.58),
         (Final, 16) => (8, 0.2),
         (Final, _) => (0, 0.45),
         (Break, 16) => (8, 0.25),
-        (Break, 8) => (4, 0.5),
+        (Break, 8) => (4, 0.57),
         (Break | Tease, _) => (0, 0.95),
         (Verse, 24) => (16, 0.05),
         (Verse, 16) => (8, 0.3),
@@ -322,12 +410,37 @@ fn longer(part: &Part) -> Option<(usize, f32)> {
     })
 }
 
+/// Seconds that everybody gets to arrive before the first drop.
+fn patience(taste: &Taste) -> f64 {
+    let (share, most) = match taste.preset {
+        Preset::Short => return 0.0,
+        Preset::Party => (0.12, 20.0),
+        _ => (0.2, 34.0),
+    };
+    (taste.seconds * share).min(most)
+}
+
+/// Seconds before the first drop. Nothing if there is none.
+fn lead_in(parts: &[Part], seconds: &dyn Fn(&Part) -> f64) -> Option<f64> {
+    let drop = parts.iter().position(|part| part.kind == Kind::Drop)?;
+    Some(parts[..drop].iter().map(seconds).sum())
+}
+
 /// Brings it to about the length that is wanted.
 fn fit(parts: &mut Vec<Part>, taste: &Taste, seconds: &dyn Fn(&Part) -> f64) {
     let total = |parts: &[Part]| parts.iter().map(seconds).sum::<f64>();
     let pick = |parts: &[Part], change: &dyn Fn(&Part) -> Option<(usize, f32)>| {
+        let begins = lead_in(parts, seconds);
+        let drop = parts.iter().position(|part| part.kind == Kind::Drop);
         let options = parts.iter().enumerate().filter_map(|(at, part)| {
             let (bars, pain) = change(part)?;
+            // Nobody should be hit by a drop before they know what they are listening to.
+            let gone = seconds(part) - seconds(&Part { bars, ..*part });
+            let is_before = drop.is_some_and(|drop| at < drop);
+            let hurries = begins.is_some_and(|begins| begins - gone < patience(taste));
+            if gone > 0.0 && is_before && hurries {
+                return None;
+            }
             // Of two that are alike, the later one is missed less.
             Some((at, bars, pain - at as f32 * 1e-3))
         });
@@ -418,7 +531,7 @@ pub fn sections(taste: &Taste, cast: &Cast, variant: usize) -> Vec<Part> {
     }
     // Nobody changes the tempo once more only to say goodbye.
     if let [.., last, end] = &mut parts[..] {
-        if end.kind == Kind::Outro {
+        if end.kind == Kind::Outro && cast.acts.len() > 1 {
             end.who = last.who;
         }
     }
@@ -434,22 +547,19 @@ fn scene(cast: &Cast, who: Who) -> &crate::cast::Scene {
 
 /// Bars after which somebody else sings, over the music of somebody else.
 fn turn(part: &Part, taste: &Taste, section: usize) -> usize {
-    let usual = match (taste.weave, part.kind) {
-        (Weave::Always, Kind::Drop | Kind::Duel | Kind::Final) => 4,
-        // Always the same would soon be boring.
-        (Weave::Always, _) if share(&[taste.seed, 21, section as u64]) < 0.55 => 4,
-        _ => 8,
-    };
-    match part.sung {
-        Sung::Turns(turn) => usual.min(turn.max(4)),
-        _ => usual,
+    // Whoever sings gets the time to say something. Only those who trade are quicker.
+    let long = share(&[taste.seed, 21, section as u64]) < 0.45;
+    match (part.sung, taste.weave) {
+        (Sung::Turns(turn), _) => turn.max(4),
+        (_, Weave::Always) if !long => 8,
+        _ => 16,
     }
 }
 
 /// Slots in which every song is there all the time: whoever sings does it over somebody else's
 /// music, and after a few bars they change places. The beat stays through a section.
 fn woven(parts: &[Part], stage: &Stage, cast: &Cast, taste: &Taste) -> Vec<Slot> {
-    let mut slots = Vec::new();
+    let mut slots: Vec<Slot> = Vec::new();
     for (section, part) in parts.iter().enumerate() {
         let Who::Scene(first) = part.who else {
             continue;
@@ -473,24 +583,36 @@ fn woven(parts: &[Part], stage: &Stage, cast: &Cast, taste: &Taste) -> Vec<Slot>
             _ => true,
         };
         let is_silent = (0..part.bars).step_by(4).any(|bar| !is_sung(bar));
-        let swaps = is_silent || share(&[taste.seed, 22, section as u64]) < 0.5;
-        let drums = match other {
-            Some(other) if swaps && taste.beat.is_none() => other,
-            _ => begins.drums,
+        // The beat may change hands in the middle, even if everybody else keeps their part.
+        let drums = |bar: usize| {
+            let chance = share(&[taste.seed, 22, section as u64, bar as u64 / 8]);
+            match other {
+                Some(other) if (is_silent || chance < 0.5) && taste.beat.is_none() => other,
+                _ => begins.drums,
+            }
         };
         let turn = turn(part, taste, section);
         for bar in (0..part.bars).step_by(4) {
             let sung = is_sung(bar);
-            let scene = scene(if sung { bar / turn } else { 0 });
+            // An end belongs to the one whose end it is.
+            let is_end = part.kind == Kind::Outro;
+            let scene = scene(if sung && !is_end { bar / turn } else { 0 });
+            // So does a beginning, until the first of the others comes in.
+            let is_pure = is_end || section == 0 && part.kind == Kind::Intro && bar < 4;
+            let is_pure = is_pure && taste.beat.is_none();
             slots.push(Slot {
                 kind: part.kind,
                 section,
                 bars: 4,
+                done: bar,
+                left: part.bars - bar,
                 act: begins.act,
                 voice: scene.voice.filter(|_| sung).map(player),
                 music: player(scene.music),
-                drums: player(drums),
-                spare: other.filter(|_| taste.beat.is_none()).map(player),
+                drums: player(if is_pure { scene.music } else { drums(bar) }),
+                spare: other
+                    .filter(|_| taste.beat.is_none() && !is_pure)
+                    .map(player),
             });
         }
     }
@@ -561,15 +683,19 @@ pub fn slots(parts: &[Part], stage: &Stage, cast: &Cast, taste: &Taste) -> Vec<S
                     (left.min(turn), voice)
                 }
             };
+            let is_end = part.kind == Kind::Outro && taste.beat.is_none();
             let helps = near.filter(|(_, is_last)| is_verse || (done < 8) == *is_last);
+            let drums = helps.map_or(scene.drums, |near| near.0);
             slots.push(Slot {
                 kind: part.kind,
                 section,
                 bars,
+                done,
+                left: part.bars - done,
                 act: scene.act,
                 voice,
                 music: player(scene.music),
-                drums: player(helps.map_or(scene.drums, |near| near.0)),
+                drums: player(if is_end { scene.music } else { drums }),
                 spare: None,
             });
             done += bars;
@@ -634,10 +760,17 @@ mod tests {
                             // Four songs cannot all have their best moment in no time.
                             let least = songs as f64 * 28.0 * 240.0 / bpm;
                             assert!(
-                                is > wanted * 0.6 && is < (wanted * 1.35).max(least),
+                                is > wanted * 0.6 && is < (wanted * 1.45).max(least),
                                 "{preset:?} {songs} {bpm} {wanted}: {is} {parts:?}"
                             );
                             assert!(parts.iter().all(|part| part.bars % 4 == 0));
+                            // Nobody is hit by a drop out of nowhere.
+                            let seconds = |part: &Part| part.bars as f64 * 240.0 / bpm;
+                            if let Some(lead) = lead_in(&parts, &seconds) {
+                                let least = patience(&taste) * 0.9;
+                                assert!(lead > least, "{preset:?} {bpm} {wanted}: {parts:?}");
+                            }
+                            assert!(!matches!(parts[0].kind, Kind::Drop | Kind::Final));
                             let has_drop = parts.iter().any(|part| part.kind == Kind::Drop);
                             assert_eq!(has_drop, preset != Preset::Chill, "{preset:?} {parts:?}");
                             let lands =

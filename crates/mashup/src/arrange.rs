@@ -7,7 +7,7 @@ use crate::{
     lanes::has_drums,
     plan::Kind,
     study::{db, BASS, DRUMS, REST},
-    view::View,
+    view::{View, GEM},
     MOST_SONGS,
 };
 use std::collections::HashMap;
@@ -29,6 +29,9 @@ pub struct Slot {
     /// Which section it belongs to.
     pub section: usize,
     pub bars: usize,
+    /// Bars of the section before it, and from its beginning to the end of the section.
+    pub done: usize,
+    pub left: usize,
     /// Which tempo it has.
     pub act: usize,
     pub voice: Option<usize>,
@@ -79,6 +82,20 @@ pub fn source(stage: &Stage, cell: &Cell, part: usize) -> Option<(usize, usize)>
         (Backing::Bass, REST) => None,
         _ => Some((slot.music, cell.music)),
     }
+}
+
+/// Whether a song goes on from one cell into its own drop in the next one.
+pub fn is_own_drop(stage: &Stage, last: &Cell, next: &Cell) -> bool {
+    let view = &stage.players[next.slot.music].view;
+    last.slot.kind == Kind::Build
+        && next.slot.kind == Kind::Drop
+        && next.slot.done == 0
+        && last.slot.music == next.slot.music
+        && last.music + last.slot.bars == next.music
+        && [last, next]
+            .iter()
+            .all(|cell| cell.backing == Backing::Full)
+        && view.lands[next.music] > LANDS
 }
 
 /// How much is heard of each song in a cell, 1 for all the music of a song.
@@ -133,7 +150,16 @@ pub struct Search<'a> {
     pub avoid: &'a [Moment],
     /// Voice and music that did not sound good together after all: player and bar of each.
     pub banned: &'a [[usize; 4]],
+    /// Whether it begins the way that a song itself does.
+    pub opens: bool,
+    /// Bars after which another voice is welcome.
+    pub turn: usize,
 }
+
+/// From here on nobody would say that a sentence was cut off.
+pub const CLEAN: f32 = 0.3;
+/// How much a song has to land by itself for its own drop to be worth keeping.
+pub const LANDS: f32 = 0.35;
 
 /// Which bars of each player were heard already.
 type Used = Vec<[u64; 8]>;
@@ -156,7 +182,12 @@ struct State {
     score: f32,
     voices: Used,
     music: Used,
+    /// Bars that the last voice has sung without giving way to another one.
+    held: usize,
 }
+
+/// What a slot asks for, as far as it matters for what can fill it.
+type Role = (Kind, usize, Option<usize>, usize, usize, usize, bool);
 
 /// Bars that a voice can cover from here.
 fn mean(values: &[f32], from: usize, bars: usize) -> f32 {
@@ -204,6 +235,9 @@ impl Search<'_> {
             (1.0 + (level(at, slot.bars) - level(0, view.len())) / 8.0).clamp(0.0, 1.0)
         };
         let late = at as f32 / view.len() as f32;
+        // A build-up that leads into a drop of the song itself does half of the work.
+        let leads_in = view.lands.get(at + slot.left).copied().unwrap_or(0.0);
+        let lands = if slot.done == 0 { view.lands[at] } else { 0.0 };
         // How strong the calmer parts are is a matter of taste.
         let middle = 0.35 + 0.4 * self.energy;
         let steady = 1.0 - (energy - middle).abs() * 1.4;
@@ -217,12 +251,12 @@ impl Search<'_> {
         let fit = match slot.kind {
             // Without a voice, the music has to be the best that the song has.
             Kind::Drop if slot.voice.is_none() => {
-                0.45 * energy + 0.25 * hook + 0.2 * drums + 0.1 * bass
+                0.4 * energy + 0.25 * hook + 0.15 * drums + 0.1 * bass + 0.2 * lands
             }
-            Kind::Drop | Kind::Final => 0.5 * energy + 0.3 * drums + 0.2 * bass,
+            Kind::Drop | Kind::Final => 0.45 * energy + 0.25 * drums + 0.2 * bass + 0.2 * lands,
             Kind::Chorus => 0.3 * energy + 0.25 * steady + 0.25 * drums + 0.2 * bass,
             Kind::Verse | Kind::Duel | Kind::Switch => 0.4 * steady + 0.4 * drums + 0.2 * bass,
-            Kind::Build => 0.5 * drums + 0.3 * energy + 0.2 * chords(),
+            Kind::Build => 0.35 * drums + 0.25 * energy + 0.2 * chords() + 0.3 * leads_in,
             Kind::Break | Kind::Tease => 0.8 * chords() + 0.2 * (1.0 - energy),
             Kind::Intro => 0.5 * drums + 0.3 * chords() + 0.2 * (1.0 - late),
             Kind::Outro => 0.6 * drums + 0.2 * chords() + 0.2 * late,
@@ -245,7 +279,9 @@ impl Search<'_> {
         let hole = match slot.kind {
             _ if share(&view.stops, at, slot.bars - 1) == 0.0 => 0.0,
             Kind::Break | Kind::Tease => 0.0,
-            Kind::Intro | Kind::Build | Kind::Outro => 0.15,
+            // How a song begins and ends is its own business.
+            Kind::Intro | Kind::Outro => 0.0,
+            Kind::Build => 0.15,
             _ => 0.25,
         };
         if !is_big {
@@ -283,8 +319,19 @@ impl Search<'_> {
             2 | 6 => 0.2,
             _ => 0.0,
         };
-        let under: Vec<(usize, f32, f32)> = (0..music.len().saturating_sub(slot.bars - 1))
-            .filter(|at| music.since[*at] % 4 == 0)
+        let last = music.len().saturating_sub(slot.bars - 1);
+        // A song that ends does it with its own last bars, and one that begins with its first ones.
+        let edge = match slot.kind {
+            Kind::Outro => music.ends.checked_sub(slot.left),
+            Kind::Intro if self.opens && slot.section == 0 => Some(music.begins + slot.done),
+            _ => None,
+        };
+        let edge = edge.filter(|at| *at < last);
+        let under: Vec<(usize, f32, f32)> = (0..last)
+            .filter(|at| match edge {
+                Some(edge) => *at == edge,
+                None => music.since[*at] % 4 == 0,
+            })
             .map(|at| {
                 let fit = 0.8 * self.music_fit(slot, at) + 0.2 * phase(music, at);
                 (at, fit, self.flaw(slot, at))
@@ -319,7 +366,9 @@ impl Search<'_> {
             cells.sort_by(|a, b| (b.fit + b.luck).total_cmp(&(a.fit + a.luck)));
             return cells;
         };
-        // Better no voice for a while than one that is cut off in the middle of a word.
+        // Better no voice for a while than one that is cut off in the middle of a word. Many songs
+        // end without one.
+        let missed = if slot.kind == Kind::Outro { 0.12 } else { 0.6 };
         let mut alone: Vec<&(usize, f32, f32)> = under.iter().collect();
         alone.sort_by(|a, b| (b.1 - b.2).total_cmp(&(a.1 - a.2)));
         cells.extend(alone.into_iter().take(12).map(|(at, fit, flaw)| Cell {
@@ -332,13 +381,15 @@ impl Search<'_> {
             drums: *at,
             backing: Backing::Full,
             lent: false,
-            fit: fit - flaw - 0.6,
+            fit: fit - flaw - missed,
             harmony: 1.0,
             luck: 0.0,
         }));
         let voice = self.view(singer);
         let over = self.harmony(singer, slot.music);
         let alone_too = self.harmony(singer, singer);
+        // The last words of a song belong to the end.
+        let farewell = voice.last_word().filter(|_| slot.kind == Kind::Outro);
         for at in 0..voice.len().saturating_sub(slot.bars - 1) {
             let sung = if voice.sings {
                 let sum: f32 = voice.bars[at..at + slot.bars]
@@ -349,7 +400,12 @@ impl Search<'_> {
             } else {
                 0.6
             };
-            let good_start = phase(voice, at);
+            let good_start = match farewell {
+                Some(end) if at + slot.left == end => 1.0,
+                Some(end) if at + slot.left == end + 4 => 0.8,
+                Some(_) => 0.0,
+                None => phase(voice, at),
+            };
             if sung < 0.3 || good_start <= 0.0 {
                 continue;
             }
@@ -430,7 +486,19 @@ impl Search<'_> {
         cells
     }
 
-    /// What it costs or brings to play `next` after `last`. `None` if it would cut a word.
+    /// How much of the best moments of a song a stretch of it has, by what they are worth.
+    fn gems(&self, player: usize, sung: bool, from: usize, bars: usize, used: &[u64; 8]) -> f32 {
+        let gems = self.view(player).gems.iter().filter(|gem| gem.sung == sung);
+        let worth = gems.map(|gem| {
+            let is_in = |bar: &usize| (gem.bar..gem.bar + GEM).contains(bar);
+            let inside = (from..from + bars).filter(is_in);
+            let new = inside.filter(|bar| overlap(used, *bar, 1) == 0.0).count();
+            gem.worth * new as f32 / bars as f32
+        });
+        worth.sum()
+    }
+
+    /// What it costs or brings to play `next` after `last`. `None` if two would sing at once.
     fn step(&self, state: &State, next: &Cell) -> Option<f32> {
         let mut score = 0.0;
         let last = state.cells.last();
@@ -444,19 +512,41 @@ impl Search<'_> {
             .voice
             .is_some_and(|song| sung == Some((song, next.voice)));
         if goes_on {
-            score += 0.07;
+            score += 0.1;
+            // Even the best singer has to give way at some point.
+            let long = (state.held + next.slot.bars) as f32 / (self.turn * 2) as f32;
+            score -= 0.25 * (long - 1.0).max(0.0);
         } else {
             // Beats that whoever stops sings into this one, and that whoever starts comes early.
             let mut late = -4.0;
             if let Some((song, bar)) = sung {
-                late = self.view(song).exits[bar]?.over;
+                let exit = self.view(song).exits[bar]?;
+                late = exit.over;
+                // Nobody is interrupted while they are saying something.
+                score -= if exit.clean < CLEAN {
+                    // With nobody else to sing, there is room to finish it.
+                    let is_free = next.slot.voice.is_none();
+                    let is_finished = is_free && self.view(song).sentence_end(bar).is_some();
+                    let room = if is_finished { 0.3 } else { 1.0 };
+                    (1.1 - exit.clean) * room
+                } else {
+                    0.3 * (1.0 - exit.clean)
+                };
+                let is_short = state.held < self.turn && next.slot.voice.is_some();
+                if is_short && self.view(song).sings {
+                    score -= 0.12;
+                }
             }
             if let Some(song) = next.slot.voice {
                 let entry = self.view(song).entries[next.voice]?;
                 if late + entry.over > -0.2 || entry.over < -6.0 {
                     return None;
                 }
-                score += 0.05 * (entry.clean - 1.0);
+                score -= if entry.clean < CLEAN {
+                    0.5 - entry.clean
+                } else {
+                    0.1 * (1.0 - entry.clean)
+                };
             }
         }
         if let Some(song) = next.slot.voice {
@@ -464,6 +554,7 @@ impl Search<'_> {
             score -= again
                 * match next.slot.kind {
                     Kind::Final => 0.05,
+                    Kind::Outro => 0.1,
                     Kind::Drop | Kind::Chorus => 0.22,
                     _ => 0.45,
                 };
@@ -476,12 +567,27 @@ impl Search<'_> {
             if back && !matches!(next.slot.kind, Kind::Drop | Kind::Chorus | Kind::Final) {
                 score -= 0.03;
             }
+            // The best that a song has must not be left out, and it belongs to the big moments.
+            let worth = self.gems(song, true, next.voice, next.slot.bars, &state.voices[song]);
+            score += worth
+                * match next.slot.kind {
+                    Kind::Drop | Kind::Chorus | Kind::Final => 0.24,
+                    Kind::Duel | Kind::Break => 0.12,
+                    _ => 0.05,
+                };
         }
 
         let song = next.slot.music;
         let same = last.filter(|last| last.slot.music == song);
         match same {
-            Some(last) if last.music + last.slot.bars == next.music => score += 0.07,
+            Some(last) if last.music + last.slot.bars == next.music => {
+                score += 0.07;
+                // Its own build-up into its own drop, just as everybody knows it.
+                let lands = self.view(song).lands[next.music];
+                if next.slot.done == 0 && next.slot.kind == Kind::Drop {
+                    score += 0.22 * lands;
+                }
+            }
             Some(last) => {
                 // Hardly heard into a section that is meant to be new.
                 let view = self.view(song);
@@ -493,6 +599,17 @@ impl Search<'_> {
             None => {}
         }
         score -= 0.12 * overlap(&state.music[song], next.music, next.slot.bars);
+        if matches!(next.slot.kind, Kind::Drop | Kind::Final | Kind::Chorus) {
+            let used = &state.music[song];
+            let worth = self.gems(song, false, next.music, next.slot.bars, used);
+            // Where somebody sings over it, half of it is lost.
+            let share = if next.slot.voice.is_some() {
+                0.08
+            } else {
+                0.24
+            };
+            score += share * worth;
+        }
         if last.is_some_and(|last| {
             last.slot.section == next.slot.section && last.backing != next.backing
         }) {
@@ -500,6 +617,49 @@ impl Search<'_> {
             score += if self.woven { 0.05 } else { -0.06 };
         }
         Some(score)
+    }
+
+    /// Whether whoever sings just now is in the middle of a sentence.
+    fn is_cut(&self, state: &State) -> bool {
+        let exit = state.cells.last().and_then(|last| {
+            let singer = last.slot.voice?;
+            self.view(singer).exits[last.voice + last.slot.bars]
+        });
+        exit.is_some_and(|exit| exit.clean < CLEAN)
+    }
+
+    /// Whoever sings just now goes on, although it would be the turn of somebody else.
+    fn stays(&self, state: &State, slot: Slot) -> Option<(Slot, usize, f32)> {
+        let last = state.cells.last()?;
+        let singer = last.slot.voice?;
+        let bar = last.voice + last.slot.bars;
+        let view = self.view(singer);
+        let same_act = last.slot.act == slot.act;
+        if slot.voice == Some(singer) || !view.sings || !same_act || bar + slot.bars > view.len() {
+            return None;
+        }
+        let is_over = view.exits[bar].is_none_or(|exit| exit.clean >= CLEAN);
+        // An end is for the last words, and a beginning for nobody.
+        if matches!(slot.kind, Kind::Outro | Kind::Intro) {
+            return None;
+        }
+        let price = match (is_over, slot.voice) {
+            (true, Some(_)) => 0.08,
+            (true, None) => 0.3,
+            (false, _) => 0.0,
+        };
+        // Not over its own music, if there is any other.
+        let music = if slot.music == singer {
+            last.slot.music
+        } else {
+            slot.music
+        };
+        let slot = Slot {
+            voice: Some(singer),
+            music,
+            ..slot
+        };
+        Some((slot, bar, price))
     }
 
     /// The best way to fill the slots that it finds, and how good it is.
@@ -515,53 +675,93 @@ impl Search<'_> {
                     _ => 0.6,
                 }
         };
-        type Role = (Kind, usize, Option<usize>, usize, usize);
+        let role = |slot: Slot| -> Role {
+            let place = match slot.kind {
+                Kind::Outro | Kind::Build => slot.left,
+                Kind::Intro => 100 + slot.done,
+                _ => 0,
+            };
+            let begins = slot.done == 0;
+            (
+                slot.kind, slot.bars, slot.voice, slot.music, slot.drums, place, begins,
+            )
+        };
         let mut options: HashMap<Role, Vec<Cell>> = HashMap::new();
         let mut states = vec![State {
             cells: Vec::new(),
             score: 0.0,
             voices: vec![[0; 8]; self.stage.players.len()],
             music: vec![[0; 8]; self.stage.players.len()],
+            held: 0,
         }];
         for (number, slot) in slots.iter().enumerate() {
-            let kind = (slot.kind, slot.bars, slot.voice, slot.music, slot.drums);
-            let cells = options
-                .entry(kind)
-                .or_insert_with(|| self.options(*slot, number as u64));
+            let number = number as u64;
+            options
+                .entry(role(*slot))
+                .or_insert_with(|| self.options(*slot, number));
+            let staying: Vec<Option<(Slot, usize, f32)>> = states
+                .iter()
+                .map(|state| self.stays(state, *slot))
+                .collect();
+            for (other, _, _) in staying.iter().flatten() {
+                options
+                    .entry(role(*other))
+                    .or_insert_with(|| self.options(*other, number));
+            }
+            // Last words of somebody else can wait, or are not needed, until a sentence is over.
+            let silent = (slot.kind == Kind::Outro && slot.voice.is_some()).then_some(Slot {
+                voice: None,
+                ..*slot
+            });
+            if let Some(silent) = silent {
+                options
+                    .entry(role(silent))
+                    .or_insert_with(|| self.options(silent, number));
+            }
             let mut next: Vec<(usize, Cell, f32)> = Vec::new();
             for (n, state) in states.iter().enumerate() {
                 let last = state.cells.last();
+                let mut add = |cell: &Cell, slot: Slot, price: f32| -> bool {
+                    let cell = Cell {
+                        slot: Slot {
+                            voice: cell.slot.voice,
+                            ..slot
+                        },
+                        ..*cell
+                    };
+                    let Some(step) = self.step(state, &cell) else {
+                        return false;
+                    };
+                    let worth = cell.fit + cell.luck + step - price;
+                    next.push((n, cell, state.score + worth * weight(slot)));
+                    true
+                };
                 let goes_on = |cell: &Cell| {
                     last.is_some_and(|last| {
                         let end = |from: usize| from + last.slot.bars;
                         cell.slot.voice.is_some()
                             && last.slot.voice == cell.slot.voice
                             && end(last.voice) == cell.voice
-                            || last.slot.music == slot.music && end(last.music) == cell.music
+                            || last.slot.music == cell.slot.music && end(last.music) == cell.music
                     })
                 };
                 let mut taken = 0;
-                for cell in cells.iter() {
+                for cell in &options[&role(*slot)] {
                     let near = goes_on(cell);
-                    if taken >= BEST && !near {
-                        continue;
+                    if (taken < BEST || near) && add(cell, *slot, 0.0) {
+                        taken += usize::from(!near);
                     }
-                    let Some(step) = self.step(state, cell) else {
-                        continue;
-                    };
-                    taken += usize::from(!near);
-                    let cell = Cell {
-                        slot: Slot {
-                            voice: cell.slot.voice,
-                            ..*slot
-                        },
-                        ..*cell
-                    };
-                    next.push((
-                        n,
-                        cell,
-                        state.score + (cell.fit + cell.luck + step) * weight(*slot),
-                    ));
+                }
+                if let Some(silent) = silent.filter(|_| self.is_cut(state)) {
+                    for cell in options[&role(silent)].iter().take(12) {
+                        add(cell, silent, 0.1);
+                    }
+                }
+                if let Some((slot, bar, price)) = staying[n] {
+                    let same = |cell: &&Cell| cell.slot.voice == slot.voice && cell.voice == bar;
+                    for cell in options[&role(slot)].iter().filter(same).take(6) {
+                        add(cell, slot, price);
+                    }
                 }
             }
             next.sort_by(|a, b| b.2.total_cmp(&a.2));
@@ -570,7 +770,8 @@ impl Search<'_> {
                 // Those that only differ in how they got here do not all have to live on.
                 let same = |state: &&State| {
                     state.cells.last().is_some_and(|x| {
-                        (x.voice, x.music, x.backing) == (cell.voice, cell.music, cell.backing)
+                        (x.slot.voice, x.voice, x.music, x.backing)
+                            == (cell.slot.voice, cell.voice, cell.music, cell.backing)
                     })
                 };
                 if kept.iter().filter(same).count() >= 3 {
@@ -578,10 +779,16 @@ impl Search<'_> {
                 }
                 let mut state = states[n].clone();
                 state.score = score;
+                let sang = state.cells.last().and_then(|last| last.slot.voice);
+                state.held = match cell.slot.voice {
+                    Some(song) if sang == Some(song) => state.held + slot.bars,
+                    Some(_) => slot.bars,
+                    None => 0,
+                };
                 if let Some(song) = cell.slot.voice {
                     mark(&mut state.voices[song], cell.voice, slot.bars);
                 }
-                mark(&mut state.music[slot.music], cell.music, slot.bars);
+                mark(&mut state.music[cell.slot.music], cell.music, slot.bars);
                 state.cells.push(cell);
                 kept.push(state);
                 if kept.len() == WIDTH {
@@ -590,16 +797,40 @@ impl Search<'_> {
             }
             states = kept;
         }
-        // The last voice has to be able to stop.
         let total: f32 = slots.iter().map(|slot| weight(*slot)).sum();
+        // The last voice has to be able to stop, and nobody should ask for what was left out.
         let ends = |state: &State| {
-            state.cells.last().is_some_and(|cell| {
-                cell.slot
-                    .voice
-                    .is_none_or(|song| self.view(song).exits[cell.voice + cell.slot.bars].is_some())
-            })
+            let last = state.cells.last().and_then(|cell| {
+                let exit = self.view(cell.slot.voice?).exits[cell.voice + cell.slot.bars]?;
+                Some(exit.clean)
+            });
+            let cut = if last.unwrap_or(1.0) < CLEAN {
+                6.0
+            } else {
+                0.0
+            };
+            let missed: f32 = (0..self.stage.players.len())
+                .flat_map(|player| self.view(player).gems.iter().map(move |gem| (player, gem)))
+                .filter(|(player, _)| {
+                    state
+                        .cells
+                        .iter()
+                        .any(|cell| cell.slot.music == *player || cell.slot.voice == Some(*player))
+                })
+                .map(|(player, gem)| {
+                    let used = if gem.sung {
+                        &state.voices[player]
+                    } else {
+                        &state.music[player]
+                    };
+                    gem.worth * (1.0 - overlap(used, gem.bar, GEM))
+                })
+                .sum();
+            state.score - cut - 0.8 * missed
         };
-        let best = states.into_iter().find(ends)?;
+        let best = states
+            .into_iter()
+            .max_by(|a, b| ends(a).total_cmp(&ends(b)))?;
         let mut cells = best.cells;
         for cell in &mut cells {
             let slot = &mut cell.slot;
@@ -608,15 +839,39 @@ impl Search<'_> {
             }
         }
         self.lend_drums(&mut cells);
+        if self.lends {
+            self.keep_drops(&mut cells);
+        }
         if self.mixed {
             for n in 0..cells.len() {
-                self.mend(&mut cells, n);
+                // How a song begins and ends is worth hearing as it is.
+                let slot = &cells[n].slot;
+                let is_edge = slot.kind == Kind::Outro
+                    || self.opens && slot.kind == Kind::Intro && slot.done < 4;
+                if !is_edge {
+                    self.mend(&mut cells, n);
+                }
             }
         }
         for cell in &mut cells {
             cell.lent = self.lends_bass(cell);
         }
         Some((cells, best.score / total))
+    }
+
+    /// Where a song builds up to its own drop, it gets its own drums for both, so that it is heard
+    /// the way it was made.
+    fn keep_drops(&self, cells: &mut [Cell]) {
+        for n in 1..cells.len() {
+            let (last, next) = (cells[n - 1], cells[n]);
+            if !is_own_drop(self.stage, &last, &next) {
+                continue;
+            }
+            for cell in &mut cells[n - 1..=n] {
+                cell.slot.drums = cell.slot.music;
+                cell.drums = cell.music;
+            }
+        }
     }
 
     /// Whether the bass of whoever gives the beat has to help out, and goes with the chords.
