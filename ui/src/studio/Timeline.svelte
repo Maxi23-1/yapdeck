@@ -118,7 +118,7 @@
   let shownAt = $state(0);
   $effect(() => {
     const { playing } = studio;
-    if (playing) studio.report = { position: playing.position, at: performance.now() };
+    if (playing) studio.report = { position: playing.clock, at: performance.now() };
   });
   const moving = $derived(!!studio.playing && !studio.playing.paused);
   $effect(() => {
@@ -126,14 +126,15 @@
   });
   $effect(() => {
     if (!moving || studio.recording) return;
-    let shown = studio.report.position;
+    let shown = studio.lineAt(studio.report.position);
     return animate((passed) => {
       const { position, at } = studio.report;
-      const real = position + (performance.now() - at) / 1000;
-      shown += passed / 1000;
-      shown = Math.abs(real - shown) > 0.12 ? real : shown + (real - shown) * 0.08;
+      const real = studio.lineAt(position + (performance.now() - at) / 1000);
+      shown = studio.lineAt(shown + passed / 1000);
+      const off = studio.apart(shown, real);
+      shown = Math.abs(off) > 0.12 ? real : shown + off * 0.08;
       shownAt = shown;
-      if (!busy) view.follow(shown, passed);
+      if (!busy) view.follow(shown, passed, studio.goal);
       return true;
     });
   });
@@ -162,13 +163,23 @@
   });
 
   $effect(() => {
-    const { range, tracks, carried, recording } = studio;
+    const { range, tracks, carried, recording, part, looping } = studio;
     const { width, height, scale } = view;
     void [view.from, top, lane];
     const [look, snapped, node, target, passed, length] = [theme, guide, over, carriedTo, swept, recording ? studio.recorded : 0];
     if (!node) return;
     paintSoon(marks, () => {
       const context = prepare(node, width, height);
+      if (part && !recording) {
+        // What playing keeps to.
+        const [x0, x1] = [Math.max(-4, xOf(part.from)), Math.min(width + 4, xOf(part.to))];
+        context.fillStyle = look.text;
+        context.globalAlpha = looping ? 0.95 : 0.55;
+        context.beginPath();
+        context.roundRect(x0, RULER - 4, Math.max(3, x1 - x0), 3, 1.5);
+        context.fill();
+        context.globalAlpha = 1;
+      }
       context.beginPath();
       context.rect(0, RULER, width, height - RULER);
       context.save();
@@ -325,7 +336,7 @@
     if ("track" in hit) studio.track = hit.track.id;
     else if (hit.kind === "lane" || hit.kind === "gap") studio.track = studio.tracks[laneAt(y)].id;
 
-    if (hit.kind === "ruler") return drag(event, (x) => studio.playing ? (shownAt = Math.max(0, timeAt(x))) : (studio.cursor = snap(Math.max(0, timeAt(x)))), (x) => studio.go(snap(Math.max(0, timeAt(x)))), true);
+    if (hit.kind === "ruler") return drag(event, (x) => studio.playing ? (shownAt = Math.max(0, timeAt(x))) : studio.mark(snap(Math.max(0, timeAt(x)))), (x) => studio.go(snap(Math.max(0, timeAt(x)))), true);
     if (hit.kind === "range") return resizeRange(event, hit.side);
     if (hit.kind === "none") {
       studio.setRange(null);
@@ -349,15 +360,18 @@
     if (event.shiftKey) return select(event, studio.range && Math.abs(at - studio.range.from) < Math.abs(at - studio.range.to) ? studio.range.to : (studio.range?.from ?? studio.cursor), laneAt(y), true);
     select(event, at, laneAt(y), false, () => {
       if (clip && (event.ctrlKey || event.metaKey)) return toggle(clip);
-      clip ? studio.select([clip.id]) : studio.setRange(null);
-      studio.go(at);
+      if (!clip) studio.setRange(null);
+      else studio.pick([clip.id]);
+      // The line goes there for the next cut, but a chosen clip is heard from its beginning.
+      if (clip && !studio.playing) studio.put(at);
+      else studio.go(at);
     });
   }
 
   function toggle(clip: Clip) {
     const ids = new Set(studio.clips);
     ids.has(clip.id) ? ids.delete(clip.id) : ids.add(clip.id);
-    studio.select(ids);
+    studio.pick(ids);
   }
 
   /** Moves the picture like a sheet of paper. */
@@ -401,16 +415,16 @@
         swept = { from, to, first, last };
         const passed = rows.slice(first, last + 1).flatMap((clips) => clips.filter((clip) => clip.start < to && edit.endOf(clip) > from).map((clip) => clip.id));
         const ids = new Set([...kept, ...passed]);
-        if (studio.range || ids.size !== studio.clips.size || [...ids].some((id) => !studio.clips.has(id))) studio.select(ids);
+        if (studio.range || ids.size !== studio.clips.size || [...ids].some((id) => !studio.clips.has(id))) studio.pick(ids);
       },
       (x, _y, moved) => {
         if (moved) return;
-        if (clip) return add ? toggle(clip) : studio.select([clip.id]);
+        if (clip) return add ? toggle(clip) : studio.pick([clip.id]);
         studio.setRange(null);
         studio.go(edit.whole(Math.max(0, timeAt(x))));
       },
       false,
-      () => studio.select(before),
+      () => studio.pick(before),
     );
   }
 
@@ -622,7 +636,7 @@
       },
       (_x, _y, moved) => {
         cursorStyle = "grab";
-        if (!moved) return add ? toggle(clip) : studio.select([clip.id]);
+        if (!moved) return add ? toggle(clip) : studio.pick([clip.id]);
         studio.preview({ ...studio.project!, tracks: edit.settle(studio.tracks, ids, studio.makeTrack) });
         studio.settle();
         studio.track = studio.tracks.find((track) => track.clips.some((other) => other.id === clip.id))?.id ?? studio.track;
@@ -654,9 +668,9 @@
     if (track) studio.track = track.id;
     const inRange = range && track && range.tracks.has(track.id) && at >= range.from && at <= range.to;
     if (!inRange) {
-      if (clip && !studio.clips.has(clip.id)) studio.select([clip.id]);
+      if (clip && !studio.clips.has(clip.id)) studio.pick([clip.id]);
       else if (!clip) studio.setRange(null);
-      if (!studio.playing) studio.cursor = at;
+      if (!studio.playing) studio.put(at);
     }
     openMenu(event, () => menu(at, clip), true);
   }

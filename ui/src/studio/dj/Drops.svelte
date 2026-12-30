@@ -23,7 +23,7 @@
   // Nothing can build up before the very beginning, so somebody who has not chosen a place gets the best one.
   $effect(() => {
     if (!dj.moments?.length || untrack(() => studio.cursor > 0 || studio.playing || dj.drops)) return;
-    studio.cursor = dj.moments.reduce((best, moment) => (moment.score > best.score ? moment : best)).at;
+    studio.mark(dj.moments.reduce((best, moment) => (moment.score > best.score ? moment : best)).at);
   });
 
   const looks = $derived(DROPS.map((id) => ({ id, name: dropName(id), about: t(`dj.dropNote.${id}` as Key), icon: DROP_ICONS[id], color: DROP_COLORS[id] })));
@@ -42,7 +42,7 @@
 
   function goTo(at: number) {
     studio.stop();
-    studio.cursor = at;
+    studio.mark(at);
     studio.view.show(Math.max(0, at - 12), at + 12);
   }
 </script>

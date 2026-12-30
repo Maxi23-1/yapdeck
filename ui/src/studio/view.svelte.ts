@@ -152,14 +152,21 @@ export class View {
     this.#away = false;
   }
 
-  /** Keeps a cursor that moves by itself on screen, unless somebody is looking at another part. */
-  follow(at: number, passed: number) {
+  /** The cursor went back to where it began. */
+  back(at: number) {
+    if (!this.#away) this.show(at);
+  }
+
+  /** Keeps a cursor that moves by itself on screen until it gets to `end`, unless somebody is looking at another part. */
+  follow(at: number, passed: number, end = Infinity) {
     const x = (at - this.from) * this.scale;
     const visible = x >= 0 && x <= this.width;
     if (visible && x < this.width * FOLLOW) this.#away = false;
     if (this.#away || this.#halt) return;
     // It started over, or was put somewhere else.
     if (x < 0) return this.glide(at - this.seen * 0.1);
+    // All that is still to come is on screen already.
+    if (visible && end <= this.from + this.seen) return;
     const over = x - this.width * FOLLOW;
     if (over <= 0) return;
     // It gets there smoothly, and then goes at the speed of the cursor.

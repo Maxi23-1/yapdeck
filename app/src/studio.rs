@@ -690,7 +690,7 @@ impl App {
 
     pub fn play_project(&self, from: f64, region: Option<Region>, to_others: bool) -> Result<()> {
         let open = self.open_studio()?;
-        let length = open.live.project().length();
+        let length = open.live.project().end();
         let play = Play {
             sound: STUDIO.to_owned(),
             path: PathBuf::new(),

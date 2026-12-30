@@ -21,6 +21,12 @@ export function lengthOf(tracks: Track[]): number {
   return last;
 }
 
+/** The tracks that are not silent. */
+export function heard(tracks: Track[]): Track[] {
+  const solo = tracks.some((track) => track.solo);
+  return tracks.filter((track) => (solo ? track.solo : true) && !track.muted);
+}
+
 export function newTrack(color: number, clips: Clip[] = [], name = ""): Track {
   return { id: newId(), name, color, volume: 1, pan: 0, muted: false, solo: false, effects: [], clips };
 }

@@ -48,7 +48,7 @@
   </button>
 {/each}
 {#each flags as { at, x } (at)}
-  <button class="flag" style:left="{x}px" aria-label="{t('studio.dj.moments')}: {clock(at)}" title="{t('studio.dj.moments')}: {clock(at)}" onclick={() => (studio.stop(), (studio.cursor = at))}><Icon name="flag" size={15} /></button>
+  <button class="flag" style:left="{x}px" aria-label="{t('studio.dj.moments')}: {clock(at)}" title="{t('studio.dj.moments')}: {clock(at)}" onclick={() => (studio.stop(), studio.mark(at))}><Icon name="flag" size={15} /></button>
 {/each}
 
 <style>

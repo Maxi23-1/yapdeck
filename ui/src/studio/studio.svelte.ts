@@ -66,6 +66,8 @@ class Studio {
   /** Selected clips. Never at the same time as a range. */
   clips = $state.raw<Set<Id>>(new Set());
   range = $state.raw<Range | null>(null);
+  /** The clips were chosen by hand, and not by what was done last. Then only they are played. */
+  picked = $state(false);
   /** The track in use, where things are pasted. */
   track = $state<Id | null>(null);
   /** Seconds. Where playing starts and pasting goes. */
@@ -109,8 +111,15 @@ class Studio {
   #unsent = false;
   #held: { project: Id; tracks: Track[]; length: number } | null = null;
   #copying: Promise<unknown> = Promise.resolve();
+  /** What is played: up to the end if it has none, and around and around if it is looped. */
+  #round = $state.raw<{ from: number; to: number | null; looped: boolean }>({ from: 0, to: null, looped: false });
+  /**
+   * How the line got to where it is. Only a line that somebody put there, or that was paused there,
+   * is where playing starts. One that a new sound pushed along is not.
+   */
+  #line: "left" | "put" | "paused" = "left";
   /** Where to go back to when playing ends by itself. */
-  #started: number | null = null;
+  #home: { at: number; line: "left" | "put" } | null = null;
   /** Where the last playing began. */
   #from = 0;
   /** It plays to the end of everything, and only for whoever sits here. */
@@ -127,7 +136,9 @@ class Studio {
   playing = $derived.by(() => {
     const item = app.playing.find((item) => item.sound === STUDIO);
     // Until the first report comes in, the position is zero wherever it began.
-    return item ? { ...item, position: item.position || this.#from } : null;
+    if (!item) return null;
+    const clock = item.position || this.#from;
+    return { ...item, clock, position: this.lineAt(clock) };
   });
   tempo = $derived(this.project?.tempo ?? null);
   /** The library sound that saving changes. */
@@ -139,6 +150,16 @@ class Studio {
     return this.tracks.flatMap((track) =>
       track.clips.filter((clip) => (range ? range.tracks.has(track.id) && clip.start < range.to - 1e-4 && edit.endOf(clip) > range.from + 1e-4 : clips.has(clip.id))),
     );
+  });
+  /** The last moment that has something to hear. */
+  end = $derived(edit.lengthOf(edit.heard(this.tracks)) || this.length);
+  /** What playing keeps to: the chosen stretch, or from the first chosen clip to the last. */
+  part = $derived.by(() => {
+    const { range, chosen } = this;
+    if (range) return { from: range.from, to: range.to };
+    if (!this.picked || !chosen.length) return null;
+    const [from, to] = [Math.min(...chosen.map((clip) => clip.start)), Math.max(...chosen.map(edit.endOf))];
+    return from <= 0.001 && to >= this.end - 0.001 ? null : { from, to };
   });
   current = $derived(this.tracks.find((track) => track.id === this.track) ?? this.tracks[0] ?? null);
 
@@ -203,7 +224,9 @@ class Studio {
     this.range = null;
     this.track = project?.tracks[0]?.id ?? null;
     this.cursor = 0;
-    this.#started = null;
+    this.picked = false;
+    this.#line = "left";
+    this.#home = null;
     this.panel = project?.tracks.length ? this.panel : "sounds";
     this.view.fit();
   }
@@ -252,6 +275,7 @@ class Studio {
     }
     this.#take(project);
     this.send();
+    this.#goAlong();
   }
 
   setTracks(tracks: Track[]) {
@@ -303,6 +327,7 @@ class Studio {
     this.#take(step[1]);
     this.range = null;
     this.send();
+    this.#goAlong();
   }
 
   redo() {
@@ -313,6 +338,7 @@ class Studio {
     this.#take(step[1]);
     this.range = null;
     this.send();
+    this.#goAlong();
   }
 
   /** Soon, so that a slider does not send a hundred of them. */
@@ -344,8 +370,17 @@ class Studio {
 
   // Selecting
 
+  /** Chooses clips by hand. */
+  pick(ids: Iterable<Id>) {
+    this.select(ids);
+    this.picked = this.clips.size > 0;
+    if (!this.playing) this.#line = "left";
+  }
+
+  /** Chooses the clips that something was just done with. */
   select(ids: Iterable<Id>) {
     this.range = null;
+    this.picked = false;
     this.clips = new Set(ids);
     if (this.clips.size) this.scope = "clips";
     const track = this.tracks.find((track) => track.clips.some((clip) => this.clips.has(clip.id)));
@@ -354,12 +389,13 @@ class Studio {
 
   setRange(range: Range | null) {
     this.clips = new Set();
+    this.picked = false;
     this.range = range && range.to - range.from >= edit.LEAST ? range : null;
     if (this.range) this.scope = "clips";
   }
 
   selectAll() {
-    this.select(this.tracks.flatMap((track) => track.clips.map((clip) => clip.id)));
+    this.pick(this.tracks.flatMap((track) => track.clips.map((clip) => clip.id)));
   }
 
   /**
@@ -474,9 +510,9 @@ class Studio {
     const { range, clips } = this;
     if (range) {
       const tracks = this.tracks.map((track) => (range.tracks.has(track.id) ? { ...track, clips: edit.cutOut(track.clips, range.from, range.to, close) } : track));
+      this.range = null;
       this.setTracks(tracks);
       this.go(range.from);
-      this.range = null;
     } else if (clips.size) {
       const tracks = this.tracks.map((track) => {
         if (!track.clips.some((clip) => clips.has(clip.id))) return track;
@@ -579,7 +615,7 @@ class Studio {
     this.setTracks(tracks);
     this.select(ids);
     // What plays goes on.
-    if (!this.playing) this.go(at + length);
+    if (!this.playing) this.put(at + length);
   }
 
   duplicate() {
@@ -651,7 +687,7 @@ class Studio {
       const clip = await this.add({ type: "file", path: file.path }, { ...place, at, track });
       // One after the other, in the order they came in.
       if (clip && at != null) [at, track] = [clip.start + clip.length, this.track];
-      else if (clip && !place.paste) this.go(clip.start + clip.length);
+      else if (clip && !place.paste) this.put(clip.start + clip.length);
     }
   }
 
@@ -676,7 +712,7 @@ class Studio {
       this.#deafen?.();
       const sounds = this.#listener.finish(now);
       this.stop();
-      this.cursor = edit.whole(end);
+      this.put(end);
       const draft = await this.#listened(call("stop_recording"));
       if (draft) {
         // The microphone needs a moment to open, so the end is what counts.
@@ -963,7 +999,7 @@ class Studio {
     if (recording) return recording.at + (performance.now() - recording.since) / 1000;
     if (!playing) return this.cursor;
     const passed = playing.paused ? 0 : (performance.now() - this.report.at) / 1000;
-    return Math.min((passed ? this.report : playing).position + passed, this.length);
+    return this.lineAt((passed ? this.report.position : playing.clock) + passed);
   }
 
   /** Where a new sound goes. The first one goes to the beginning. */
@@ -971,30 +1007,95 @@ class Studio {
     return this.empty ? null : this.here;
   }
 
-  /** With `until` it ends there. `along` with a recording, nothing goes around in circles. */
-  async play({ at, until, quiet = false, along = false }: { at?: number; until?: number; quiet?: boolean; along?: boolean } = {}) {
+  /** Where the line will stop or go around. */
+  get goal(): number {
+    return this.#round.to ?? this.end;
+  }
+
+  /** Where the line is when playing has got to `at` by the clock: it goes around, or waits at the end. */
+  lineAt(at: number): number {
+    const { from, looped } = this.#round;
+    const end = this.goal;
+    if (looped && at >= end && end - from > 0.01) return from + ((at - from) % (end - from));
+    return Math.min(at, Math.max(end, from));
+  }
+
+  /** From one moment to another the short way, which can lead over the end of a loop. */
+  apart(from: number, to: number): number {
+    const { looped, from: first } = this.#round;
+    const round = looped ? this.goal - first : Infinity;
+    const way = to - from;
+    return Math.abs(way) > round / 2 ? way - Math.sign(way) * round : way;
+  }
+
+  /**
+   * With `until` it ends there. `along` with a recording, nothing goes around in circles. `again` is
+   * for what plays already and only changes how.
+   */
+  async play({ at, until, quiet = false, along = false, again = false }: { at?: number; until?: number; quiet?: boolean; along?: boolean; again?: boolean } = {}) {
     if (this.empty) return;
-    const range = until === undefined && !along ? this.range : null;
-    let from = at ?? this.cursor;
-    if (range && (from < range.from || from >= range.to - 0.02)) from = range.from;
-    if (!range && from >= this.length - 0.02) from = 0;
+    const line = at === undefined || again ? this.#line : "put";
+    let part = until === undefined && !along ? this.part : null;
+    let from = at ?? (line === "left" ? null : this.cursor);
+    if (part && from !== null && (from < part.from || from >= part.to - 0.02)) {
+      // Whoever puts the line somewhere else wants to hear that.
+      if (line === "put" && !again) part = null;
+      else from = part.from;
+    }
+    if (!part && from !== null && from >= this.end - 0.02 && !along) from = 0;
+    from ??= part?.from ?? 0;
     const looped = this.looping && until === undefined && !along;
-    const whole = looped ? { from: 0, to: this.length } : null;
-    const region = until === undefined ? (range ?? whole) : { from, to: until };
-    this.#started = range ? range.from : from;
+    const start = part?.from ?? 0;
+    const goesOn = again || line === "paused";
+    if (!goesOn) this.#home = { at: from, line: line === "put" && !quiet ? "put" : "left" };
+    else if (!this.#home || this.#home.at < start || this.#home.at >= (part?.to ?? this.end)) this.#home = { at: start, line: "left" };
+    this.#round = { from: until === undefined ? start : from, to: until ?? part?.to ?? null, looped };
+    const region = this.#region();
+    this.#sentRegion = region;
     this.#from = this.cursor = from;
+    this.#line = "left";
+    this.#stopped = false;
+    this.#quiet = quiet;
     const toOthers = this.toOthers && !quiet && !along;
     this.#plain = !region && !toOthers;
-    this.view.attend();
+    if (!again) this.view.attend();
     await this.flush();
     await attempt(call("studio_play", { at: from, from: region?.from ?? null, to: region?.to ?? null, looped, toOthers }));
+  }
+
+  /** What the other side has to keep to. Without it everything plays, until the last echo is gone. */
+  #region(): { from: number; to: number } | null {
+    const { from, to, looped } = this.#round;
+    return to !== null ? { from, to } : looped ? { from: 0, to: this.end } : null;
+  }
+  #sentRegion: { from: number; to: number } | null = null;
+  #stopped = false;
+  #quiet = false;
+
+  /** What goes around in circles has become longer or shorter. */
+  #goAlong() {
+    const { playing } = this;
+    if (!playing || playing.paused || this.recording || !this.#round.looped) return;
+    const { from, to } = this.#round;
+    if (to !== null && this.part) this.#round = { ...this.part, looped: true };
+    const [now, before] = [this.#region(), this.#sentRegion];
+    if (now?.from === before?.from && now?.to === before?.to) return void (this.#round = { from, to, looped: true });
+    this.play({ at: this.here, again: true, quiet: this.#quiet });
+  }
+
+  /** Around and around, or once. Also for what plays already. */
+  loop() {
+    this.looping = !this.looping;
+    const { playing } = this;
+    if (playing && !playing.paused && !this.recording) this.play({ at: this.here, again: true, quiet: this.#quiet });
   }
 
   stop() {
     const { playing } = this;
     if (!playing) return;
-    this.#started = null;
-    this.cursor = Math.min(playing.position, this.length);
+    this.#stopped = true;
+    this.cursor = this.here;
+    this.#line = "paused";
     call("stop", { id: playing.id }).catch(() => {});
   }
 
@@ -1009,15 +1110,29 @@ class Studio {
 
   /** Playing ended by itself: back to where it began, to hear it again. */
   ended() {
-    if (this.#started !== null) this.cursor = this.#started;
-    this.#started = null;
+    if (this.#stopped || !this.#home) return;
+    this.cursor = this.#home.at;
+    this.#line = this.#home.line;
+    this.view.back(this.cursor);
   }
 
-  /** Moves the cursor, and what plays with it. */
+  /** Moves the line, and what plays with it. Playing starts there. */
   go(at: number) {
     if (this.recording) return;
-    this.cursor = Math.max(0, edit.whole(at));
+    this.mark(edit.whole(at));
     if (this.playing) this.play({ at: this.cursor });
+  }
+
+  /** Puts the line where playing is meant to start. */
+  mark(at: number) {
+    this.cursor = Math.max(0, at);
+    this.#line = "put";
+  }
+
+  /** Puts the line where the next sound or cut goes. Playing starts at the beginning all the same. */
+  put(at: number) {
+    this.cursor = Math.max(0, edit.whole(at));
+    this.#line = "left";
   }
 }
 

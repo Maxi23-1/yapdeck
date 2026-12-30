@@ -213,7 +213,7 @@
     const keys: Record<string, () => unknown> = {
       Space: () => studio.toggle(),
       KeyS: () => studio.split(),
-      KeyL: () => (studio.looping = !studio.looping),
+      KeyL: () => studio.loop(),
       KeyR: () => studio.record(),
       KeyV: () => studio.showLine(),
       KeyT: () => tempo?.tap(),
@@ -276,7 +276,7 @@
         <button class="play" aria-label={studio.playing && !studio.playing.paused ? t("action.pause") : t("studio.play")} title="{t('studio.play')} ({t('studio.space')})" disabled={studio.empty} onclick={(event) => (event.currentTarget.blur(), studio.toggle())}>
           <Icon name={studio.playing && !studio.playing.paused ? "pause" : "play"} size={22} />
         </button>
-        {@render tool("loop", t("studio.loop"), "L", () => (studio.looping = !studio.looping), { on: studio.looping })}
+        {@render tool("loop", t("studio.loop"), "L", () => studio.loop(), { on: studio.looping })}
         <span class="time num" dir="ltr"><b>{label(shownTime, 0.01)}</b><small>{label(studio.length, 0.1)}</small></span>
       </div>
 

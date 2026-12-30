@@ -207,6 +207,18 @@ impl Project {
         clips.map(Clip::end).fold(0.0, f64::max)
     }
 
+    /// Where the last clip ends that can be heard.
+    pub fn end(&self) -> f64 {
+        let tracks = self.tracks.iter().filter(|track| self.is_heard(track));
+        let end = tracks.flat_map(|track| &track.clips).map(Clip::end);
+        let end = end.fold(0.0, f64::max);
+        if end > 0.0 {
+            end
+        } else {
+            self.length()
+        }
+    }
+
     pub fn is_heard(&self, track: &Track) -> bool {
         !track.muted && (track.solo || !self.tracks.iter().any(|other| other.solo))
     }

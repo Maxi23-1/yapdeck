@@ -104,7 +104,7 @@ impl Mixer {
             seen,
             region,
             leaving: None,
-            guard: Guard { gain: 1.0 },
+            guard: Guard::default(),
             quiet: 0,
             opening: if from > 0.0 { 0.0 } else { 1.0 },
             block: vec![[0.0; 2]; BLOCK],
@@ -175,7 +175,7 @@ impl Mixer {
             self.go_to(frames(region.from));
             return Some(BLOCK.min(frames(region.to - region.from) as usize));
         }
-        let end = frames(self.graph.project.length());
+        let end = frames(self.graph.project.end());
         let settled = self.quiet > frames(0.25) || at > end + frames(self.graph.tail);
         (at < end || !settled).then_some(BLOCK)
     }
@@ -208,7 +208,7 @@ impl Mixer {
             }
         }
         let loud = block.iter().flatten().any(|sample| sample.abs() > SILENCE);
-        let after = self.graph.at > frames(self.graph.project.length());
+        let after = self.graph.at > frames(self.graph.project.end());
         self.quiet = if after && !loud {
             self.quiet + count as i64
         } else {
@@ -250,7 +250,7 @@ impl Stream for Mixer {
     }
 
     fn length(&self) -> Option<f32> {
-        Some(self.graph.project.length() as f32)
+        Some(self.graph.project.end() as f32)
     }
 }
 
@@ -303,14 +303,20 @@ impl Scout {
 }
 
 /// Leaves the mix alone until it would clip, and then turns both sides down together.
-struct Guard {
+pub(crate) struct Guard {
     gain: f32,
+}
+
+impl Default for Guard {
+    fn default() -> Self {
+        Self { gain: 1.0 }
+    }
 }
 
 impl Guard {
     const CEILING: f32 = 0.99;
 
-    fn process(&mut self, block: &mut [Frame]) {
+    pub(crate) fn process(&mut self, block: &mut [Frame]) {
         /// Per frame: back to normal in about a fifth of a second.
         const RECOVERY: f32 = 1.2e-4;
         for frame in block {
@@ -420,16 +426,16 @@ fn ramp(level: &mut f32, target: f32, audio: &mut [Frame]) {
 }
 
 /// A chain for each ear. Does nothing if every effect is off.
-struct Effects {
+pub(crate) struct Effects {
     chains: Option<[Chain; 2]>,
-    config: Vec<EffectConfig>,
-    latency: usize,
+    pub(crate) config: Vec<EffectConfig>,
+    pub(crate) latency: usize,
     left: Vec<f32>,
     right: Vec<f32>,
 }
 
 impl Effects {
-    fn new(config: &[EffectConfig]) -> Self {
+    pub(crate) fn new(config: &[EffectConfig]) -> Self {
         let used = config.iter().any(|effect| effect.enabled);
         let chains = used.then(|| Chain::stereo(RATE as f32, config));
         Self {
@@ -441,8 +447,13 @@ impl Effects {
         }
     }
 
-    fn adopt(&mut self, config: &[EffectConfig]) {
+    pub(crate) fn is_used(&self) -> bool {
+        self.chains.is_some()
+    }
+
+    pub(crate) fn adopt(&mut self, config: &[EffectConfig]) {
         let Some(chains) = &mut self.chains else {
+            self.config = config.to_vec();
             return;
         };
         for (index, (old, new)) in self.config.iter().zip(config).enumerate() {
@@ -457,7 +468,7 @@ impl Effects {
         self.config = config.to_vec();
     }
 
-    fn process(&mut self, audio: &mut [Frame]) {
+    pub(crate) fn process(&mut self, audio: &mut [Frame]) {
         let Some([left, right]) = &mut self.chains else {
             return;
         };
