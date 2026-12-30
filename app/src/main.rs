@@ -41,6 +41,7 @@ mod talk;
 mod timing;
 mod tray;
 mod trouble;
+mod trying;
 mod updates;
 mod util;
 mod voices;

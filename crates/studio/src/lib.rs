@@ -13,12 +13,14 @@ mod parts;
 mod project;
 mod tone;
 pub mod tools;
+mod trial;
 
 pub use export::{convert, export, render, save, AudioFile, Format};
 pub use media::{link_or_copy, Pcm, Store, Writer, PEAK_FRAMES};
 pub use mixer::{Live, Mixer, Region};
 pub use parts::{PartsWriter, PARTS};
 pub use project::{Clip, Line, Media, PartOf, Project, Tempo, Track};
+pub use trial::{Trial, Tryout};
 
 /// A stereo frame.
 pub type Frame = [f32; 2];

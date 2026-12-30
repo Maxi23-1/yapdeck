@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import type { ClipEdit, Draft, Id, Sound } from "../lib/api";
   import { call } from "../lib/bridge";
   import { clock, maybe, number, t } from "../lib/i18n.svelte";
@@ -30,6 +30,11 @@
     onsaved?: (song: DjSong) => void;
   } = $props();
 
+  /** What playback calls it while an edit is tried. */
+  const TRIED = "try-edit";
+  const LOOPED = "editor.looped";
+  let closed = false;
+
   // The dialog is rebuilt for every sound, so these are only ever read once.
   // svelte-ignore state_referenced_locally
   const subject = (sound ?? draft ?? song)!;
@@ -50,33 +55,37 @@
   let advanced = $state((from?.effects.length ?? 0) > 0);
   let busy = $state(false);
 
+  /** Around and around while the edit is made, so that every change can be heard. */
+  let looped = $state(localStorage.getItem(LOOPED) !== "no");
+  /** It is being decoded, and plays right after. */
+  let starting = $state(false);
+
   // Enough detail to zoom into a song, without sending a megabyte for one.
   // svelte-ignore state_referenced_locally
   attempt(call(song ? "dj_song_wave" : "waveform", { id, count: Math.min(24000, Math.max(800, Math.round(subject.duration * 120))) })).then(
-    (found) => found && (wave = found),
+    (found) => {
+      if (!found) return;
+      wave = found;
+      // By the time somebody wants to hear it, it is there.
+      if (!closed) call("try_open", { id, song: !!song }).catch(() => {});
+    },
   );
 
   const length = $derived(((edit.end ?? wave?.duration ?? 0) - edit.start) / edit.speed);
   const untouched = $derived(JSON.stringify(edit) === JSON.stringify(blank()));
   const color = $derived(sound ? soundColor(sound) : PALETTE[collections[0] ? app.collectionById.get(collections[0])!.color : 0]);
 
-  /** What playback calls a song that is being tried. */
-  const TRIED = "dj-edit";
-  const now = $derived(app.playing.findLast((item) => (song ? item.sound === TRIED : item.sound === id || !app.byId.has(item.sound))));
-  const cursor = $derived(
-    now && wave
-      ? edit.reverse
-        ? (edit.end ?? wave.duration) - now.position * edit.speed
-        : edit.start + now.position * edit.speed
-      : null,
-  );
+  const now = $derived(app.playing.findLast((item) => item.sound === TRIED));
+  const playing = $derived(!!now);
+  // Until the first report comes in, the position is zero wherever it begins.
+  const cursor = $derived(now && wave ? now.position || (edit.reverse ? (edit.end ?? wave.duration) : edit.start) : null);
 
   /** One of the effects, but worth a switch of its own next to playing backwards. */
   const inverted = $derived(edit.effects.some((effect) => effect.kind === "invert" && effect.enabled !== false));
   function invert(on: boolean) {
     const others = edit.effects.filter((effect) => effect.kind !== "invert");
     edit.effects = on ? [...others, { kind: "invert", enabled: true, params: {} }] : others;
-    listen(false);
+    hear();
   }
 
   const snapshot = () => $state.snapshot(edit) as ClipEdit;
@@ -86,16 +95,56 @@
     const base = app.clipPresets.find((item) => item.id === presetId)?.edit ?? blank();
     preset = presetId;
     edit = { ...structuredClone(base), start, end, fade_in, fade_out };
-    listen(false);
+    hear();
   }
 
-  function listen(toOthers: boolean) {
-    silence();
-    attempt(song ? call("dj_try_edit", { id, edit: snapshot() }) : call("preview_edit", { id, edit: snapshot(), toOthers }));
+  /** What plays already changes by itself. */
+  function hear() {
+    if (!playing && !starting) listen(false);
   }
 
-  /** The decks go on while a song is tried. */
-  const silence = () => (song ? stopSound(TRIED) : call("stop_all").catch(() => {}));
+  async function listen(toOthers: boolean) {
+    if (starting) return;
+    starting = true;
+    stopSound(id);
+    // Others hear it once, the way it will be.
+    const version = { edit: snapshot(), looped: looped && !toOthers };
+    once = toOthers;
+    sent = JSON.stringify(version);
+    await attempt(call("try_play", { id, song: !!song, ...version, toOthers }));
+    starting = false;
+    if (closed) silence();
+  }
+
+  // Every change is heard while it plays. One is sent after the other, and always the latest.
+  let sent = "";
+  let sending = false;
+  let once = false;
+  async function follow() {
+    if (sending) return;
+    sending = true;
+    while (playing && !closed) {
+      const version = { edit: snapshot(), looped: looped && !once };
+      const next = JSON.stringify(version);
+      if (next === sent) break;
+      sent = next;
+      await call("try_change", { id, ...version }).catch(() => {});
+      await new Promise((resolve) => setTimeout(resolve, 24));
+    }
+    sending = false;
+  }
+  $effect(() => {
+    void [JSON.stringify(edit), looped];
+    if (playing) untrack(follow);
+  });
+
+  function repeat() {
+    looped = !looped;
+    once = false;
+    localStorage.setItem(LOOPED, looped ? "yes" : "no");
+  }
+
+  const silence = () => stopSound(TRIED);
 
   async function save() {
     busy = true;
@@ -124,7 +173,10 @@
     onclose();
   }
 
-  onDestroy(silence);
+  onDestroy(() => {
+    closed = true;
+    call("try_close", { id }).catch(() => {});
+  });
 </script>
 
 <Modal title={draft ? t("editor.new") : t("editor.title", { title: subject.title })} width={900} onclose={cancel}>
@@ -159,8 +211,9 @@
     {#if now}
       <button class="btn main" onclick={silence}><Icon name="stop" />{t("action.stop")}</button>
     {:else}
-      <button class="btn main" onclick={() => listen(false)}><Icon name="play" />{t("editor.listen")}</button>
+      <button class="btn main" aria-busy={starting} onclick={() => listen(false)}><Icon name="play" />{t("editor.listen")}</button>
     {/if}
+    <button class="btn icon loop" aria-pressed={looped} aria-label={t("studio.loop")} title={t("studio.loop")} onclick={repeat}><Icon name="loop" /></button>
     {#if !song}<button class="btn" onclick={() => listen(true)}><Icon name="people" />{t("editor.tryOthers")}</button>{/if}
     <span class="grow"></span>
     <span class="dim num">{t("editor.length", { time: length >= 60 ? clock(length) : `${number(length, 1)} s` })}</span>
@@ -194,7 +247,7 @@
     </div>
   </div>
   <div class="row switches">
-    <Toggle on={edit.reverse} label={t("editor.reverse")} onchange={(on) => (edit.reverse = on)} /><span>{t("editor.reverse")}</span>
+    <Toggle on={edit.reverse} label={t("editor.reverse")} onchange={(on) => ((edit.reverse = on), hear())} /><span>{t("editor.reverse")}</span>
     <span class="gap"></span>
     <Toggle on={inverted} label={t("editor.invert")} onchange={invert} /><span title={t("editor.invertAbout")}>{t("editor.invert")}</span>
     <span class="grow"></span>
@@ -265,6 +318,21 @@
     align-items: center;
     gap: 8px;
     margin: 14px 0 24px;
+  }
+  .loop {
+    color: var(--dim);
+  }
+  .loop[aria-pressed="true"] {
+    background: var(--hover);
+    color: var(--text);
+  }
+  .btn[aria-busy="true"] {
+    animation: wait 0.9s ease-in-out infinite alternate;
+  }
+  @keyframes wait {
+    to {
+      opacity: 0.55;
+    }
   }
   h2 {
     margin-bottom: 12px;

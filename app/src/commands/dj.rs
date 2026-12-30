@@ -72,11 +72,6 @@ pub async fn dj_edit_song(handle: AppHandle, id: Id, edit: Option<ClipEdit>) -> 
 }
 
 #[command]
-pub async fn dj_try_edit(handle: AppHandle, id: Id, edit: ClipEdit) -> Result<()> {
-    slowly(handle, move |app| app.dj_try_edit(&id, &edit)).await
-}
-
-#[command]
 pub async fn dj_listen(handle: AppHandle, id: Id) -> Result<()> {
     slowly(handle, move |app| app.dj_listen(&id)).await
 }

@@ -727,6 +727,13 @@ export interface Commands extends DjCommands {
   waveform: [{ id: Id; count: number }, { duration: number; bars: number[] }];
   /** Renders the edit to a temporary file and plays it in the headphones, or to others too. */
   preview_edit: [{ id: Id; edit: ClipEdit; toOthers: boolean }, void];
+  /** Gets the recording ready that an edit is being made of. `song` is one for the decks. */
+  try_open: [{ id: Id; song: boolean }, void];
+  /** Plays it as the sound "try-edit". Its position is a moment of the untouched recording. */
+  try_play: [{ id: Id; song: boolean; edit: ClipEdit; looped: boolean; toOthers: boolean }, void];
+  /** What plays goes on with another version of the edit, at once. */
+  try_change: [{ id: Id; edit: ClipEdit; looped: boolean }, void];
+  try_close: [{ id: Id }, void];
   apply_edit: [{ id: Id; edit: ClipEdit | null }, Sound];
   export_sounds: [{ ids: Id[]; path: string }, void];
   reveal_sound: [{ id: Id }, void];

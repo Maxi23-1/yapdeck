@@ -15,6 +15,7 @@ use crate::{
     stems::Parts,
     store::{self, Document},
     studio::rename_soon,
+    trying::{self, TRIED},
     util::{is_safe_id, lock, new_id, now_ms, Id},
 };
 use serde::{Deserialize, Serialize};
@@ -44,8 +45,6 @@ const ROOM: u64 = 3 << 30;
 const ROOM_AFTER: u64 = 1 << 30;
 /// Songs that only the sound editor knows are called this at the start.
 const GUEST: &str = "guest-";
-/// What playback calls a song that is being edited.
-const TRIED: &str = "dj-edit";
 /// What playback calls a song of the list that is listened to.
 const LISTENED: &str = "dj-song";
 /// Longest sound for a pad, in seconds.
@@ -330,7 +329,7 @@ impl App {
         }
         let store = Store::new(self.paths.decks())?;
         // Only songs are of use a second time.
-        let passing = ["take-", "pad-", GUEST, mashup::PREFIX];
+        let passing = ["take-", "pad-", GUEST, mashup::PREFIX, trying::PREFIX];
         store.forget_all(|name| passing.iter().any(|kind| name.starts_with(kind)));
         Ok(self.dj.store.get_or_init(|| store))
     }
@@ -518,7 +517,7 @@ impl App {
     fn let_go_of(&self, ids: &[Id]) {
         lock(&self.dj.waiting).retain(|id| !ids.contains(id));
         lock(&self.dj.played).retain(|id| !ids.contains(id));
-        self.stop_sound(TRIED);
+        ids.iter().for_each(|id| self.try_close(id));
         self.stop_sound(LISTENED);
         self.forget_mashups_of(ids);
         for id in ids {
@@ -723,9 +722,9 @@ impl App {
         Ok(())
     }
 
-    /// Slow: lets the user hear an edit.
-    pub fn dj_try_edit(&self, id: &str, edit: &ClipEdit) -> Result<()> {
-        self.play_edited(TRIED, &self.dj_song(id)?, edit, 0.0)
+    /// The file of a song without its edit.
+    pub fn dj_original(&self, id: &str) -> Result<PathBuf> {
+        self.song_file(&self.dj_song(id)?)
     }
 
     /// Plays a song without a deck, from its best part on. Slow if it has an edit.

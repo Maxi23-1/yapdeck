@@ -278,11 +278,6 @@ export const djTable = (emit: Emit, start: (sound: string, duration: number, fro
     setTimeout(() => emit("djSong", changed(id, { heard: 1, bpm: bpm * (edit?.speed ?? 1) })), 1800);
     return changed(id, { edit, duration, heard: 0, take: songs.find((song) => song.id === id)!.take + 1 });
   },
-  dj_try_edit: async ({ id, edit }) => {
-    await pause(500);
-    const [, , whole] = SONGS[Number(id.slice(4))];
-    start("dj-edit", ((edit.end ?? whole) - edit.start) / edit.speed);
-  },
   dj_listen: ({ id }) => start("dj-song", songs.find((song) => song.id === id)!.duration, 48),
   dj_song_wave: async ({ id, count }) => {
     await pause(300);

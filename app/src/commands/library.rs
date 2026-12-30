@@ -130,6 +130,45 @@ pub async fn preview_edit(
     slowly(handle, move |app| app.preview_edit(&id, &edit, to_others)).await
 }
 
+/// `song` is one for the decks, and not a sound or a draft.
+#[command]
+pub async fn try_open(handle: AppHandle, id: Id, song: bool) -> Result<()> {
+    slowly(handle, move |app| app.try_open(&id, song)).await
+}
+
+#[command]
+pub async fn try_play(
+    handle: AppHandle,
+    id: Id,
+    song: bool,
+    edit: ClipEdit,
+    looped: bool,
+    to_others: bool,
+) -> Result<()> {
+    slowly(handle, move |app| {
+        app.try_play(&id, song, edit, looped, to_others)
+    })
+    .await
+}
+
+#[command]
+pub async fn try_change(handle: AppHandle, id: Id, edit: ClipEdit, looped: bool) -> Result<()> {
+    slowly(handle, move |app| {
+        app.try_change(&id, edit, looped);
+        Ok(())
+    })
+    .await
+}
+
+#[command]
+pub async fn try_close(handle: AppHandle, id: Id) -> Result<()> {
+    slowly(handle, move |app| {
+        app.try_close(&id);
+        Ok(())
+    })
+    .await
+}
+
 #[command]
 pub async fn apply_edit(handle: AppHandle, id: Id, edit: Option<ClipEdit>) -> Result<Sound> {
     slowly(handle, move |app| app.apply_edit(&id, edit)).await

@@ -21,6 +21,7 @@ use crate::{
     talk, timing,
     tray::Tray,
     trouble,
+    trying::Tried,
     updates::{self, Updates},
     util::{lock, Id},
     voices::LiveVoice,
@@ -53,6 +54,7 @@ pub struct App {
     /// Deleted sounds with the place they had, until the app closes.
     pub bin: Mutex<Vec<(usize, Sound)>>,
     pub last_preview: Mutex<Option<PathBuf>>,
+    pub tried: Mutex<Option<Tried>>,
     pub jobs: Mutex<HashMap<Id, Running>>,
     pub recording: Mutex<Option<Recording>>,
     pub decoding: Arc<Semaphore>,
@@ -104,6 +106,7 @@ impl App {
             drafts: Mutex::default(),
             bin: Mutex::default(),
             last_preview: Mutex::default(),
+            tried: Mutex::default(),
             jobs: Mutex::default(),
             recording: Mutex::default(),
             decoding: Arc::new(Semaphore::new(1)),

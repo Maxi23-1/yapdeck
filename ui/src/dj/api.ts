@@ -311,8 +311,6 @@ export interface DjCommands {
   dj_remove: [{ ids: Id[] }, void];
   /** Takes over an edit, or the song as it was. It is listened to again after that. */
   dj_edit_song: [{ id: Id; edit: ClipEdit | null }, DjSong];
-  /** Plays it as the sound "dj-edit", in the headphones. */
-  dj_try_edit: [{ id: Id; edit: ClipEdit }, void];
   /** Plays it from its best part on as the sound "dj-song", in the headphones. */
   dj_listen: [{ id: Id }, void];
   /** Peaks of the untouched song, 0 to 1. */

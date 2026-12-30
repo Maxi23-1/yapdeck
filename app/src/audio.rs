@@ -15,7 +15,7 @@ fn unreadable(error: impl std::fmt::Display) -> AppError {
 }
 
 /// Interleaved 48 kHz stereo.
-fn decode(path: &Path) -> Result<Vec<f32>> {
+pub fn decode(path: &Path) -> Result<Vec<f32>> {
     let too_long = |seconds: f32| seconds > LONGEST + SLACK;
     let known = Decoder::open(path).map_err(unreadable)?.duration();
     let samples = if known.is_some_and(too_long) {
