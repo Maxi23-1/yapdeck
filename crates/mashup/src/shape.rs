@@ -5,7 +5,7 @@ use crate::{
     cast::{Cast, Stage},
     chance::share,
     plan::Kind,
-    study::DRUMS,
+    study::{BASS, DRUMS, REST},
     wish::{DropKind, Preset, Taste, Weave},
 };
 
@@ -526,6 +526,15 @@ pub fn sections(taste: &Taste, cast: &Cast, variant: usize) -> Vec<Part> {
         part.bars as f64 * 240.0 / cast.acts[scene.act].bpm
     };
     fit(&mut parts, taste, &seconds);
+    // With one singer for everybody, the others are only heard if their own melody has its moment.
+    let mut singers: Vec<usize> = cast.scenes.iter().filter_map(|x| x.voice).collect();
+    singers.dedup();
+    if singers.len() == 1 && taste.preset == Preset::Auto {
+        let mut drops = parts.iter_mut().filter(|part| part.kind == Kind::Drop);
+        if let Some(first) = drops.next().filter(|x| x.bars >= 16 && x.sung == Sung::All) {
+            first.sung = Sung::From(8);
+        }
+    }
     if taste.drop_kind == Some(DropKind::Double) {
         double(&mut parts, scenes);
     }
@@ -598,7 +607,14 @@ fn woven(parts: &[Part], stage: &Stage, cast: &Cast, taste: &Taste) -> Vec<Slot>
             let is_end = part.kind == Kind::Outro;
             let scene = scene(if sung && !is_end { bar / turn } else { 0 });
             // So does a beginning, until the first of the others comes in.
-            let is_pure = is_end || section == 0 && part.kind == Kind::Intro && bar < 4;
+            let begins_alone = || {
+                let view = &stage.players[player(scene.music)].view;
+                section == 0
+                    && part.kind == Kind::Intro
+                    && bar < 4
+                    && view.gaps(&[DRUMS, BASS, REST], view.begins, 4) < 0.25
+            };
+            let is_pure = is_end || begins_alone();
             let is_pure = is_pure && taste.beat.is_none();
             slots.push(Slot {
                 kind: part.kind,

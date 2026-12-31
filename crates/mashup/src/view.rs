@@ -27,7 +27,18 @@ pub struct Edge {
     pub clean: f32,
     /// That line.
     pub line: usize,
+    /// How much it is the first word of something: the pause before it, against the longest one
+    /// around it. 1 where everybody would begin to sing along.
+    pub fresh: f32,
 }
+
+/// One bit for each bar of a song.
+pub type Bars = [u64; 8];
+
+/// Bars that two stretches need to have in common to be the same music, and how much alike what is
+/// sung and what is played there has to be. Another take of the same chorus has more than 0.95.
+const WINDOW: usize = 4;
+const LIKE: [f32; 2] = [0.86, 0.93];
 
 /// A moment that nobody would want to miss.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -83,6 +94,9 @@ pub struct View<'a> {
     pub lands: Vec<f32>,
     /// The best moments, the very best one first.
     pub gems: Vec<Gem>,
+    /// For each bar, all those in which the same is sung, and all those in which the same is
+    /// played. Nobody wants to hear the fourth chorus as if it was something new.
+    pub alike: [Vec<Bars>; 2],
     /// Loudness of drums, bass and rest in the loud parts, in LUFS.
     pub loud: f32,
 }
@@ -217,6 +231,7 @@ impl<'a> View<'a> {
             ends: 0,
             lands: Vec::new(),
             gems: Vec::new(),
+            alike: Default::default(),
             // Where there is hardly anything but a voice, what is left of the music stays quiet.
             loud: if details.split {
                 details.music.max(lufs(details.voice_top) - 12.0)
@@ -249,6 +264,7 @@ impl<'a> View<'a> {
         while view.first + view.bars.len() * 4 >= view.beats.len() && !view.bars.is_empty() {
             view.bars.pop();
         }
+        view.alike = [0, 2].map(|part| view.find_alike(part, ticks, ticks_in_bar));
         view.rate();
         view.find_phrases();
         view.find_edges();
@@ -268,6 +284,107 @@ impl<'a> View<'a> {
         Some((bars.ceil().max(0.0) as usize).min(self.len()))
     }
 
+    /// Compares every stretch of the song with every other one, note by note.
+    fn find_alike(&self, part: usize, ticks: &[Tick], in_bar: usize) -> Vec<Bars> {
+        let count = self.len();
+        let level = [VOICE, BASS, REST][part];
+        let rows: Vec<Vec<f32>> = ticks
+            .chunks_exact(in_bar)
+            .take(count)
+            .map(|ticks| {
+                let mut row = Vec::with_capacity(in_bar * 12);
+                for tick in ticks {
+                    let notes = &tick.notes[part];
+                    let size = notes.iter().map(|x| x * x).sum::<f32>().sqrt();
+                    let by = tick.loud[level].sqrt() / size.max(1e-6);
+                    row.extend(notes.iter().map(|x| x * by));
+                }
+                let size = row.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-9);
+                row.iter_mut().for_each(|x| *x /= size);
+                row
+            })
+            .collect();
+        let is_there = |bar: usize| part != 0 || self.sings && self.bars[bar].sung > 0.25;
+        let mut alike = vec![[0u64; 8]; count];
+        for (bar, bits) in alike.iter_mut().enumerate().take(512) {
+            bits[bar / 64] |= 1 << (bar % 64);
+        }
+        for by in 2..count.min(512).saturating_sub(WINDOW - 1) {
+            let like: Vec<f32> = rows
+                .iter()
+                .zip(&rows[by..])
+                .map(|(a, b)| a.iter().zip(b).map(|(a, b)| a * b).sum())
+                .collect();
+            for (at, window) in like.windows(WINDOW).enumerate() {
+                if window.iter().sum::<f32>() < LIKE[part / 2] * WINDOW as f32 {
+                    continue;
+                }
+                for a in (at..at + WINDOW).filter(|a| a + by < 512) {
+                    let b = a + by;
+                    if is_there(a) && is_there(b) {
+                        alike[a][b / 64] |= 1 << (b % 64);
+                        alike[b][a / 64] |= 1 << (a % 64);
+                    }
+                }
+            }
+        }
+        alike
+    }
+
+    /// All bars that sound like those of a stretch, with itself.
+    pub fn like(&self, sung: bool, from: usize, bars: usize) -> Bars {
+        let alike = &self.alike[usize::from(!sung)];
+        let mut all = [0; 8];
+        for bits in alike.iter().skip(from).take(bars) {
+            all.iter_mut().zip(bits).for_each(|(all, x)| *all |= x);
+        }
+        all
+    }
+
+    /// Share of some bars in which hardly anything is left of what plays around it, for longer than
+    /// from one hit to the next.
+    pub fn gaps(&self, parts: &[usize], from: usize, bars: usize) -> f32 {
+        /// Against the loud moments, and in half beats.
+        const LEFT: f32 = 0.06;
+        const LONG: usize = 3;
+        let (from, to) = (self.bar_beat(from), self.bar_beat(from + bars));
+        let music = |tick: &Tick| parts.iter().map(|part| tick.loud[*part]).sum::<f32>();
+        let levels: Vec<f32> = (0..((to - from) * 2.0) as usize)
+            .filter_map(|half| self.tick(from + half as f64 / 2.0 + 0.1).map(music))
+            .collect();
+        let top = high(levels.iter().copied(), 0.9);
+        let gone: usize = levels
+            .chunk_by(|a, b| (*a < top * LEFT) == (*b < top * LEFT))
+            .filter(|run| run[0] < top * LEFT && run.len() >= LONG)
+            .map(<[f32]>::len)
+            .sum();
+        gone as f32 / levels.len().max(1) as f32
+    }
+
+    /// What is said between two real pauses, with the number of its first line.
+    pub fn phrases(&self) -> Vec<(usize, Line)> {
+        /// Seconds. Lines are also cut in the middle of what a rapper says.
+        const PAUSE: f64 = 0.2;
+        let power = |line: &Line| 10f32.powf(line.loud / 10.0) * (line.to - line.from) as f32;
+        let mut phrases: Vec<(usize, Line, f32, f64)> = Vec::new();
+        for (n, line) in self.details.lines.iter().enumerate() {
+            let long = line.to - line.from;
+            match phrases.last_mut() {
+                Some(last) if line.from - last.1.to < PAUSE => {
+                    last.1.to = line.to;
+                    last.2 += power(line);
+                    last.3 += long;
+                }
+                _ => phrases.push((n, *line, power(line), long)),
+            }
+        }
+        let whole = |(n, line, sum, long): (usize, Line, f32, f64)| {
+            let loud = 10.0 * (sum / long as f32).max(1e-9).log10();
+            (n, Line { loud, ..line })
+        };
+        phrases.into_iter().map(whole).collect()
+    }
+
     /// The line that ends the sentence which is being sung at the end of a bar, unless that takes
     /// too long to wait for.
     pub fn sentence_end(&self, bar: usize) -> Option<usize> {
@@ -283,6 +400,19 @@ impl<'a> View<'a> {
         };
         let line = (self.exits[bar]?.line..lines.len()).find(is_end)?;
         (self.beat_at(lines[line].to) < until).then_some(line)
+    }
+
+    /// The line that ended the last sentence before that one, unless it was too long ago.
+    pub fn sentence_before(&self, bar: usize) -> Option<usize> {
+        /// Seconds of silence after which it was the end.
+        const PAUSE: f64 = 0.2;
+        /// Beats that may stay without a voice.
+        const MOST: f64 = 8.0;
+        let lines = &self.details.lines;
+        let from = self.bar_beat(bar) - MOST;
+        let is_end = |line: &usize| lines[line + 1].from - lines[*line].to >= PAUSE;
+        let line = (0..self.exits[bar]?.line).rev().find(is_end)?;
+        (self.beat_at(lines[line].to) > from).then_some(line)
     }
 
     /// Where the song itself begins and ends, lands, and is at its best.
@@ -663,6 +793,17 @@ impl<'a> View<'a> {
             let share = (pause(next) - BREATH) / (SENTENCE - BREATH);
             share.clamp(0.0, 1.0) as f32
         };
+        // The first line of a verse has more air before it than the ones that follow.
+        let fresh = |line: usize| {
+            const MOST: f64 = 1.2;
+            /// Beats around it.
+            const NEAR: f64 = 18.0;
+            let at = in_beats[line].0;
+            let from = in_beats.partition_point(|other| other.0 < at - NEAR);
+            let to = in_beats.partition_point(|other| other.0 < at + NEAR);
+            let longest = (from..to).map(&pause).fold(0.1, f64::max);
+            (pause(line).min(MOST) / longest.min(MOST)) as f32
+        };
         let mut entries = Vec::with_capacity(count + 1);
         let mut exits = Vec::with_capacity(count + 1);
         for bar in 0..=count {
@@ -672,6 +813,7 @@ impl<'a> View<'a> {
                     over: -0.5,
                     clean: 1.0,
                     line: 0,
+                    fresh: 1.0,
                 });
                 entries.push(edge);
                 exits.push(edge);
@@ -692,8 +834,9 @@ impl<'a> View<'a> {
                         over,
                         clean: clean(n),
                         line: n,
+                        fresh: fresh(n),
                     };
-                    (edge.clean - far - missed, edge)
+                    (edge.clean + 0.3 * edge.fresh - far - missed, edge)
                 })
                 .max_by(|a, b| a.0.total_cmp(&b.0))
                 .map(|best| best.1)
@@ -704,6 +847,7 @@ impl<'a> View<'a> {
                         over: at - line.0,
                         clean: clean(near),
                         line: near,
+                        fresh: fresh(near),
                     })
                 });
             entries.push(entry);
@@ -718,6 +862,7 @@ impl<'a> View<'a> {
                         over,
                         clean: clean(n + 1),
                         line: n,
+                        fresh: 1.0,
                     };
                     (edge.clean - far, edge)
                 })
@@ -731,6 +876,7 @@ impl<'a> View<'a> {
                         over: in_beats[line].1 - at,
                         clean: if goes_on { 0.0 } else { clean(after) },
                         line,
+                        fresh: 1.0,
                     })
                 });
             exits.push(exit);

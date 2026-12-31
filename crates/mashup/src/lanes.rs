@@ -693,7 +693,8 @@ impl<'a> Lanes<'a> {
     }
 
     /// The last line that a singer sings before a cell, and the beat where it is over. Whoever is in
-    /// the middle of a sentence finishes it first, unless somebody else has the word by then.
+    /// the middle of a sentence finishes it first. If somebody else has the word by then, that
+    /// sentence is not begun.
     pub fn last_words(&self, player: usize, cell: usize, bar: usize) -> Option<(usize, f64)> {
         let view = self.view(player);
         let lines = &view.details.lines;
@@ -714,7 +715,13 @@ impl<'a> Lanes<'a> {
         let last = view
             .sentence_end(bar)
             .map(|line| (line, to_beat(lines[line].to)));
-        Some(last.filter(|last| last.1 < until).unwrap_or(usual))
+        // Or stops one sentence earlier, which leaves a moment for whoever comes next.
+        let before = || {
+            let line = view.sentence_before(bar)?;
+            Some((line, to_beat(lines[line].to)))
+        };
+        let last = last.filter(|last| last.1 < until).or_else(before);
+        Some(last.unwrap_or(usual))
     }
 
     /// The melody of a player: its voice, line by line, or an instrument.
@@ -770,6 +777,7 @@ impl<'a> Lanes<'a> {
                 continue;
             }
             let said = self.last_words(player, last, bar + bars);
+            let said = said.filter(|said| said.0 >= entry.line);
             let said = said.map_or(exit.line, |said| said.0);
             let sung = &lines[entry.line..=said];
             let power: f32 = sung

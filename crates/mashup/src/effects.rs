@@ -99,6 +99,17 @@ pub fn make(
                 let count = (frame(at + beats) - frame(at)).max(0) as usize;
                 (frame(at), sub(count), level)
             }
+            Effect::Heart { at, beats, level } => {
+                // The tempo may change on the way.
+                let start = frame(at - beats);
+                let place = |beat: f64| (frame(at - beats + beat) - start).max(0) as usize;
+                (start, heart(beats, place), level)
+            }
+            Effect::Siren { at, beats, level } => {
+                let start = frame(at - beats);
+                let count = (frame(at) - start).max(0) as usize;
+                (start, siren(count, beats, hertz), level)
+            }
         };
         let gain = 10f32.powf(level / 20.0);
         for frame in &mut sound {
@@ -288,6 +299,67 @@ fn sub(frames: usize) -> Vec<Frame> {
         })
         .collect();
     edges(&mut sound, 720, 1440);
+    sound
+}
+
+/// Two thumps in two beats at first, then in every beat, and only single ones in the last two.
+fn heart(beats: f64, place: impl Fn(f64) -> usize) -> Vec<Frame> {
+    let mut turn = 0.0f32;
+    let mut thump: Vec<Frame> = (0..14_400)
+        .map(|n| {
+            let t = n as f32 / RATE;
+            turn = (turn + (46.0 + 44.0 * (-t / 0.03).exp()) / RATE).fract();
+            // Bent, so that small speakers have something of it too.
+            let body = ((turn * TAU).sin() * 2.4 * (-t / 0.1).exp()).tanh();
+            let knock = (t * 172.0 * TAU).sin() * (-t / 0.028).exp() * 0.3;
+            [(body + knock) * 0.26; 2]
+        })
+        .collect();
+    edges(&mut thump, 160, 2400);
+    let mut sound = vec![[0.0; 2]; place(beats)];
+    let mut hit = |at: f64, level: f32| {
+        for (sum, frame) in sound.iter_mut().skip(place(at)).zip(&thump) {
+            sum[0] += frame[0] * level;
+            sum[1] += frame[1] * level;
+        }
+    };
+    let mut at = 0.0;
+    while at < beats - 0.01 {
+        let level = 0.6 + 0.4 * (at / beats) as f32;
+        hit(at, level);
+        let (next, second) = match beats - at {
+            left if left > 8.01 => (2.0, Some(0.5)),
+            left if left > 2.01 => (1.0, Some(0.33)),
+            _ => (0.5, None),
+        };
+        if let Some(second) = second {
+            hit(at + second, level * 0.55);
+        }
+        at += next;
+    }
+    edges(&mut sound, 1, 960);
+    sound
+}
+
+/// One wail in four beats at first, and one in every beat in the end.
+fn siren(frames: usize, beats: f64, hertz: f32) -> Vec<Frame> {
+    let mut soft = [Filter::new(Shape::LowPass, RATE, 3600.0, 0.7, 0.0); 2];
+    let (mut turns, mut wail) = ([0.0f32, 0.3], 0.0f32);
+    let mut sound: Vec<Frame> = (0..frames)
+        .map(|n| {
+            let t = n as f32 / frames as f32;
+            wail = (wail + (0.25 + 0.75 * t) * beats as f32 / frames as f32).fract();
+            let now = 1.5 * hertz * 2f32.powf(t - 0.55 * (wail * TAU).cos());
+            let level = 0.04 + 0.08 * t * t;
+            [0, 1].map(|side: usize| {
+                let turn = &mut turns[side];
+                *turn = (*turn + now * [0.997, 1.003][side] / RATE).fract();
+                let wave = (*turn * TAU).sin() + 0.5 * (*turn * 2.0 * TAU).sin();
+                soft[side].next(wave + 0.33 * (*turn * 3.0 * TAU).sin()) * level
+            })
+        })
+        .collect();
+    edges(&mut sound, 4800, 480);
     sound
 }
 

@@ -219,6 +219,10 @@ pub enum Effect {
     },
     /// A deep note that falls from `at` on.
     Sub { at: f64, beats: f64, level: f32 },
+    /// A heart that beats faster and faster until `at`.
+    Heart { at: f64, beats: f64, level: f32 },
+    /// A siren that wails faster and faster until `at`.
+    Siren { at: f64, beats: f64, level: f32 },
 }
 
 impl Effect {
@@ -230,7 +234,9 @@ impl Effect {
             | Self::Echo { at, .. }
             | Self::Roll { at, .. }
             | Self::Swell { at, .. }
-            | Self::Sub { at, .. } => *at,
+            | Self::Sub { at, .. }
+            | Self::Heart { at, .. }
+            | Self::Siren { at, .. } => *at,
         }
     }
 }
@@ -328,7 +334,8 @@ pub fn mood(kind: Kind) -> f32 {
     match kind {
         Kind::Drop => 1.0,
         Kind::Final => 0.8,
-        Kind::Chorus => -0.3,
+        // A drop that is only as loud as the chorus before it is none.
+        Kind::Chorus => -0.9,
         Kind::Duel => -1.0,
         Kind::Switch => -1.8,
         Kind::Verse => -2.2,
@@ -447,6 +454,10 @@ fn compose(
     let make = |at: usize, variant: usize, banned: &[[usize; 4]]| -> Option<Draft> {
         let cast = &casts[at];
         let parts = sections(taste, cast, variant);
+        let slots = slots(&parts, stage, cast, taste);
+        let mut singers: Vec<usize> = slots.iter().filter_map(|slot| slot.voice).collect();
+        singers.sort_unstable();
+        singers.dedup();
         let search = Search {
             stage,
             cast,
@@ -460,17 +471,18 @@ fn compose(
             banned,
             // Now and then it begins with something else than a song itself does.
             opens: share(&[taste.seed, 83, variant as u64]) < 0.8,
+            several: singers.len() > 1,
             turn: match (taste.preset, taste.weave) {
                 (Preset::Duel, _) => 4,
                 _ => 8,
             },
         };
-        let (cells, fit) = search.fill(&slots(&parts, stage, cast, taste))?;
+        let (cells, fit) = search.fill(&slots)?;
         let mut plan = write_down(stage, cast, taste, &cells);
         let mut heard = listen(stage, &plan, taste.preset != Preset::Medley);
         // Some variety between versions that are equally good.
         let luck = share(&[taste.seed, 81, variant as u64]) * 0.12;
-        heard.score += 0.6 * fit + 0.4 * cast.score + luck;
+        heard.score += 0.6 * fit + 0.4 * cast.score + luck - selfish(stage, cast, taste, &cells);
         judge(&mut plan, &heard, taste);
         Some(Draft {
             cast: at,
@@ -536,6 +548,34 @@ fn compose(
     let (mut plan, heard) = cook(&base, best.plan);
     judge(&mut plan, &heard, taste);
     Ok(plan)
+}
+
+/// What it costs that somebody who could sing hardly does. If nobody was asked for, those who like
+/// both songs want to hear both.
+fn selfish(stage: &Stage, cast: &Cast, taste: &Taste, cells: &[Cell]) -> f32 {
+    /// Share of all that is sung which nobody should fall short of.
+    const LEAST: f32 = 0.25;
+    let can_sing = |song: &usize| {
+        let seats = cast.acts.iter().map(|act| &act.seats[*song]);
+        stage.sings(*song) && seats.clone().any(|seat| seat.can_sing())
+    };
+    let songs: Vec<usize> = (0..stage.sources.len()).filter(can_sing).collect();
+    let is_free = !matches!(taste.voices, Some(Voices::One | Voices::None)) && taste.lead.is_none();
+    if songs.len() < 2 || !is_free || taste.preset == Preset::Medley {
+        return 0.0;
+    }
+    let mut sung = [0.0f32; MOST_SONGS];
+    for cell in cells {
+        if let Some(voice) = cell.slot.voice {
+            sung[stage.players[voice].song] += cell.slot.bars as f32;
+        }
+    }
+    let all: f32 = sung.iter().sum::<f32>().max(1.0);
+    let least = LEAST * 2.0 / songs.len() as f32;
+    let short = songs
+        .iter()
+        .map(|song| (1.0 - sung[*song] / all / least).max(0.0));
+    0.2 * short.fold(0.0, f32::max)
 }
 
 fn write_down(stage: &Stage, cast: &Cast, taste: &Taste, cells: &[Cell]) -> Plan {

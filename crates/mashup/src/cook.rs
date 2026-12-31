@@ -176,6 +176,17 @@ fn leads(plan: &Plan) -> Vec<(f64, f64)> {
     leads
 }
 
+/// The longest silence of the lead in some beats.
+fn silence(leads: &[(f64, f64)], from: f64, to: f64) -> f64 {
+    let mut last = from;
+    let mut most = 0.0f64;
+    for word in leads.iter().filter(|word| word.1 > from && word.0 < to) {
+        most = most.max(word.0 - last);
+        last = last.max(word.1);
+    }
+    most.max(to - last)
+}
+
 /// Share of some beats in which somebody sings.
 fn sung(leads: &[(f64, f64)], from: f64, to: f64) -> f64 {
     let inside = |word: &(f64, f64)| (word.1.min(to) - word.0.max(from)).max(0.0);
@@ -271,7 +282,8 @@ fn ideas(base: &Lanes, plan: &Plan) -> Vec<Idea> {
                     .max(1)
                     - 1;
                 let cell = &base.cells[cell.min(base.cells.len() - 1)];
-                if sung > 0.6 {
+                // Between two words there would be nothing at all.
+                if sung > 0.6 && silence(&leads, at - 4.0, at) < 0.8 {
                     // The better known the words are, the better they stand on their own.
                     let hook = cell.slot.voice.map_or(0.0, |voice| {
                         let hook = &base.view(voice).hook;
@@ -345,15 +357,12 @@ fn looks(base: &Lanes, leads: &[(f64, f64)], n: usize, add: &mut dyn FnMut(Move,
         .collect();
 
     // A voice from far away, until the band is there. It changes back between two lines.
-    let is_calm = matches!(
-        span.kind,
-        Kind::Verse | Kind::Break | Kind::Duel | Kind::Switch
-    );
+    let is_calm = matches!(span.kind, Kind::Verse | Kind::Duel | Kind::Switch);
     if let Some(first) = words.first().filter(|_| is_calm && n > 0) {
         let to = words
             .windows(2)
             .map(|pair| (pair[0].1 + pair[1].0) / 2.0)
-            .filter(|to| (6.0..18.0).contains(&(to - span.from)))
+            .filter(|to| (3.0..9.5).contains(&(to - span.from)))
             .max_by(|a, b| a.total_cmp(b));
         if let Some(to) = to {
             let worth = 0.015 + 0.03 * (1.0 - energy) + luck(111);
@@ -399,7 +408,9 @@ fn looks(base: &Lanes, leads: &[(f64, f64)], n: usize, add: &mut dyn FnMut(Move,
             worth,
         );
     }
-    let is_big = matches!(span.kind, Kind::Drop | Kind::Final | Kind::Chorus);
+    // It makes something bigger that was heard without it before, so it is not for the first time.
+    let is_later = base.spans[..n].iter().any(|span| span.hits);
+    let is_big = is_later && matches!(span.kind, Kind::Drop | Kind::Final);
     if is_big && !words.is_empty() && taste.voices != Some(Voices::Together) {
         add(Move::Deep(n), 0.01 + 0.04 * hook + luck(116));
     }
@@ -451,7 +462,11 @@ fn make(base: &Lanes, plan: &mut Plan, act: Move) -> bool {
         Move::Lift(n) => lift(base, plan, base.spans[n].from),
         Move::Low(n) => low(base, plan, &base.spans[n]),
         Move::Dye(who, spot) => {
-            let is_there = |lane: &&mut Lane| who.is(lane) && is_heard(lane, spot);
+            let is_new = |lane: &Lane| {
+                let near = |old: &&Spot| old.from < spot.to && old.to > spot.from;
+                !lane.spots.iter().any(|old| near(&old))
+            };
+            let is_there = |lane: &&mut Lane| who.is(lane) && is_heard(lane, spot) && is_new(lane);
             let mut done = false;
             for lane in plan.lanes.iter_mut().filter(is_there) {
                 lane.spots.push(spot);
@@ -570,7 +585,8 @@ fn carve(lane: &mut Lane, from: f64, to: f64) -> Result<Option<Lane>, ()> {
 fn low(base: &Lanes, plan: &mut Plan, span: &crate::lanes::Span) -> bool {
     const BY: f32 = -2.0;
     let is_low = |song: &usize| {
-        let most = if base.stage.sings(*song) { -3.2 } else { -4.2 };
+        // Nobody should sound like somebody else.
+        let most = if base.stage.sings(*song) { -2.2 } else { -4.2 };
         plan.songs[*song].pitch + BY < most
     };
     if plan.used.iter().any(is_low) {
@@ -602,11 +618,14 @@ fn deep(plan: &mut Plan, span: &crate::lanes::Span) -> bool {
     let mut added: Vec<Lane> = Vec::new();
     for lane in plan.lanes.iter().filter(|lane| Who::Voice.is(lane)) {
         let mut copy = lane.clone();
-        let Ok(Some(mut part)) = carve(&mut copy, span.from, span.to) else {
+        // From the middle on, so that there is still something to come.
+        let half = if span.to - span.from > 24.0 { 0.5 } else { 0.0 };
+        let from = span.from + half * (span.to - span.from);
+        let Ok(Some(mut part)) = carve(&mut copy, from, span.to) else {
             continue;
         };
         for point in part.gain.iter_mut().filter(|point| point.1 > GONE) {
-            point.1 -= 9.0;
+            point.1 -= 12.0;
         }
         added.push(Lane {
             lead: false,

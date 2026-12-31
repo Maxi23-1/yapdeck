@@ -348,8 +348,8 @@ impl Colour {
             spot,
             chain,
             band: [
-                Both::new(Shape::HighPass, 420.0, 0.8, 0.0),
-                Both::new(Shape::LowPass, 2900.0, 0.8, 0.0),
+                Both::new(Shape::HighPass, 330.0, 0.8, 0.0),
+                Both::new(Shape::LowPass, 3600.0, 0.8, 0.0),
                 Both::new(Shape::Peak, 1500.0, 0.9, 5.0),
             ],
             sides: Default::default(),
@@ -385,7 +385,8 @@ impl Colour {
                 let thin = self.band.iter_mut().fold(*frame, |x, both| both.next(x));
                 // Such a small speaker is always close to its limit.
                 let small = thin.map(|x| (x * 3.0).tanh() * 0.55);
-                let share = share(n);
+                // Enough of the voice stays to know that it is the same one.
+                let share = 0.85 * share(n);
                 *frame = [0, 1].map(|side| frame[side] + (small[side] - frame[side]) * share);
             }
             return;

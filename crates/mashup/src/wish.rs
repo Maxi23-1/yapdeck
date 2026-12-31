@@ -99,10 +99,16 @@ pub enum DropKind {
     Echo,
     /// The record is pulled back.
     Spin,
+    /// A fast rhythm is cut into the music.
+    Gate,
+    /// The music goes far away, and a heart beats faster and faster.
+    Heart,
+    /// A siren wails above everything.
+    Siren,
 }
 
 impl DropKind {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 14] = [
         Self::Riser,
         Self::Snare,
         Self::Stutter,
@@ -114,6 +120,9 @@ impl DropKind {
         Self::Filter,
         Self::Echo,
         Self::Spin,
+        Self::Gate,
+        Self::Heart,
+        Self::Siren,
     ];
 }
 

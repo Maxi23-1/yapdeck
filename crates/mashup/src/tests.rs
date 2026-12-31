@@ -846,3 +846,52 @@ fn everybody_may_finish_what_they_say() {
         assert!(list.len() > 1, "{list:?}");
     }
 }
+
+/// Another take of the same words is known for what it is, and whoever answers says a whole phrase.
+#[test]
+fn what_was_heard_before_is_recognized() {
+    let friends = friends();
+    let source = &friends.songs[0];
+    let known = source.study(&|_| true).unwrap();
+    let view = view::View::new(&source.song, known, 1.0, true);
+    let is_in = |bars: view::Bars, bar: usize| bars[bar / 64] >> (bar % 64) & 1 == 1;
+    // The chords come back after four bars. The melody picks three notes in turn out of eight
+    // eighths a bar, so that it is only the same again after twelve.
+    let (sung, played) = (view.like(true, 12, 1), view.like(false, 12, 1));
+    assert!(is_in(played, 12) && is_in(played, 16) && is_in(played, 24));
+    assert!(is_in(sung, 12) && is_in(sung, 24), "{sung:?}");
+    assert!(!is_in(sung, 16) && !is_in(sung, 20), "{sung:?}");
+    for bar in [13, 14] {
+        assert!(!is_in(played, bar) && !is_in(sung, bar), "{bar}");
+    }
+    // Nobody sings there.
+    assert!(!is_in(view.like(true, 12, 1), 4));
+    assert_eq!(view.gaps(&[study::REST], 8, 4), 0.0);
+
+    let phrases = view.phrases();
+    assert!(phrases.len() > 10);
+    for pair in phrases.windows(2) {
+        assert!(pair[1].1.from - pair[0].1.to >= 0.2, "{pair:?}");
+    }
+    let mut answers = 0;
+    for seed in 0..6 {
+        let wish = Wish {
+            seed,
+            ..Wish::default()
+        };
+        let made = plan(&friends.songs[..2], &wish, |_| true).unwrap();
+        let guests = made.lanes.iter().filter(|lane| lane.guest);
+        for lane in guests.filter(|lane| lane.song == 0 && lane.times == 1.0 && lane.tune > -12.0) {
+            // Chopped words are quicker than anything that is said.
+            for clip in lane.clips.iter().filter(|clip| clip.beats > 2.1) {
+                let (from, to) = (view.time(clip.from), view.time(clip.from + clip.beats));
+                let near = |(_, line): &&(usize, study::Line)| (line.from - from).abs() < 0.2;
+                let phrase = phrases.iter().find(near);
+                let ends = phrase.is_some_and(|(_, line)| (line.to - to).abs() < 0.3);
+                assert!(ends, "seed {seed}: {from} to {to} s");
+                answers += 1;
+            }
+        }
+    }
+    assert!(answers > 0);
+}
