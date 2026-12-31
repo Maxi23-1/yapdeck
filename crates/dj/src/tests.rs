@@ -1067,13 +1067,56 @@ fn every_drop_builds_up_breathes_hits_and_lands() {
         let breath = &audio[first - 14_000..first - 1200];
         // Nothing, or the last word in an echo. Of two drops the first one comes before.
         let most = match kind {
-            DropKind::Double => 1.0,
-            DropKind::Vocal => 0.05,
+            DropKind::Double | DropKind::Spin => 1.0,
+            DropKind::Vocal | DropKind::Echo | DropKind::Gate => 0.05,
             _ => 0.012,
         };
         assert!(rms(breath) < most, "{kind:?}: {}", rms(breath));
         assert!(longest_silence(&audio[first..]) < 1100, "{kind:?}");
     }
+}
+
+#[test]
+fn a_song_and_each_of_its_parts_can_be_five_times_as_loud() {
+    let folder = Folder::new();
+    let mut rig = Rig::new();
+    rig.load(0, folder.split("a", 120.0, 60.0, NOTES[0], 0));
+    rig.extras.is_muted = true;
+    // Quiet enough for all of it to fit.
+    rig.act(Action::Master { value: 0.1 });
+    rig.act(Action::Play { deck: 0 });
+    let set = |rig: &mut Rig, part: Option<usize>, value: f32| {
+        rig.act(match part {
+            Some(part) => Action::Part {
+                deck: 0,
+                part,
+                value,
+            },
+            None => Action::Volume { deck: 0, value },
+        });
+        run(rig, 0.3);
+        let audio = run(rig, 1.0);
+        [tone_in(&audio, NOTES[0][0]), tone_in(&audio, NOTES[0][2])]
+    };
+    let plain = set(&mut rig, None, 1.0);
+    let loud = set(&mut rig, None, 5.0);
+    for (now, before) in loud.iter().zip(plain) {
+        assert!((now / before - 5.0).abs() < 0.1, "{now} {before}");
+    }
+    assert_eq!(rig.state().decks[0].volume, 5.0);
+    set(&mut rig, None, 1.0);
+    // Only the bass, and no further than that.
+    let bass = set(&mut rig, Some(2), 9.0);
+    assert!((bass[0] / plain[0] - 5.0).abs() < 0.1, "{bass:?} {plain:?}");
+    assert!(
+        (bass[1] / plain[1] - 1.0).abs() < 0.05,
+        "{bass:?} {plain:?}"
+    );
+    // At its loudest it still fits.
+    rig.act(Action::Master { value: 1.0 });
+    set(&mut rig, None, 5.0);
+    let audio = run(&mut rig, 2.0);
+    assert!(audio.iter().flatten().all(|x| x.abs() < 1.0));
 }
 
 #[test]

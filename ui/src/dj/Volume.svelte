@@ -4,6 +4,7 @@
   import { number, t } from "../lib/i18n.svelte";
   import type { Side } from "./api";
   import { act, decks } from "./decks.svelte";
+  import { isOn, placeOf, slides } from "./loud";
   import { LETTERS } from "./rules";
 
   let { side }: { side: Side } = $props();
@@ -11,22 +12,23 @@
   const deck = $derived(decks.state.decks[side]);
   const name = $derived(`${t("dj.volume")} ${LETTERS[side]}`);
   const set = (value: number) => act({ do: "volume", deck: side, value });
+  const slider = slides(set);
   /** Where it goes back to after being silent. */
   let before = 1;
 
   function mute() {
-    if (deck.volume > 0.01) before = deck.volume;
-    set(deck.volume > 0.01 ? 0 : before);
+    if (isOn(deck.volume)) before = deck.volume;
+    set(isOn(deck.volume) ? 0 : before);
   }
 </script>
 
 <div class="line volume" title="{name}  ·  {number(deck.volume * 100)}%">
-  <button aria-label={t(deck.volume > 0.01 ? "dj.mute" : "dj.unmute", { deck: LETTERS[side] })} aria-pressed={deck.volume <= 0.01} onclick={mute}><Icon name={deck.volume > 0.01 ? "speaker" : "speakerOff"} size={17} /></button>
-  <span style:--at={deck.volume}>
+  <button aria-label={t(isOn(deck.volume) ? "dj.mute" : "dj.unmute", { deck: LETTERS[side] })} aria-pressed={!isOn(deck.volume)} onclick={mute}><Icon name={isOn(deck.volume) ? "speaker" : "speakerOff"} size={17} /></button>
+  <span class="boost" style:--at={placeOf(deck.volume)}>
     <b></b><i style:transform="scaleX({Math.min(1, Math.sqrt(deck.level))})"></i>
-    <input type="range" min="0" max="1" step="0.01" value={deck.volume} aria-label={name} oninput={(event) => set(event.currentTarget.valueAsNumber)} ondblclick={() => set(1)} />
+    <input {...slider} value={placeOf(deck.volume)} aria-label={name} aria-valuetext="{number(deck.volume * 100)}%" />
   </span>
-  <output class="num">{number(deck.volume * 100)}%</output>
+  <output class={["num", { more: deck.volume > 1 }]}>{number(deck.volume * 100)}%</output>
 </div>
 
 <style>
@@ -38,5 +40,17 @@
     background: var(--color);
     transform-origin: left;
     transition: transform 0.06s linear;
+  }
+  /* 100% is in the middle. */
+  .boost::after {
+    content: "";
+    position: absolute;
+    inset: 4px calc(50% - 1px);
+    border-radius: 2px;
+    background: var(--faint);
+    pointer-events: none;
+  }
+  .more {
+    color: var(--color);
   }
 </style>

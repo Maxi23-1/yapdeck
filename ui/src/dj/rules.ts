@@ -20,7 +20,7 @@ export function front(table: Table): Side {
   const { decks, fader } = table;
   const heard = (side: Side) => {
     const deck = decks[side];
-    return (deck.playing ? 100 : deck.track ? 10 : 0) + share(side, fader) * deck.volume;
+    return (deck.playing ? 100 : deck.track ? 10 : 0) + share(side, fader) * Math.min(1, deck.volume);
   };
   return used(table).reduce((best, side) => (heard(side) > heard(best) + 1e-6 ? side : best), 0 as Side);
 }

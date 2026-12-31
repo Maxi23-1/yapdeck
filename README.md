@@ -112,9 +112,10 @@ the key and where the best part begins, so the change lands on the beat, whoever
   silence, and the best part of the next one hits.
 - **Live mashup** plays all your decks at once and keeps changing who gives the voice, the drums, the bass and
   the music.
-- **DROP** builds up tension for as long as you hold it. Six kinds, from a riser to only the singer, and it lands
-  on its feet afterwards.
-- **Take a song apart**: voice, drums, bass and music each have a button. Let one song sing over the other.
+- **DROP** builds up tension for as long as you hold it. Twelve kinds, from a riser to a heartbeat, a siren
+  or a rewind, and it lands on its feet afterwards.
+- **Take a song apart**: voice, drums, bass and music each have a button and a volume of up to 500%.
+  Let one song sing over the other.
 - **Nightcore, Slowed + Reverb, Underwater** and more on a deck with one tap, or any of the 33 effects, live.
 - **Mix by itself** plays your list like a DJ, song into song, for as long as you want.
 - Scratch, loop, cue, brake and spin back with a record that sticks to your hand. **Easy** has the few big buttons

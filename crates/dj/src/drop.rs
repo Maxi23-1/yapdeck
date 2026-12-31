@@ -16,6 +16,14 @@ const FULL: f64 = 12.0;
 const PHRASE: (f64, f64) = (16.0, 64.0);
 /// Beats of the first of two drops.
 const TEASE: f64 = 4.0;
+/// Between which beats the record is scratched before it is thrown back.
+const SCRATCHED: [(f64, f64); 3] = [(3.0, 4.0), (7.0, 8.0), (10.0, 12.0)];
+/// Sixteenths of a bar and a bar that a gate lets through. Off the beat, so that it drives.
+const GATE: [bool; 16] = {
+    const O: bool = false;
+    const X: bool = true;
+    [X, O, X, X, O, X, X, O, X, O, X, X, O, X, X, X]
+};
 
 /// What comes after the strong part.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -102,6 +110,24 @@ impl Drop {
 fn way(at: f64, from: f64, to: f64) -> f32 {
     let t = ((at - from) / (to - from)).clamp(0.0, 1.0) as f32;
     t * t * (3.0 - 2.0 * t)
+}
+
+/// How high a siren is, in octaves around its middle. It wails faster and faster.
+fn wail(now: f64) -> f32 {
+    let until = now.min(FULL);
+    // One wail in four beats at first, and one in every beat in the end.
+    let turns = until * 0.25 + until * until * 0.75 / (2.0 * FULL) + (now - until);
+    -0.55 * (turns * std::f64::consts::TAU).cos() as f32
+}
+
+/// Whether a song is let through a gate that gets narrower and faster.
+fn is_open(beat: f64, now: f64) -> bool {
+    if now >= FULL {
+        return (beat * 8.0).rem_euclid(1.0) < 0.5;
+    }
+    let steps = beat * 4.0;
+    let long = 0.8 - 0.3 * now / FULL;
+    now < 0.5 || GATE[steps.floor().rem_euclid(16.0) as usize] && steps.rem_euclid(1.0) < long
 }
 
 /// The best place to drop at. It lasts, it is as strong as it gets, and rather ahead than behind.
@@ -217,7 +243,13 @@ impl Rig {
         let mut others = others.filter(|(side, other)| *side != drop.deck && other.playing);
         let bar = if others.next().is_some() { BAR } else { 1.0 };
         let mut left = bar - drop.beat().rem_euclid(bar);
-        if left < 0.4 {
+        // A record that is thrown back needs more time.
+        let least = if drop.kind == DropKind::Spin {
+            1.0
+        } else {
+            0.4
+        };
+        if left < least {
             left += bar;
         }
         drop.phase = Phase::Falling {
@@ -228,8 +260,11 @@ impl Rig {
 
     /// Everything a drop did goes back to where it was, softly.
     pub fn let_drop_go(&mut self) {
-        if self.drop.take().is_none() {
+        let Some(drop) = self.drop.take() else {
             return;
+        };
+        if drop.kind == DropKind::Spin {
+            self.decks[drop.deck].end_trick();
         }
         self.extras.riser.rest();
         for deck in &mut self.decks {
@@ -253,7 +288,7 @@ impl Rig {
             self.drop = Some(drop);
             return self.let_drop_go();
         }
-        let steady = drop.kind != DropKind::Tape || is_high;
+        let steady = !matches!(drop.kind, DropKind::Tape | DropKind::Spin) || is_high;
         if let Some(lead) = deck.lead().filter(|_| steady) {
             drop.pace = lead.pace.max(0.5);
         }
@@ -360,20 +395,66 @@ impl Rig {
                 noise = 0.3 * way_up;
                 roll = marks([(6.0, 1.0), (9.0, 0.5), (11.0, 0.25), (f64::INFINITY, 1.0)]);
             }
+            DropKind::Filter => {
+                noise = 0.45 * way(now, 5.0, FULL);
+                tone = 0.6 * way(now, 6.0, FULL);
+                roll = marks([
+                    (8.0, 1.0),
+                    (12.0, 0.5),
+                    (f64::INFINITY, 1.0),
+                    (f64::INFINITY, 1.0),
+                ]);
+            }
+            DropKind::Echo => noise = 0.5 * way(now, 4.0, FULL),
+            DropKind::Spin => {
+                noise = 0.6 * way_up;
+                snare = (if now < 8.0 { 1.0 } else { 2.0 }, 0.2 + 0.35 * way_up, 1.0);
+            }
+            DropKind::Gate => {
+                noise = 0.15 + 0.6 * way_up;
+                tone = 0.8 * way(now, 4.0, FULL);
+            }
+            DropKind::Heart => noise = 0.3 * way(now, 8.0, FULL),
+            DropKind::Siren => {
+                noise = 0.5 + 0.5 * way_up;
+                tone = 2.6;
+                if now >= 4.0 {
+                    snare = (if now < 9.0 { 1.0 } else { 4.0 }, 0.2 + 0.4 * way_up, 1.0);
+                }
+            }
         }
         self.extras.riser.at = noise.max(if tone > 0.0 { 0.2 + 0.8 * way_up } else { 0.0 });
         self.extras.riser.tone = tone;
-        self.extras.riser.hiss = if drop.kind == DropKind::Double {
-            0.25
-        } else {
-            1.0
+        self.extras.riser.hiss = match drop.kind {
+            DropKind::Double | DropKind::Siren => 0.25,
+            _ => 1.0,
         };
         let track = self.decks[drop.deck].track();
-        self.extras.riser.hertz = deep_note(track.map(|track| &**track)) * 8.0;
+        let deep = deep_note(track.map(|track| &**track));
+        self.extras.riser.hertz = if drop.kind == DropKind::Siren {
+            deep * 12.0 * 2f32.powf(wail(now))
+        } else {
+            deep * 8.0
+        };
         let (rate, gain, speed) = snare;
         if let Some(wait) = stroke(rate) {
             let own = track.and_then(|track| track.study()?.snare.as_ref());
             self.extras.snare(own, gain, speed, wait);
+        }
+        if drop.kind == DropKind::Heart {
+            let gain = 0.5 + 0.5 * way_up;
+            let (rate, after) = match now {
+                n if n < 4.0 => (0.5, 0.5),
+                n if n < 10.0 => (1.0, 0.33),
+                _ => (2.0, 0.25),
+            };
+            if let Some(wait) = stroke(rate) {
+                self.extras.heart(gain, 1.0, wait);
+            }
+            // The second thump is lighter.
+            if let Some(wait) = next_stroke(beat - step - after, beat - after, rate, drop.pace) {
+                self.extras.heart(gain * 0.6, 1.25, wait);
+            }
         }
 
         for (side, deck) in self.decks.iter_mut().enumerate() {
@@ -425,6 +506,45 @@ impl Rig {
                     surge.bands[0].set = 1.0 - way(now, 1.0, 5.0);
                     surge.sweep.set = 0.3 * way_up;
                 }
+                DropKind::Filter => {
+                    // Down at once, and then deeper and deeper.
+                    surge.sweep.set = -0.3 * way(now, 0.0, 1.5) - 0.42 * way_up;
+                    surge.pump.set = 0.5 * way(now, 2.0, 6.0);
+                    surge.gain.set = 1.0 + 0.2 * way_up;
+                }
+                DropKind::Echo => {
+                    // One beat of four, one of two, and then only the beginning of each.
+                    let (every, open) = match now {
+                        n if n < 4.0 => (4.0, 2.0),
+                        n if n < 8.0 => (2.0, 1.0),
+                        _ => (1.0, 0.5),
+                    };
+                    let is_open = now < 1.0 || beat.rem_euclid(every) < open;
+                    surge.gain.set = if is_open { 1.0 - 0.3 * way_up } else { 0.0 };
+                    surge.bands[0].set = 1.0 - 0.8 * way(now, 2.0, 7.0);
+                    surge.sweep.set = 0.28 * way(now, 4.0, FULL);
+                    deck.rack.throw = 0.6 + 0.25 * way_up;
+                    deck.rack.wash = 0.35 * way_up;
+                }
+                DropKind::Spin => {
+                    surge.bands[0].set = 1.0 - way(now, 2.0, 7.0);
+                    surge.sweep.set = 0.22 * way_up;
+                }
+                DropKind::Gate => {
+                    surge.gain.set = if is_open(beat, now) { 1.0 } else { 0.0 };
+                    surge.bands[0].set = 1.0 - way(now, 2.0, 8.0);
+                    surge.sweep.set = 0.3 * way(now, 3.0, FULL);
+                    deck.rack.wash = 0.22 * way_up;
+                }
+                DropKind::Heart => {
+                    surge.sweep.set = -0.42 * way(now, 0.0, 3.0) - 0.12 * way_up;
+                    surge.gain.set = 1.0 - 0.45 * way(now, 0.0, 3.0) - 0.25 * way_up;
+                }
+                DropKind::Siren => {
+                    surge.bands[0].set = 1.0 - way(now, 1.0, 6.0);
+                    surge.sweep.set = 0.34 * way_up;
+                    surge.gain.set = 1.0 - 0.35 * way_up;
+                }
             }
             if let Some(length) = roll {
                 // From where the song is now, not from where the last one began.
@@ -435,6 +555,15 @@ impl Rig {
             }
             if drop.kind == DropKind::Tape && side == drop.deck {
                 deck.drag_down(1.0 - 0.45 * f64::from(way(now, 0.0, FULL)));
+            }
+            if drop.kind == DropKind::Spin && side == drop.deck {
+                for (from, to) in SCRATCHED {
+                    if drop.passes(from, step) {
+                        deck.scratch();
+                    } else if drop.passes(to, step) {
+                        deck.end_trick();
+                    }
+                }
             }
         }
     }
@@ -447,6 +576,20 @@ impl Rig {
                 self.decks[drop.deck].brake(left / drop.pace * 0.9);
             }
             return;
+        }
+        if drop.kind == DropKind::Spin {
+            for (side, deck) in self.decks.iter_mut().enumerate() {
+                if side != drop.deck {
+                    deck.surge.gain.set = 0.0;
+                } else if first {
+                    deck.spin_back(left / drop.pace * 0.94);
+                }
+            }
+            return;
+        }
+        if first && drop.kind == DropKind::Heart {
+            // One last time, all alone.
+            self.extras.heart(1.0, 0.92, 0);
         }
         if first && drop.kind == DropKind::Snare {
             // The last stroke, and what is left of it.

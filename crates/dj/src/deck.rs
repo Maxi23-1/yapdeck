@@ -886,10 +886,10 @@ impl Deck {
         }
     }
 
-    pub fn spin_back(&mut self) {
+    pub fn spin_back(&mut self, seconds: f64) {
         if self.playing {
             self.forget_trick();
-            self.grip = Some(Grip::Spin { left: 1.0 });
+            self.grip = Some(Grip::Spin { left: 1.0, seconds });
         }
     }
 

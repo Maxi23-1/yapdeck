@@ -3,7 +3,7 @@
 use super::{
     edit::{Edit, Moves},
     lines,
-    sounds::Recipe,
+    sounds::{Recipe, Turn},
     style::{breath, choose, Match, Style},
     tune::{song_of, Run, Tune, BAR},
     whole, Error, Extra, Names, Note, Songs,
@@ -400,7 +400,8 @@ fn one(
     };
     edit.each(&a, |clip| clip.fade_out = 0.0);
     edit.each(&b, |clip| clip.fade_in = 0.0);
-    let slowed = (style == Style::Tape).then(|| edit.bounce(&a, stops, to - early, "tape", true));
+    let slowed =
+        (style == Style::Tape).then(|| edit.bounce(&a, stops, to - early, "tape", Turn::Stops));
     let a = edit.trim(&a, f64::MIN, stops)?;
     let (moves_a, moves_b) = style.moves(beats);
     edit.play(&a, &timed(&tune_a, start, moves_a));

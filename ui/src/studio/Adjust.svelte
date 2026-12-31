@@ -1,10 +1,12 @@
 <script lang="ts">
   // What is chosen, a whole track or everything: volume, speed, ready-made effects and repairs.
   import type { EffectConfig, Voice } from "../lib/api";
+  import { joined, PLAIN, type Copied, type Sounding } from "../lib/copied.svelte";
   import { chainOf, complete } from "../lib/effects";
   import { maybe, number, t, tn } from "../lib/i18n.svelte";
   import { app } from "../lib/state.svelte";
   import ChainEditor from "../components/ChainEditor.svelte";
+  import CopyEffects from "../components/CopyEffects.svelte";
   import EffectSheet from "../components/EffectSheet.svelte";
   import Icon, { type IconName } from "../components/Icon.svelte";
   import Slider from "../components/Slider.svelte";
@@ -51,6 +53,12 @@
   function use(preset: (typeof presets)[number] | null) {
     if (scope !== "clips") return setEffects(preset ? chainOf(preset.edit) : []);
     studio.reshape(preset ? { ...preset.shape, effects: complete(preset.edit.effects) } : { speed: 1, pitch: 0, reverse: false, effects: [] });
+  }
+
+  const sounding = $derived<Sounding>(scope === "clips" && clip ? { speed: clip.speed, pitch: clip.pitch, reverse: clip.reverse, effects } : { ...PLAIN, effects });
+  function paste(held: Copied) {
+    if (scope === "clips") studio.pasteEffects(held);
+    else setEffects(joined(effects, chainOf(held), held.single));
   }
 
   const percent = (value: number) => `${number(value * 100)}%`;
@@ -141,6 +149,7 @@
       {/if}
 
       <h4>{t("studio.readyMade")}</h4>
+      <div class="ready"><CopyEffects wide sound={sounding} onpaste={paste} /></div>
       <div class="chips">
         <button class={["voices", { on: voice }]} style:--color={voice?.color} onclick={() => (picking = true)}><Icon name="mic" size={16} />{voice ? voiceName(voice) : t("studio.voices")}</button>
         <button aria-pressed={plain} onclick={() => use(null)}>{t("editor.original")}</button>
@@ -168,6 +177,7 @@
       <h4>{t("studio.ownEffects")}</h4>
       <div class="own">
         <ChainEditor
+          whole
           chain={effects}
           onchange={(chain) => setEffects(chain)}
           onparam={(at, param, value, done) => setEffects(effects.with(at, { ...effects[at], params: { ...effects[at].params, [param]: value } }), done)}
@@ -252,6 +262,9 @@
     margin: 20px 0 9px;
     font-size: 14px;
     font-weight: 680;
+  }
+  .ready {
+    margin-bottom: 9px;
   }
   section {
     display: grid;

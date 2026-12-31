@@ -144,9 +144,10 @@ pub async fn try_play(
     edit: ClipEdit,
     looped: bool,
     to_others: bool,
+    from: f32,
 ) -> Result<()> {
     slowly(handle, move |app| {
-        app.try_play(&id, song, edit, looped, to_others)
+        app.try_play(&id, song, edit, looped, to_others, from)
     })
     .await
 }

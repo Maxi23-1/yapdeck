@@ -147,13 +147,22 @@ and who hears them. Right-click any of them for the same actions.
 
 ## Trimming and effects
 
-Choose **Trim and effects**. Drag the two handles, or drag the middle to move the selection. The
-mouse wheel zooms, and Shift with the wheel scrolls. Pick a ready-made effect, or turn on
-**Build your own effect** to chain any of the voice effects.
+Choose **Trim and effects**. Drag the two handles to choose the part you keep, or the bar between them to move all of
+it. Click anywhere in the sound, or drag the white line, and it plays from there. The mouse wheel zooms. Zoomed in, drag
+the small picture of the whole sound below, or the sound itself with the middle button, to move around. **Space** plays
+and pauses. Pick a ready-made effect, or turn on **Build your own effect** to chain any of the voice effects.
 
 Press **Listen** and change whatever you like while it plays: the pitch, the speed, any knob of any effect, the two
 handles, even playing it backwards. You hear it at once, however long the sound is. The button next to **Listen**
 repeats it until you stop it. Only **Save** makes the finished sound.
+
+**Only me** and **Me and others** decide who hears it while you try it out. With **Me and others** it also goes through
+your mic, and a line below tells you whether they are hearing it right now, or what is missing for that.
+
+**Copy effects** takes everything you have done to a sound with you, its speed and pitch too. **Paste effects** puts it
+on another one: on one or many sounds with a right click, on pieces, tracks or everything in the editor
+(**Ctrl+Alt+C** and **Ctrl+Alt+V**), on a voice, on a song of the DJ or on an app in the mixer. The small button on an
+effect copies only that one.
 
 Edits never touch the original file. **Reset** brings it back.
 
@@ -293,9 +302,12 @@ a cover to listen first, only in your headphones.
 - **Mix by itself** plays your queue and mixes every song into the next. *Best parts* plays only the best of
   each, *Never stop* goes on with songs that fit.
 - **The two sliders on each deck** are the volume and the speed of that song alone. They are always there, whatever
-  drawer is open. The button next to each one silences the song, or gives it back its own speed.
+  drawer is open. The button next to each one silences the song, or gives it back its own speed. The middle of the volume
+  is 100%, and the right end is 500%. A double click goes back to 100%.
 - **Fits** in the list tells you which songs go well with the one that is playing.
-- **DROP**: hold it to build up tension, let go, and the best part hits. The button next to it chooses the kind.
+- **DROP**: hold it to build up tension, let go, and the best part hits. The button next to it chooses the
+  kind, and there are twelve: a riser, a snare roll, a stutter, only the voice, a tape that stops, two hits, under water,
+  lost in an echo, a rewind, chopped up, a heartbeat, and a siren.
 - **Effects, looks, pitch and tricks** are in the drawers of each deck. A look is a ready-made sound, such as
   Nightcore. *More effects* opens all of them. *Reverse* plays backwards and *Scratch* scratches to the beat, both for
   as long as you hold them, and then the song goes on in time.
@@ -307,8 +319,9 @@ a cover to listen first, only in your headphones.
   tempo, open it in the editor or delete it. Deleting removes everything Yapdeck has downloaded of it. Files of your
   own always stay.
 - **Turn the record** to scratch, or click the wave to jump. Jumps stay on the beat unless you switch that off.
-- **Split a song** into voice, drums, bass and music, and switch off any of them. This needs one download of
-  about 35 MB, and then about a minute per song. It happens on your computer.
+- **Split a song** into voice, drums, bass and music. Switch off any of them, double-click one to hear only that, and
+  use the slider below each to turn it up to 500%. This needs one download of about 35 MB, and then about a minute per
+  song. It happens on your computer.
 - **Your sounds** are there as pads and wait for the next beat.
 - **Correct the beat** in the menu of a deck, if Yapdeck got it wrong. It is remembered.
 - **Play to others** sends the mix through your microphone. It is off until you press it.

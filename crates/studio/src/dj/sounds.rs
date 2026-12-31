@@ -14,6 +14,16 @@ use yapdeck_stretch::{warp, Knot, Pitch, Shape as Grain};
 
 const HERTZ: f32 = RATE as f32;
 
+/// What happens to the record while a project is played from it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Turn {
+    Steady,
+    /// Slower and slower, down to nothing.
+    Stops,
+    /// Thrown backwards from its end, until it stops.
+    Back,
+}
+
 /// Says how a recording is made. The same one always makes the same sound.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Recipe {
@@ -25,6 +35,10 @@ pub enum Recipe {
     Roll { beats: f64, beat: f64 },
     /// A deep hit with a cymbal.
     Impact { deep: bool },
+    /// A heart that beats faster and faster.
+    Heart { beats: f64, beat: f64 },
+    /// A siren that wails faster and faster.
+    Siren { beats: f64, beat: f64 },
     /// Hats and claps over the first bars after a drop, which fade away.
     Groove { beats: f64, beat: f64 },
     /// A stretch of a recording whose speed goes from one to another.
@@ -42,8 +56,7 @@ pub enum Recipe {
     Bounce {
         key: &'static str,
         project: Box<Project>,
-        /// Slows down to a stop over all of it.
-        stops: bool,
+        turn: Turn,
     },
 }
 
@@ -59,6 +72,8 @@ impl Recipe {
             Self::Roll { .. } => "roll",
             Self::Impact { .. } => "impact",
             Self::Groove { .. } => "groove",
+            Self::Heart { .. } => "heart",
+            Self::Siren { .. } => "siren",
             Self::Glide { .. } => "glide",
             Self::Bounce { key, .. } => key,
         }
@@ -85,7 +100,10 @@ impl Recipe {
     pub fn seconds(&self) -> f64 {
         whole(match self {
             Self::Riser { seconds } | Self::Fall { seconds } => *seconds,
-            Self::Roll { beats, beat } | Self::Groove { beats, beat } => beats * beat,
+            Self::Roll { beats, beat }
+            | Self::Groove { beats, beat }
+            | Self::Heart { beats, beat }
+            | Self::Siren { beats, beat } => beats * beat,
             Self::Impact { deep } => {
                 if *deep {
                     3.2
@@ -123,6 +141,8 @@ impl Recipe {
             Self::Roll { beats, beat } => roll(frames, *beats, *beat),
             Self::Impact { deep } => impact(frames, *deep),
             Self::Groove { beats, beat } => groove(frames, *beats, *beat),
+            Self::Heart { beats, beat } => heart(frames, *beats, *beat),
+            Self::Siren { beats, .. } => siren(frames, *beats),
             Self::Glide {
                 media,
                 from,
@@ -136,7 +156,7 @@ impl Recipe {
                     .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
                 glide(&pcm, (*from, *to), *speeds, *pitch, frames)
             }
-            Self::Bounce { project, stops, .. } => {
+            Self::Bounce { project, turn, .. } => {
                 let live = Arc::new(Live::new((**project).clone(), store.clone()));
                 let region = Region {
                     from: 0.0,
@@ -149,10 +169,11 @@ impl Recipe {
                     Ok(())
                 })?;
                 sound.resize(frames, [0.0; 2]);
-                if *stops {
-                    sound = stopped(&sound);
+                match turn {
+                    Turn::Steady => sound,
+                    Turn::Stops => stopped(&sound),
+                    Turn::Back => thrown(&sound),
                 }
-                sound
             }
         };
         out.push(&sound)
@@ -373,6 +394,61 @@ fn impact(frames: usize, deep: bool) -> Vec<Frame> {
     sound
 }
 
+/// Two thumps in two beats at first, then in every beat, and only single ones in the last two.
+fn heart(frames: usize, beats: f64, beat: f64) -> Vec<Frame> {
+    let mut turn = 0.0f32;
+    let mut thump: Vec<Frame> = (0..14_400)
+        .map(|n| {
+            let t = n as f32 / HERTZ;
+            turn = (turn + (46.0 + 44.0 * (-t / 0.03).exp()) / HERTZ).fract();
+            // Bent, so that small speakers let it be heard too.
+            let body = ((turn * TAU).sin() * 2.4 * (-t / 0.1).exp()).tanh();
+            let knock = (t * 172.0 * TAU).sin() * (-t / 0.028).exp() * 0.3;
+            [(body + knock) * 0.42; 2]
+        })
+        .collect();
+    edges(&mut thump, 160, 2400);
+    let mut sound = vec![[0.0; 2]; frames];
+    let mut at = 0.0;
+    while at < beats - 0.01 {
+        let level = 0.6 + 0.4 * (at / beats) as f32;
+        add(&mut sound, at * beat, &thump, level);
+        let (next, second) = match beats - at {
+            left if left > 8.01 => (2.0, Some(0.5)),
+            left if left > 2.01 => (1.0, Some(0.33)),
+            _ => (0.5, None),
+        };
+        if let Some(second) = second {
+            add(&mut sound, (at + second) * beat, &thump, level * 0.55);
+        }
+        at += next;
+    }
+    edges(&mut sound, 1, 960);
+    sound
+}
+
+fn siren(frames: usize, beats: f64) -> Vec<Frame> {
+    let mut soft = [Filter::new(Shape::LowPass, HERTZ, 3600.0, 0.7, 0.0); 2];
+    let (mut turns, mut wail) = ([0.0f32, 0.3], 0.0f32);
+    let mut sound: Vec<Frame> = (0..frames)
+        .map(|n| {
+            let t = n as f32 / frames as f32;
+            // One wail in four beats at first, and one in every beat in the end.
+            wail = (wail + (0.25 + 0.75 * t) * beats as f32 / frames as f32).fract();
+            let hertz = 420.0 * 2f32.powf(1.1 * t - 0.55 * (wail * TAU).cos());
+            let level = 0.05 + 0.12 * t * t;
+            [0, 1].map(|side: usize| {
+                let turn = &mut turns[side];
+                *turn = (*turn + hertz * [0.997, 1.003][side] / HERTZ).fract();
+                let wave = (*turn * TAU).sin() + 0.5 * (*turn * 2.0 * TAU).sin();
+                soft[side].next(wave + 0.33 * (*turn * 3.0 * TAU).sin()) * level
+            })
+        })
+        .collect();
+    edges(&mut sound, 4800, 480);
+    sound
+}
+
 fn groove(frames: usize, beats: f64, beat: f64) -> Vec<Frame> {
     let mut white = White(0x6b84_21a3);
     let clap = clap(&mut white, 0.42);
@@ -422,6 +498,25 @@ fn stopped(sound: &[Frame]) -> Vec<Frame> {
         .collect();
     edges(&mut stopped, 1, 480);
     stopped
+}
+
+/// From its end backwards: fast at first, and then the hand holds it.
+fn thrown(sound: &[Frame]) -> Vec<Frame> {
+    let frames = sound.len() as f64;
+    let mut thrown: Vec<Frame> = (0..sound.len())
+        .map(|n| {
+            let left = 1.0 - n as f64 / frames;
+            let at = (left * left * left * (frames - 1.0)).max(0.0);
+            let (whole, part) = (at as usize, at.fract() as f32);
+            let a = sound.get(whole).copied().unwrap_or_default();
+            let b = sound.get(whole + 1).copied().unwrap_or_default();
+            // So slow that it is only a rumble.
+            let level = (left as f32 * 4.0).min(1.0);
+            [0, 1].map(|side: usize| (a[side] + (b[side] - a[side]) * part) * level)
+        })
+        .collect();
+    edges(&mut thrown, 96, 480);
+    thrown
 }
 
 fn glide(

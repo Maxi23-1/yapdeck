@@ -3,6 +3,7 @@
 
 import type { AddMedia, AppError, Beats, Clip, Events, Id, Media, Project, Sound, Tempo, Tool, Track } from "../lib/api";
 import { call, listen } from "../lib/bridge";
+import { copyEffects, PLAIN, pasted, type Copied } from "../lib/copied.svelte";
 import { t, tn, type Key } from "../lib/i18n.svelte";
 import { PALETTE } from "../lib/palette";
 import { STUDIO, app, attempt, describe, needStrongFilter, toast } from "../lib/state.svelte";
@@ -438,6 +439,18 @@ class Studio {
     const project = { ...this.project, tracks };
     // Another speed or tone has to be made first, so it is not worth sending while it still changes.
     done ? this.commit(project) : this.preview(project, speed === undefined && shape.pitch === undefined);
+  }
+
+  /** Puts copied effects on what is chosen. A single one joins those that each piece has. */
+  pasteEffects(held: Copied) {
+    if (!held.single) return this.reshape(pasted(PLAIN, held));
+    this.change((clip) => ({ ...clip, effects: pasted(clip, held).effects }));
+  }
+
+  /** The effects of the first piece that is chosen. */
+  copyEffects() {
+    const clip = this.chosen[0];
+    if (clip) copyEffects(clip);
   }
 
   patchTrack(id: Id, patch: Partial<Track>, done = true) {

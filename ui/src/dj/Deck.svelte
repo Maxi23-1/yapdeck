@@ -37,7 +37,7 @@
   /** Something in a drawer is not as usual, even if the drawer is closed. */
   const touched = $derived<Record<Drawer, boolean>>({
     cues: !!deck.looped,
-    parts: deck.parts.some((part) => part < 0.98),
+    parts: deck.parts.some((part) => Math.abs(part - 1) > 0.02),
     effects: deck.effects.some(([on]) => on),
     looks: deck.look !== null || deck.chain,
     pitch: deck.semitones !== 0 || !deck.lock,

@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import type { Clip, ProjectInfo } from "../lib/api";
   import { call, pickFiles, pickSavePath } from "../lib/bridge";
+  import { copied, isPlain } from "../lib/copied.svelte";
   import { t, tn } from "../lib/i18n.svelte";
   import { openMenu, type MenuItem } from "../lib/menu.svelte";
   import { openPaths } from "../lib/paths";
@@ -126,6 +127,11 @@
   const showDj = () => studio.showPanel(studio.panelOpen && studio.panel === "dj" ? null : "dj");
   const adjust = () => ((studio.scope = "clips"), studio.showPanel("adjust"));
 
+  function pasteEffects() {
+    const held = copied();
+    if (held && studio.chosen.length) studio.pasteEffects(held);
+  }
+
   function more(): MenuItem[] {
     const { range, chosen } = studio;
     const dj = range ? [] : djMenu();
@@ -152,6 +158,8 @@
       { label: t("studio.fadeOut"), icon: "wave", run: () => studio.change((clip) => ({ ...clip, fadeOut: edit.whole(Math.min(length, clip.length / 2)) })) },
       { label: t("editor.reverse"), icon: "back", run: () => studio.reshape({ reverse: !chosen[0]?.reverse }) },
       { label: t("studio.effects"), icon: "wand", run: adjust },
+      ...(chosen[0] && !isPlain(chosen[0]) ? [{ label: t("effects.copy"), icon: "copy" as const, note: `${ctrl}Alt C`, run: () => studio.copyEffects() }] : []),
+      ...(copied() ? [{ label: t("effects.paste"), icon: "download" as const, note: `${ctrl}Alt V`, run: pasteEffects }] : []),
       { label: t("action.delete"), icon: "trash", danger: true, divided: true, note: "Del", run: () => studio.delete() },
     ];
   }
@@ -201,6 +209,8 @@
       if (keys[event.code]) act(keys[event.code]);
       return;
     }
+    if (held && event.code === "KeyC") return act(() => studio.copyEffects());
+    if (held && event.code === "KeyV") return act(pasteEffects);
     if (event.altKey) return;
     if (event.code === "Space" && target instanceof HTMLButtonElement) {
       // Somebody who gets around with the keyboard presses the button they are on.

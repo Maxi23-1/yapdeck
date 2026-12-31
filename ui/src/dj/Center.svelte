@@ -7,6 +7,7 @@
   import { COLORS, act, decks, mix } from "./decks.svelte";
   import { untilUp } from "./held.svelte";
   import { hint } from "./keys.svelte";
+  import { placeOf, slides } from "./loud";
   import Knob from "./Knob.svelte";
   import Picker, { type Choice } from "./Picker.svelte";
   import { LETTERS, isRight, share, waiting } from "./rules";
@@ -61,6 +62,7 @@
 
   const kill = (deck: Side, band: number) => act({ do: "band", deck, band, value: desk.decks[deck].bands[band] > 0.02 ? 0 : 1 });
   const db = (value: number) => (value < 0.01 ? "−∞" : `${value >= 1 ? "+" : "−"}${number(Math.abs(20 * Math.log10(value)), 1)} dB`);
+  const faders = ([0, 1, 2, 3] as Side[]).map((side) => slides((value) => act({ do: "volume", deck: side, value })));
   const BANDS: [number, Key][] = [[2, "dj.high"], [1, "dj.mid"], [0, "dj.low"]];
   /** Those of the left side first, like the decks. */
   const channels = $derived(slim ? ([0, 2, 1, 3] as Side[]) : ([0, 1] as Side[]));
@@ -84,8 +86,9 @@
           </div>
           <label class="volume">
             <i class="level" style:transform="scaleY({Math.min(1, Math.sqrt(deck.level))})"></i>
-            <i class="handle" style:bottom="calc({deck.volume * 100}% - {deck.volume * 22}px)"><b>{LETTERS[side]}</b></i>
-            <input type="range" min="0" max="1" step="0.01" value={deck.volume} aria-label="{t('dj.volume')} {LETTERS[side]}" oninput={(event) => act({ do: "volume", deck: side, value: event.currentTarget.valueAsNumber })} ondblclick={() => act({ do: "volume", deck: side, value: 1 })} />
+            <i class="usual"></i>
+            <i class="handle" style:bottom="calc({placeOf(deck.volume) * 100}% - {placeOf(deck.volume) * 22}px)"><b class="num">{deck.volume === 1 ? LETTERS[side] : number(deck.volume * 100)}</b></i>
+            <input {...faders[side]} value={placeOf(deck.volume)} aria-label="{t('dj.volume')} {LETTERS[side]}" aria-valuetext="{number(deck.volume * 100)}%" title="{t('dj.volume')} {LETTERS[side]}  ·  {number(deck.volume * 100)}%" />
           </label>
         </div>
       {/each}
@@ -228,6 +231,14 @@
     background: color-mix(in srgb, var(--color) 60%, var(--raised));
     transform-origin: bottom;
     will-change: transform;
+  }
+  /* 100% is in the middle. */
+  .usual {
+    position: absolute;
+    inset: calc(50% - 1px) 6px auto;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--faint);
   }
   .handle {
     position: absolute;

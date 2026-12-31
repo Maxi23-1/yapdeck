@@ -2,7 +2,7 @@
 
 use super::{
     lines::{self, CLOSE},
-    sounds::Recipe,
+    sounds::{Recipe, Turn},
     tune::{part_of, Run, Tune},
     whole, Error, Extra, Names,
 };
@@ -308,7 +308,7 @@ impl<'a> Edit<'a> {
 
     /// What a run sounds like between two times, with everything that is done to it, as one
     /// recording.
-    pub fn bounce(&self, run: &Run, from: f64, to: f64, key: &'static str, stops: bool) -> Recipe {
+    pub fn bounce(&self, run: &Run, from: f64, to: f64, key: &'static str, turn: Turn) -> Recipe {
         let cut = |clip: &Clip| {
             let (a, b) = (from.max(clip.start), to.min(clip.end()));
             (run.ids.contains(&clip.id) && b - a > 0.002).then(|| {
@@ -337,7 +337,7 @@ impl<'a> Edit<'a> {
                 tracks: self.project.tracks.iter().filter_map(track).collect(),
                 ..Project::default()
             }),
-            stops,
+            turn,
         }
     }
 

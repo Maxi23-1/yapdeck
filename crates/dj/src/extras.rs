@@ -178,6 +178,7 @@ pub struct Extras {
     /// Taken when a song has none of its own.
     snare: Arc<[Frame]>,
     hat: Arc<[Frame]>,
+    heart: Arc<[Frame]>,
     seed: u32,
     /// Tests want to hear only the songs.
     #[cfg(test)]
@@ -193,6 +194,7 @@ impl Extras {
             strokes: Default::default(),
             snare: snare(),
             hat: hat(),
+            heart: heart(),
             seed: 0x51f1_5eed,
             #[cfg(test)]
             is_muted: false,
@@ -239,6 +241,11 @@ impl Extras {
 
     pub fn hat(&mut self, gain: f32, wait: usize) {
         self.stroke(self.hat.clone(), gain, 1.0, wait);
+    }
+
+    /// One of the two thumps of a heart.
+    pub fn heart(&mut self, gain: f32, speed: f64, wait: usize) {
+        self.stroke(self.heart.clone(), gain, speed, wait);
     }
 
     fn stroke(&mut self, sound: Arc<[Frame]>, gain: f32, speed: f64, wait: usize) {
@@ -326,6 +333,22 @@ fn hat() -> Arc<[Frame]> {
             low[side] += (white - low[side]) * 0.62;
             (white - low[side]) * (-t / 0.03).exp() * (n as f32 / 16.0).min(1.0) * end.min(1.0)
         })
+    });
+    sound.collect()
+}
+
+/// Deep and round, as it is heard from inside, with enough above it for small speakers.
+fn heart() -> Arc<[Frame]> {
+    const LENGTH: usize = 14_400;
+    let mut turn = 0.0f32;
+    let sound = (0..LENGTH).map(|n| {
+        let t = n as f32 / RATE;
+        turn = (turn + (46.0 + 44.0 * (-t / 0.03).exp()) / RATE).fract();
+        let rise = (n as f32 / 160.0).min(1.0);
+        let end = ((LENGTH - n) as f32 / 2400.0).min(1.0);
+        let body = ((turn * TAU).sin() * 2.4 * (-t / 0.1).exp()).tanh();
+        let knock = (t * 172.0 * TAU).sin() * (-t / 0.028).exp() * 0.3;
+        [(body + knock) * rise * end * 0.27; 2]
     });
     sound.collect()
 }

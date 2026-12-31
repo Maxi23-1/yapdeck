@@ -16,5 +16,10 @@ export const STYLE_ICONS: Record<Style, IconName> = {
   smooth: "cross", filter: "sliders", singer: "face", echo: "echo", riser: "rise", brake: "gauge", spin: "spiral", cut: "scissors", fade: "fade",
 };
 
-export const DROP_ICONS: Record<DropKind, IconName> = { riser: "rise", snare: "drum", stutter: "stutter", vocal: "mic", tape: "tape", double: "twice" };
-export const DROP_COLORS: Record<DropKind, string> = { riser: PALETTE[2], snare: PALETTE[1], stutter: PALETTE[3], vocal: PALETTE[9], tape: PALETTE[8], double: PALETTE[0] };
+export const DROP_ICONS: Record<DropKind, IconName> = {
+  riser: "rise", snare: "drum", stutter: "stutter", vocal: "mic", tape: "tape", double: "twice", filter: "waves", echo: "echo", spin: "spiral", gate: "gate", heart: "heart", siren: "siren",
+};
+export const DROP_COLORS: Record<DropKind, string> = {
+  riser: PALETTE[2], snare: PALETTE[1], stutter: PALETTE[3], vocal: PALETTE[9], tape: PALETTE[8], double: PALETTE[0],
+  filter: PALETTE[6], echo: PALETTE[7], spin: PALETTE[5], gate: PALETTE[4], heart: PALETTE[10], siren: PALETTE[11],
+};

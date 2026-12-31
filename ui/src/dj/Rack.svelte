@@ -17,6 +17,7 @@
   import { Held, untilUp } from "./held.svelte";
   import { deckHint } from "./keys.svelte";
   import Knob from "./Knob.svelte";
+  import { isOn, placeOf, setPart, slides, soloPart, togglePart } from "./loud";
   import { looksFor } from "./looks";
   import { splitSong, stems } from "./split.svelte";
 
@@ -27,6 +28,9 @@
   const weave = $derived(deck.playing ? decks.state.weave : null);
   const splitting = $derived(deck.track ? stems.busy[deck.track] : undefined);
   const looks = $derived(looksFor(app.clipPresets));
+
+  // svelte-ignore state_referenced_locally
+  const sliders = PARTS.map((_, part) => slides((volume) => setPart(side, part, volume)));
 
   let amount = $state(0.55);
   const pitch = new Held();
@@ -69,10 +73,18 @@
 <div class={["rack", open, { slim }]} style:--color={COLORS[side]} onwheel={open === "effects" || open === "tricks" ? sideways : undefined}>
   {#if open === "parts" && deck.split}
     {#each PARTS as part, at (part)}
-      {const on = $derived(weave ? weave.parts[at] === side : deck.parts[at] > 0.02)}
-      <button class={["part", { on }]} aria-pressed={on} title={t("dj.partAbout")} onclick={() => act({ do: "part", deck: side, part: at, value: on ? 0 : 1 })} ondblclick={() => PARTS.forEach((_, other) => act({ do: "part", deck: side, part: other, value: other === at ? 1 : 0 }))}>
-        <span class="clip">{t(`dj.stem.${part}` as Key)}</span>{#if at === 0}{@render cap(deckHint("voice", side))}{/if}
-      </button>
+      {const volume = $derived(deck.parts[at])}
+      {const on = $derived(isOn(volume) && (!weave || weave.parts[at] === side))}
+      {const name = $derived(t(`dj.stem.${part}` as Key))}
+      {const percent = $derived(`${number(volume * 100)}%`)}
+      <div class={["part", { on }]}>
+        <button aria-pressed={on} title={t("dj.partAbout")} onclick={() => (on || !isOn(volume)) && togglePart(side, at)} ondblclick={() => soloPart(side, at)}>
+          <span class="clip">{name}</span>{#if volume !== 1 && isOn(volume)}<small class="num">{number(volume * 100)}</small>{/if}{#if at === 0}{@render cap(deckHint("voice", side))}{/if}
+        </button>
+        <span class="loud" dir="ltr" style:--at={placeOf(volume)} title="{t('dj.volume')}: {name}  ·  {percent}">
+          <b></b><input {...sliders[at]} value={placeOf(volume)} aria-label="{t('dj.volume')}: {name}" aria-valuetext={percent} />
+        </span>
+      </div>
     {/each}
   {:else if open === "parts"}
     <button class={["split", { busy: splitting !== undefined }]} disabled={!deck.track || splitting !== undefined} onclick={() => deck.track && splitSong(deck.track)}>
@@ -202,32 +214,101 @@
     opacity: 0.4;
     pointer-events: none;
   }
+  /* A switch, and below it how loud the part is. */
+  .parts:has(.part) {
+    height: auto;
+  }
   .part {
-    position: relative;
     display: grid;
-    place-items: center;
-    flex: 1;
+    flex: 1 1 0;
+    gap: 3px;
     min-width: 0;
-    height: 100%;
-    padding: 0 4px;
-    border-radius: 12px;
+    padding: 3px 3px 2px;
+    border-radius: 13px;
     background: var(--raised);
+  }
+  .part button {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 0;
+    height: calc(var(--tall) - 13px);
+    padding: 0 3px;
+    border-radius: 10px;
+    background: var(--hover);
     color: var(--faint);
     font-weight: 660;
     transition: background 0.14s, color 0.14s, transform 0.12s var(--ease);
   }
-  .part .clip {
-    max-width: 100%;
+  .part small {
+    font-size: 11.5px;
+    font-weight: 700;
+    opacity: 0.8;
   }
-  .part.on {
+  .part.on button {
     background: color-mix(in srgb, var(--color) 82%, var(--pane));
     color: var(--ink);
   }
-  .part:active {
+  .part button:active {
     transform: scale(0.96);
   }
+  .loud {
+    position: relative;
+    height: 20px;
+    margin: 0 4px;
+  }
+  .loud::before,
+  .loud b {
+    content: "";
+    position: absolute;
+    inset: 7px 0;
+    border-radius: 6px;
+    background: var(--hover);
+  }
+  .loud b {
+    clip-path: inset(0 calc((1 - var(--at)) * 100%) 0 0 round 6px);
+    background: var(--faint);
+  }
+  .on .loud b {
+    background: var(--color);
+  }
+  /* 100% is in the middle. */
+  .loud::after {
+    content: "";
+    position: absolute;
+    inset: 4px calc(50% - 1px);
+    border-radius: 2px;
+    background: var(--faint);
+    pointer-events: none;
+  }
+  .loud input {
+    position: relative;
+    z-index: 1;
+    display: block;
+    width: 100%;
+    height: 20px;
+    margin: 0;
+    background: none;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  .loud input::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 9px;
+    height: 16px;
+    border-radius: 5px;
+    background: var(--solid);
+  }
   .slim .part {
-    border-radius: 9px;
+    gap: 1px;
+    padding: 2px 2px 0;
+    border-radius: 10px;
+  }
+  .slim .part button {
+    height: calc(var(--tall) - 11px);
+    border-radius: 8px;
     font-size: 13px;
   }
   .split {

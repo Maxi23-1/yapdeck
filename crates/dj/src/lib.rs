@@ -35,7 +35,7 @@ mod weave;
 
 pub use action::{
     Action, AutoState, BlendState, DeckState, DropKind, MashupState, Side, State, WeaveState,
-    DECKS, DROPS,
+    DECKS, DROPS, LOUDEST,
 };
 pub use blend::{Style, STYLES};
 pub use desk::{Desk, Outputs};

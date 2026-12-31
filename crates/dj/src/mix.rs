@@ -562,7 +562,7 @@ impl Rig {
             deck.brake(run.style.stops_in() / run.pace);
         }
         if now.spin && !was(|before| before.spin) {
-            deck.spin_back();
+            deck.spin_back(0.95);
         }
         if now.roll != run.before.and_then(|before| before.roll) {
             match now.roll {

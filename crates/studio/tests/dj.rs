@@ -673,6 +673,12 @@ fn drops_hold_their_breath_and_hit_on_the_beat() {
         Kind::Stutter,
         Kind::Tape,
         Kind::Double,
+        Kind::Filter,
+        Kind::Echo,
+        Kind::Spin,
+        Kind::Gate,
+        Kind::Heart,
+        Kind::Siren,
     ];
     for kind in kinds {
         for beats in [4.0, 8.0, 16.0] {

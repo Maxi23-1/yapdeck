@@ -26,16 +26,37 @@ pub enum DropKind {
     Tape,
     /// It drops, stops short, and then really drops.
     Double,
+    /// The song sinks under water, until it breaks through the surface.
+    Filter,
+    /// Less and less of the song is played, and the rest is its echo.
+    Echo,
+    /// The record is scratched, and thrown backwards in the end.
+    Spin,
+    /// A fast rhythm is cut into the song.
+    Gate,
+    /// The song goes far away, and a heart beats faster and faster.
+    Heart,
+    /// A siren wails above the song.
+    Siren,
 }
 
-pub const DROPS: [DropKind; 6] = [
+pub const DROPS: [DropKind; 12] = [
     DropKind::Riser,
     DropKind::Snare,
     DropKind::Stutter,
     DropKind::Vocal,
     DropKind::Tape,
     DropKind::Double,
+    DropKind::Filter,
+    DropKind::Echo,
+    DropKind::Spin,
+    DropKind::Gate,
+    DropKind::Heart,
+    DropKind::Siren,
 ];
+
+/// Most that a song, or one of its parts, can be turned up to.
+pub const LOUDEST: f32 = 5.0;
 
 /// Everything a hand can do. Moments are in seconds of the song, levels go from 0 to 1 unless it
 /// says something else.

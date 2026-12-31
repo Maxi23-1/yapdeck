@@ -2,6 +2,7 @@
   import { tick, untrack } from "svelte";
   import type { Collection, Id, PlayMode, Sound } from "../lib/api";
   import { call, pickSavePath } from "../lib/bridge";
+  import { copied, copyEffects, isPlain, pasted, PLAIN, type Copied } from "../lib/copied.svelte";
   import { number, t, tn, type Key } from "../lib/i18n.svelte";
   import { dragOut, isOutside } from "../lib/drag";
   import { openMenu, type MenuItem } from "../lib/menu.svelte";
@@ -9,7 +10,7 @@
   import { PALETTE } from "../lib/palette";
   import { openPaths } from "../lib/paths";
   import { addToQueue, aimDrop, dropSounds, playAll, queueItems } from "../lib/queue.svelte";
-  import { app, attempt, deleteSounds, describe, dismiss, openEditor, patchSound, press, saveSettings, toast, toasts } from "../lib/state.svelte";
+  import { app, attempt, deleteSounds, describe, dismiss, openEditor, patchSound, press, replaceSound, saveSettings, toast, toasts } from "../lib/state.svelte";
   import BulkPanel from "../components/BulkPanel.svelte";
   import Grid from "../components/Grid.svelte";
   import Icon from "../components/Icon.svelte";
@@ -333,6 +334,28 @@
     ];
   }
 
+  /** The effects of one sound for others, or for a voice, a song or an app. */
+  function effectItems(sounds: Sound[]): MenuItem[] {
+    const held = copied();
+    const own = sounds.length === 1 ? sounds[0].edit : null;
+    return [
+      ...(own && !isPlain(own) ? [{ label: t("effects.copy"), icon: "wand" as const, run: () => copyEffects(own) }] : []),
+      ...(held ? [{ label: t("effects.paste"), icon: "wand" as const, run: () => pasteEffects(sounds, held) }] : []),
+    ];
+  }
+
+  async function pasteEffects(sounds: Sound[], held: Copied) {
+    const bare = { start: 0, end: null, fade_in: 0, fade_out: 0, ...PLAIN };
+    let done = 0;
+    for (const { id, edit } of sounds) {
+      const saved = await attempt(call("apply_edit", { id, edit: { ...bare, ...edit, ...pasted(edit ?? PLAIN, held) } }));
+      if (!saved) break;
+      replaceSound(saved);
+      done++;
+    }
+    if (done) toast(t("effects.pasted"));
+  }
+
   function soundMenu(sound: Sound): MenuItem[] {
     const now = app.byId.get(sound.id) ?? sound;
     if (picked.length > 1 && selected.has(sound.id)) return selectionMenu();
@@ -346,6 +369,7 @@
       },
       { label: t("sound.openEditor"), icon: "wave", run: () => openEditor(sound.id) },
       { label: t("sound.trim"), icon: "scissors", run: () => (app.sheet = { type: "edit", sound: sound.id }) },
+      ...effectItems([now]),
       {
         label: now.favorite ? t("sound.unfavorite") : t("sound.favorite"),
         icon: now.favorite ? "heartFull" : "heart",
@@ -404,6 +428,7 @@
         run: () => change(ids, { favorite: !loved }),
       },
       { label: t("sound.duplicate"), icon: "copy", divided: true, run: () => duplicate(ids) },
+      ...effectItems(picked),
       { label: t("sound.copyFile"), icon: "copy", note: "Ctrl C", run: () => copyFiles(ids) },
       { label: t("action.export"), icon: "upload", run: () => exportSounds(ids) },
       ...(picked.some((sound) => sound.hotkey) ? [{ label: t("bulk.removeHotkeys"), icon: "keyboard" as const, run: () => change(ids, { hotkey: null }) }] : []),

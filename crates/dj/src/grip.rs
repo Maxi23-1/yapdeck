@@ -83,9 +83,10 @@ pub enum Grip {
     Brake {
         seconds: f64,
     },
-    /// Thrown backwards.
+    /// Thrown backwards, for so many seconds. `left` goes from 1 to 0 meanwhile.
     Spin {
         left: f64,
+        seconds: f64,
     },
     /// The motor runs backwards.
     Back,
@@ -133,8 +134,8 @@ impl Grip {
                 }
                 Move::Speed((speed - TICK / *seconds).max(0.0))
             }
-            Self::Spin { left } => {
-                *left -= TICK / 0.95;
+            Self::Spin { left, seconds } => {
+                *left -= TICK / *seconds;
                 if *left <= 0.0 {
                     return Move::Stop;
                 }

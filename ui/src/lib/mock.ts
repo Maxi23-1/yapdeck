@@ -155,10 +155,10 @@ const table: { [K in keyof Commands]?: (args: Commands[K][0]) => unknown } = {
     playing = [...playing.filter((item) => item.sound !== sound), { id: nextId++, sound, position: 0, duration: found.duration, paused: false, looping: false, at: now() }];
     emit("playing", advance());
   },
-  try_play: async ({ edit }) => {
+  try_play: async ({ edit, from: at }) => {
     await new Promise((resolve) => setTimeout(resolve, 200));
     const [from, to] = [edit.start, edit.end ?? 8];
-    playing = [...playing.filter((item) => item.sound !== "try-edit"), { id: nextId++, sound: "try-edit", position: from, duration: to, paused: false, looping: false, at: now() - from }];
+    playing = [...playing.filter((item) => item.sound !== "try-edit"), { id: nextId++, sound: "try-edit", position: at || from, duration: to, paused: false, looping: false, at: now() - (at || from) }];
     emit("playing", advance());
   },
   try_change: ({ edit }) => console.info("change", edit.pitch, edit.speed, edit.effects.length),

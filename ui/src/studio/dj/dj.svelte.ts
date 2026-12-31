@@ -63,7 +63,7 @@ class StudioDj {
   progress = (media: Id) => stems.busy[guest(media)] ?? 0;
 
   #names = (): Record<string, string> =>
-    Object.fromEntries((["effects", "riser", "fall", "roll", "impact", "groove", "stutter", "tape", "tease"] as const).map((key) => [key, t(`studio.dj.sound.${key}`)]));
+    Object.fromEntries((["effects", "riser", "fall", "roll", "impact", "groove", "stutter", "tape", "tease", "echo", "spin", "heart", "siren"] as const).map((key) => [key, t(`studio.dj.sound.${key}`)]));
 
   /** The project as it was before the last action, with everything else as it is now. */
   #before = (tracks: Track[]): Project => ({ ...studio.project!, tracks });

@@ -3,6 +3,7 @@
 
 import { app } from "../lib/state.svelte";
 import type { Side } from "./api";
+import { togglePart } from "./loud";
 import { act, decks, load, mix } from "./decks.svelte";
 import { freeSide } from "./rules";
 
@@ -36,7 +37,7 @@ for (const side of [0, 1] as const) {
   add(`back${side}`, keys.back, once(() => act({ do: "skip", deck: on(), beats: -4 })));
   add(`ahead${side}`, keys.ahead, once(() => act({ do: "skip", deck: on(), beats: 4 })));
   add(`bass${side}`, keys.bass, once(() => act({ do: "band", deck: on(), band: 0, value: toFull(deck().bands[0]) })));
-  add(`voice${side}`, keys.voice, once(() => act({ do: "part", deck: on(), part: 0, value: toFull(deck().parts[0]) })));
+  add(`voice${side}`, keys.voice, once(() => togglePart(on(), 0)));
   keys.hot.split(" ").forEach((code, index) => add(`hot${side}${index}`, code, once(() => act({ do: "hot", deck: on(), index }))));
 }
 const slide = (by: number) => act({ do: "fader", value: Math.min(1, Math.max(0, decks.state.fader + by)) });

@@ -3,7 +3,7 @@
 use super::{
     edit::{is_effect, Edit, Moves},
     lines,
-    sounds::{step, Recipe},
+    sounds::{step, Recipe, Turn},
     style::breath,
     tune::{song_of, Run, Tune, BAR},
     whole, Error, Extra, Names, Note, Songs,
@@ -34,7 +34,26 @@ pub enum Kind {
     Tape,
     /// It seems to land, stops, and lands for real.
     Double,
+    /// The song sinks under water.
+    Filter,
+    /// The song gets lost in its own echo.
+    Echo,
+    /// The record is thrown backwards.
+    Spin,
+    /// A fast rhythm is cut into the song.
+    Gate,
+    /// The song goes far away, and a heart beats faster and faster.
+    Heart,
+    /// A siren wails above the song.
+    Siren,
 }
+
+/// Sixteenths of a bar that a gate lets through. Off the beat, so that it drives.
+const GATE: [bool; 16] = {
+    const O: bool = false;
+    const X: bool = true;
+    [X, O, X, X, O, X, X, O, X, O, X, X, O, X, X, X]
+};
 
 /// What the user wants.
 #[derive(Clone, Debug, Deserialize)]
@@ -307,7 +326,7 @@ pub fn drop(
                 on.push((time(since + done), time(since + done + step)));
                 done += step;
             }
-            let recipe = stutter(&edit, &every, &on);
+            let recipe = again(&edit, &every, &on, "stutter", 1.0);
             edit.sound(recipe, time(since), 0.95);
             moves.bass = lifted(&steady);
             edit.build(&tune, landing, beats, quiet, 0.5, 0.0);
@@ -324,7 +343,7 @@ pub fn drop(
         Kind::Tape => {
             let length = 3f64.min(beats - quiet);
             let since = end - length;
-            let recipe = edit.bounce(&every, time(since), time(end), "tape", true);
+            let recipe = edit.bounce(&every, time(since), time(end), "tape", Turn::Stops);
             edit.sound(recipe, time(since), 1.0);
             moves.volume = gone(&[], since, beats);
             moves.bass = lifted(&steady);
@@ -344,10 +363,91 @@ pub fn drop(
                 (beats - EDGE, 0.55),
                 (beats - EDGE / 4.0, 0.0),
             ]);
-            let recipe = edit.bounce(&every, at, time(beats + taste), "tease", false);
+            let recipe = edit.bounce(&every, at, time(beats + taste), "tease", Turn::Steady);
             edit.sound(recipe, time(fake), 0.95);
             edit.sound(Recipe::Impact { deep: false }, time(fake), 0.55);
             edit.build(&tune, landing - rest, fake, hush, 0.9, 0.5);
+        }
+        Kind::Filter => {
+            // Down at once, and then deeper and deeper.
+            moves.volume = gone(&thinner[..1], end, beats);
+            moves.sweep = line(&[
+                (0.0, 0.0),
+                (beats / 8.0, -0.34),
+                (end, -0.74),
+                (beats - EDGE, -0.74),
+                (beats - EDGE / 4.0, 0.0),
+            ]);
+            moves.bass = lifted(&steady);
+            edit.build(&tune, landing, beats, quiet, 0.5, 0.0);
+        }
+        Kind::Echo => {
+            const APART: f64 = 0.75;
+            let since = (end - 3.0).max(end / 2.0);
+            let count = ((end - since) / APART).ceil() as usize;
+            let on: Vec<_> = (0..count)
+                .map(|n| since + n as f64 * APART)
+                .map(|from| (time(from), time((from + 0.5).min(end))))
+                .collect();
+            let recipe = again(&edit, &every, &on, "echo", 0.62);
+            edit.sound(recipe, time(since), 1.0);
+            moves.volume = gone(&thinner[..1], since, beats);
+            moves.bass = lifted(&steady);
+            edit.build(&tune, landing, beats, quiet, 0.6, 0.0);
+        }
+        Kind::Spin => {
+            let since = end - 1.5f64.min(end / 2.0);
+            let long = time(end) - time(since);
+            let recipe = edit.bounce(&every, time(since) - long, time(since), "spin", Turn::Back);
+            edit.sound(recipe, time(since), 1.0);
+            moves.volume = gone(&thinner[..1], since, beats);
+            moves.bass = bass(beats * 0.4, since);
+            edit.build(&tune, landing, beats, quiet, 0.7, 0.4);
+        }
+        Kind::Gate => {
+            let mut open = vec![(0.0, 1.0)];
+            for step in 0..(end * 4.0).round() as usize {
+                let at = step as f64 / 4.0;
+                let long = 0.2 - 0.08 * at / end;
+                if GATE[step % 16] {
+                    let ways = [
+                        (0.0, 0.0),
+                        (EDGE / 2.0, 1.0),
+                        (long, 1.0),
+                        (long + EDGE, 0.0),
+                    ];
+                    // The first one is open already.
+                    let ways = if step == 0 { &ways[2..] } else { &ways[..] };
+                    open.extend(ways.iter().map(|(after, level)| (at + after, *level)));
+                }
+            }
+            moves.volume = gone(&open, end, beats);
+            moves.bass = bass(beats * 0.3, beats * 0.7);
+            moves.sweep = swept(0.34);
+            edit.build(&tune, landing, beats, quiet, 0.8, 0.0);
+        }
+        Kind::Heart => {
+            let away = (beats / 4.0).min(2.0);
+            moves.volume = gone(&[(0.0, 1.0), (away, 0.55), (end - 0.1, 0.35)], end, beats);
+            moves.sweep = line(&[
+                (0.0, 0.0),
+                (away, -0.45),
+                (end, -0.56),
+                (beats - EDGE, -0.56),
+                (beats - EDGE / 4.0, 0.0),
+            ]);
+            moves.bass = lifted(&steady);
+            let beat = (time(end) - from) / end;
+            edit.sound(Recipe::Heart { beats: end, beat }, from, 0.9);
+            edit.build(&tune, landing, beats, quiet, 0.3, 0.0);
+        }
+        Kind::Siren => {
+            moves.volume = gone(&[(0.0, 1.0), (end - 0.1, 0.65)], end, beats);
+            moves.bass = bass(beats * 0.2, beats * 0.6);
+            moves.sweep = swept(0.42);
+            let beat = (time(end) - from) / end;
+            edit.sound(Recipe::Siren { beats: end, beat }, from, 0.8);
+            edit.build(&tune, landing, beats, quiet, 0.35, 0.55);
         }
     }
     let on_time = |line: Line| -> Line {
@@ -391,23 +491,26 @@ pub fn drop(
     })
 }
 
-/// The beginning of a stretch again and again, each time for as long as one of `on` lasts.
-fn stutter(edit: &Edit, run: &Run, on: &[(f64, f64)]) -> Recipe {
+/// The beginning of a stretch again and again, each time for as long as one of `on` lasts, and
+/// each time at `less` of its level before.
+fn again(edit: &Edit, run: &Run, on: &[(f64, f64)], key: &'static str, less: f32) -> Recipe {
     let first = on[0].0;
     let end = on[on.len() - 1].1;
     let again = |track: &Track| {
         let mut clips = Vec::new();
         for clip in track.clips.iter().filter(|clip| run.ids.contains(&clip.id)) {
-            for (from, to) in on {
+            for (n, (from, to)) in on.iter().enumerate() {
                 let (a, b) = (first - clip.start, first - clip.start + to - from);
                 if a < 0.0 || b > clip.length {
                     continue;
                 }
+                let piece = lines::slice(clip, a, b);
                 clips.push(Clip {
                     id: String::new(),
                     name: String::new(),
                     start: from - first,
-                    ..lines::slice(clip, a, b)
+                    gain: piece.gain * less.powi(n as i32),
+                    ..piece
                 });
             }
         }
@@ -424,11 +527,11 @@ fn stutter(edit: &Edit, run: &Run, on: &[(f64, f64)]) -> Recipe {
         })
     };
     Recipe::Bounce {
-        key: "stutter",
+        key,
         project: Box::new(Project {
             tracks: edit.project.tracks.iter().filter_map(again).collect(),
             ..Project::default()
         }),
-        stops: false,
+        turn: Turn::Steady,
     }
 }

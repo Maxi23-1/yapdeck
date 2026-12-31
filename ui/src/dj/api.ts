@@ -12,7 +12,7 @@ export const STYLES = [
   "epic", "doubledrop", "acapella", "drums", "chop", "loop", "wash", "tape",
   "smooth", "filter", "singer", "echo", "riser", "brake", "spin", "cut", "fade",
 ] as const;
-export const DROPS = ["riser", "snare", "stutter", "vocal", "tape", "double"] as const;
+export const DROPS = ["riser", "snare", "stutter", "vocal", "tape", "double", "filter", "echo", "spin", "gate", "heart", "siren"] as const;
 export type DropKind = (typeof DROPS)[number];
 export type EffectName = (typeof EFFECTS)[number];
 export type Style = (typeof STYLES)[number];

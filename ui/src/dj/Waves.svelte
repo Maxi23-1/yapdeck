@@ -67,7 +67,7 @@
       }
       // Quieter songs step back, but never out of sight.
       const { weave } = decks.state;
-      const wanted = weave ? Number(weave.parts.includes(side)) : share(side, decks.state.fader) * deck.volume;
+      const wanted = weave ? Number(weave.parts.includes(side)) : share(side, decks.state.fader) * Math.min(1, deck.volume);
       shares[side] += (wanted - shares[side]) * 0.2;
       if (decks.clocks[side].busy(time) || Math.abs(wanted - shares[side]) > 0.01) more = true;
       ctx.globalAlpha = deck.playing || deck.touched ? 0.34 + 0.66 * Math.min(1, shares[side] * 1.42) : 0.62;

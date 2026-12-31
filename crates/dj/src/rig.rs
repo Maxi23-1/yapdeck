@@ -2,7 +2,7 @@
 //! files of their own: [`crate::mix`], [`crate::drop`], [`crate::weave`] and [`crate::auto`].
 
 use crate::{
-    action::{Action, AutoState, BlendState, DeckState, DropKind, Side, State, DECKS},
+    action::{Action, AutoState, BlendState, DeckState, DropKind, Side, State, DECKS, LOUDEST},
     auto::Plan,
     bin::{Bin, Waste},
     blend::Hands,
@@ -53,6 +53,7 @@ pub struct Rig {
     pub sampler: Sampler,
     mashup: Player,
     ceiling: Ceiling,
+    ears: Ceiling,
     level: f32,
     /// Seconds each deck has been heard since it came in.
     pub played: [f64; DECKS],
@@ -93,6 +94,7 @@ impl Rig {
             sampler: Sampler::default(),
             mashup: Player::new(),
             ceiling: Ceiling::new(),
+            ears: Ceiling::new(),
             level: 0.0,
             played: [0.0; DECKS],
             grids: [0; DECKS],
@@ -202,7 +204,9 @@ impl Rig {
     fn loudest(&self, which: impl Fn(Side) -> bool) -> Option<Side> {
         let level = |side: Side| {
             let deck = &self.decks[side];
-            let share = self.shares(self.fader.set)[side % 2] * deck.volume.set * deck.mix.gain.set;
+            // Somebody who is turned up has not taken over.
+            let volume = deck.volume.set.min(1.0);
+            let share = self.shares(self.fader.set)[side % 2] * volume * deck.mix.gain.set;
             // Of two that are equal, the one that sets the pace.
             share + if side == self.leader { 0.05 } else { 0.0 }
         };
@@ -399,7 +403,7 @@ impl Rig {
             Drag { by, .. } => target.drag(by),
             LetGo { slip, speed, .. } => target.let_go(slip, speed),
             Brake { .. } => target.brake(1.1),
-            Spin { .. } => target.spin_back(),
+            Spin { .. } => target.spin_back(0.95),
             Reverse { on: true, .. } => target.reverse(),
             Scratch { on: true, .. } => target.scratch(),
             Reverse { .. } | Scratch { .. } => target.end_trick(),
@@ -407,7 +411,7 @@ impl Rig {
                 effect, on, amount, ..
             } => target.rack.set(effect, on, amount),
             EffectBeats { beats, .. } => target.rack.beats = beats.clamp(0.0625, 4.0),
-            Volume { value, .. } => target.volume.set = value.clamp(0.0, 1.0),
+            Volume { value, .. } => target.volume.set = value.clamp(0.0, LOUDEST),
             Band { band, value, .. } => {
                 if let Some(knob) = target.bands.get_mut(band) {
                     knob.set = value.clamp(0.0, 2.0);
@@ -416,7 +420,7 @@ impl Rig {
             Sweep { value, .. } => target.sweep.set = value.clamp(-1.0, 1.0),
             Part { part, value, .. } => {
                 if let Some(knob) = target.parts.get_mut(part) {
-                    knob.set = value.clamp(0.0, 1.5);
+                    knob.set = value.clamp(0.0, LOUDEST);
                 }
             }
             Trim { value, .. } => {
@@ -600,8 +604,9 @@ impl Rig {
         // What is previewed stands out from what everybody hears.
         let (under, over) = if any_preview { (0.4, 0.85) } else { (1.0, 0.0) };
         for (ear, frame) in ears.iter_mut().zip(main.iter()) {
-            *ear = [0, 1].map(|side| (frame[side] * under + ear[side] * over).clamp(-1.0, 1.0));
+            *ear = [0, 1].map(|side| frame[side] * under + ear[side] * over);
         }
+        self.ears.process(ears);
     }
 
     /// Nobody presses play to hear nothing: if this deck would be the only one, the crossfader

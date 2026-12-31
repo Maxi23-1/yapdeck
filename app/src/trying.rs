@@ -72,7 +72,8 @@ impl App {
         }
     }
 
-    /// Plays it from the start of the edit. Slow only if it is not ready yet.
+    /// Plays it from a moment of the recording, or from the start of the edit if that is outside of
+    /// it. Slow only if it is not ready yet.
     pub fn try_play(
         &self,
         id: &str,
@@ -80,6 +81,7 @@ impl App {
         edit: ClipEdit,
         looped: bool,
         to_others: bool,
+        from: f32,
     ) -> Result<()> {
         let mut tried = lock(&self.tried);
         self.get_ready(&mut tried, id, song)?;
@@ -93,7 +95,7 @@ impl App {
             sound: TRIED.to_owned(),
             path: PathBuf::new(),
             gain: tried.gain * volume,
-            start: 0.0,
+            start: from.max(0.0),
             looping: false,
             to_monitor: true,
             to_mic: to_others && self.reaches_others(),

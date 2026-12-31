@@ -1,10 +1,12 @@
 <script lang="ts">
   // The effect chain, for live voices and for sound files alike.
   import type { EffectConfig, ParamSpec } from "../lib/api";
+  import { copied, copyEffects, joined, PLAIN } from "../lib/copied.svelte";
   import { chainOf } from "../lib/effects";
   import { maybe, number, t } from "../lib/i18n.svelte";
   import { openMenu, type MenuItem } from "../lib/menu.svelte";
   import { app } from "../lib/state.svelte";
+  import CopyEffects from "./CopyEffects.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
   import Select from "./Select.svelte";
   import Slider from "./Slider.svelte";
@@ -17,6 +19,7 @@
     ontoggle,
     inviting = false,
     looks = true,
+    whole = false,
   }: {
     chain: EffectConfig[];
     /** Effects were added, removed or moved. */
@@ -28,6 +31,8 @@
     inviting?: boolean;
     /** Offers whole combinations as well. */
     looks?: boolean;
+    /** There is more to it than the chain, so whoever uses this copies and pastes by itself. */
+    whole?: boolean;
   } = $props();
 
   const GROUPS: Record<string, IconName> = {
@@ -113,6 +118,9 @@
   }
 </script>
 
+{#if !whole && (chain.length || copied())}
+  <div class="top"><CopyEffects sound={{ ...PLAIN, effects: chain }} onpaste={(held) => onchange(joined(chain, chainOf(held), held.single))} /></div>
+{/if}
 {#if inviting && !chain.length}
   <div class="all">
     {#each groups as group (group.icon)}
@@ -138,6 +146,9 @@
             }}><Icon name="grip" size={17} /></button
           >
           <h3 class="grow clip" title={info?.about}>{effectName(effect.kind)}</h3>
+          <button class="copy" aria-label={t("effects.copyOne", { name: effectName(effect.kind) })} title={t("effects.copyOne", { name: effectName(effect.kind) })} onclick={() => copyEffects({ effects: [effect] }, true)}>
+            <Icon name="copy" size={15} />
+          </button>
           <button class="remove" aria-label={t("chain.remove", { name: effectName(effect.kind) })} onclick={() => onchange(chain.filter((_, at) => at !== index))}>
             <Icon name="close" size={15} />
           </button>
@@ -178,6 +189,9 @@
 {/if}
 
 <style>
+  .top {
+    margin-bottom: 10px;
+  }
   .all {
     columns: 250px;
     column-gap: 12px;
@@ -240,6 +254,7 @@
     font-weight: 680;
   }
   .grip,
+  .copy,
   .remove {
     display: grid;
     place-items: center;
@@ -253,14 +268,16 @@
     cursor: grab;
     touch-action: none;
   }
+  .copy,
   .remove {
     opacity: 0;
   }
-  article:hover .remove,
-  .remove:focus-visible {
+  article:hover :is(.copy, .remove),
+  :is(.copy, .remove):focus-visible {
     opacity: 1;
   }
   .grip:hover,
+  .copy:hover,
   .remove:hover {
     color: var(--text);
   }
