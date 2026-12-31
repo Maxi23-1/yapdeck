@@ -6,6 +6,7 @@ use crate::{
     fit::{clash, groove, turned, Harmony},
     lanes::has_drums,
     plan::Kind,
+    shape::QUIET,
     study::{db, BASS, DRUMS, REST},
     view::{Bars, View, GEM},
     MOST_SONGS,
@@ -193,6 +194,8 @@ struct State {
     /// Who sang last, and for how many bars without giving way to another one.
     singer: Option<usize>,
     held: usize,
+    /// Seconds since anybody sang.
+    quiet: f64,
 }
 
 /// What a slot asks for, as far as it matters for what can fill it.
@@ -599,6 +602,11 @@ impl Search<'_> {
                 };
             }
         }
+        let is_edge = matches!(next.slot.kind, Kind::Intro | Kind::Outro);
+        if next.slot.voice.is_none() && !is_edge && state.quiet + self.seconds(next) > QUIET {
+            // What is left out here and what nobody was asked to sing there add up.
+            score -= 0.8;
+        }
         if let Some(song) = next.slot.voice {
             let again = overlap(&state.voices[song], next.voice, next.slot.bars);
             score -= self.worn(state, next, song);
@@ -737,6 +745,10 @@ impl Search<'_> {
         (0.07 * long(same + bars, 8.0)).min(0.25) + (0.04 * long(alike + bars, 16.0)).min(0.12)
     }
 
+    fn seconds(&self, cell: &Cell) -> f64 {
+        cell.slot.bars as f64 * 240.0 / self.cast.acts[cell.slot.act].bpm
+    }
+
     /// Whether whoever sings just now is in the middle of a sentence.
     fn is_cut(&self, state: &State) -> bool {
         let exit = state.cells.last().and_then(|last| {
@@ -815,6 +827,7 @@ impl Search<'_> {
                 .collect(),
             singer: None,
             held: 0,
+            quiet: 0.0,
         }];
         for (number, slot) in slots.iter().enumerate() {
             let number = number as u64;
@@ -909,6 +922,10 @@ impl Search<'_> {
                     None => 0,
                 };
                 state.singer = cell.slot.voice.or(state.singer);
+                state.quiet = match cell.slot.voice {
+                    Some(_) => 0.0,
+                    None => state.quiet + self.seconds(&cell),
+                };
                 if let Some(song) = cell.slot.voice {
                     let like = self.view(song).like(true, cell.voice, slot.bars);
                     mark(&mut state.voices[song], &like);

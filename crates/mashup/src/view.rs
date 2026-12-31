@@ -59,9 +59,42 @@ pub const GEM: usize = 8;
 const SENTENCE: f64 = 0.42;
 const BREATH: f64 = 0.1;
 
+/// The lines of a singer, without those that hardly anybody hears in the song itself: a chopped
+/// sound of a drop, or a breath, that was taken for a voice. On their own and made as loud as a
+/// voice they are nothing but noises.
+fn clear(lines: &[Line]) -> Vec<Line> {
+    /// Decibels below what is usual in the song.
+    const FAINT: f32 = 8.0;
+    /// Seconds of silence around what stands on its own.
+    const ALONE: f64 = 0.3;
+    /// Seconds after which it is somebody who whispers a verse.
+    const LONG: f64 = 8.0;
+    /// Seconds after which it is no longer the same passage.
+    const APART: f64 = 6.0;
+    let least = high(lines.iter().map(|line| line.loud), 0.8) - FAINT;
+    let runs: Vec<&[Line]> = lines.chunk_by(|a, b| b.from - a.to < ALONE).collect();
+    let is_faint = |run: &&[Line]| run.iter().all(|line| line.loud < least);
+    let passages = runs.chunk_by(|a, b| {
+        is_faint(a) == is_faint(b) && (!is_faint(a) || b[0].from - a[a.len() - 1].to < APART)
+    });
+    let sung = |runs: &&[&[Line]]| {
+        let lines = runs.iter().flat_map(|run| run.iter());
+        !is_faint(&runs[0]) || lines.map(|line| line.to - line.from).sum::<f64>() > LONG
+    };
+    passages
+        .filter(sung)
+        .flatten()
+        .copied()
+        .flatten()
+        .copied()
+        .collect()
+}
+
 pub struct View<'a> {
     pub song: &'a Song,
     pub details: &'a Details,
+    /// What is sung, without what is only left of a voice between the drums.
+    pub lines: Vec<Line>,
     /// Beats counted for each beat of the song: 0.5, 1 or 2.
     pub times: f32,
     /// Whether its singer is used. If not, an instrument carries its melody.
@@ -178,6 +211,7 @@ impl<'a> View<'a> {
             (details.beats.clone(), downbeat)
         };
 
+        let lines = clear(&details.lines);
         let ticks = details.ticks.get(downbeat * TICKS..).unwrap_or(&[]);
         let bars: Vec<Bar> = ticks
             .chunks_exact(ticks_in_bar)
@@ -204,7 +238,7 @@ impl<'a> View<'a> {
                 let (from, to) = (first + n * 4, first + n * 4 + 4);
                 if let (Some(from), Some(to)) = (beats.get(from), beats.get(to)) {
                     let sung = |line: &Line| (line.to.min(*to) - line.from.max(*from)).max(0.0);
-                    bar.sung = (details.lines.iter().map(sung).sum::<f64>() / (to - from)) as f32;
+                    bar.sung = (lines.iter().map(sung).sum::<f64>() / (to - from)) as f32;
                 }
                 bar
             })
@@ -213,6 +247,7 @@ impl<'a> View<'a> {
         let mut view = Self {
             song,
             details,
+            lines,
             times,
             sings,
             beats,
@@ -279,7 +314,7 @@ impl<'a> View<'a> {
 
     /// The bar line after which nobody sings any more. Nothing if nobody does.
     pub fn last_word(&self) -> Option<usize> {
-        let line = self.details.lines.last().filter(|_| self.sings)?;
+        let line = self.lines.last().filter(|_| self.sings)?;
         let bars = (self.beat_at(line.to) - self.first as f64 - 2.0) / 4.0;
         Some((bars.ceil().max(0.0) as usize).min(self.len()))
     }
@@ -367,7 +402,7 @@ impl<'a> View<'a> {
         const PAUSE: f64 = 0.2;
         let power = |line: &Line| 10f32.powf(line.loud / 10.0) * (line.to - line.from) as f32;
         let mut phrases: Vec<(usize, Line, f32, f64)> = Vec::new();
-        for (n, line) in self.details.lines.iter().enumerate() {
+        for (n, line) in self.lines.iter().enumerate() {
             let long = line.to - line.from;
             match phrases.last_mut() {
                 Some(last) if line.from - last.1.to < PAUSE => {
@@ -385,6 +420,63 @@ impl<'a> View<'a> {
         phrases.into_iter().map(whole).collect()
     }
 
+    /// What can stand on its own and be understood by somebody who has not heard anything yet: it
+    /// begins where the song says something new, and it is said to the end. With the number of its
+    /// first line, and how well it does that.
+    pub fn calls(&self) -> Vec<(usize, Line, f32)> {
+        /// Beats that it may take.
+        const LEAST: f64 = 2.0;
+        const MOST: f64 = 9.0;
+        let lines = &self.lines;
+        let air = |next: usize| match (next.checked_sub(1), lines.get(next)) {
+            (Some(last), Some(next)) => {
+                let pause = next.from - lines[last].to;
+                ((pause - BREATH) / (SENTENCE - BREATH)).clamp(0.0, 1.0) as f32
+            }
+            _ => 1.0,
+        };
+        // How much a phrase of the song begins with a word, which may come a little early.
+        let opens = |line: &Line| {
+            let at = self.beat_at(line.from) - self.first as f64;
+            let bar = ((at + 0.5) / 4.0).round().max(0.0);
+            let off = at - bar * 4.0;
+            match self.since.get(bar as usize).map(|since| since % 8) {
+                Some(_) if !(-2.0..=1.5).contains(&off) => -0.1,
+                Some(0) => 0.5,
+                Some(4) => 0.35,
+                Some(2 | 6) => 0.1,
+                _ => -0.3,
+            }
+        };
+        let mut calls = Vec::new();
+        for (n, first) in lines.iter().enumerate() {
+            // A pause says more about it than the place in the bar.
+            let begins = 0.65 * air(n) + 0.8 * opens(first);
+            if begins < 0.45 {
+                continue;
+            }
+            let from = self.beat_at(first.from);
+            let best = (n..lines.len())
+                .map(|last| (last, self.beat_at(lines[last].to) - from))
+                .take_while(|(_, beats)| *beats <= MOST)
+                .filter(|(last, beats)| *beats >= LEAST && air(last + 1) > 0.33)
+                .map(|(last, beats)| (last, air(last + 1) + 0.05 * beats as f32))
+                .max_by(|a, b| a.1.total_cmp(&b.1));
+            let Some((last, _)) = best else { continue };
+            let said = &lines[n..=last];
+            let power = |line: &Line| 10f32.powf(line.loud / 10.0) * (line.to - line.from) as f32;
+            let long: f64 = said.iter().map(|line| line.to - line.from).sum();
+            let sum: f32 = said.iter().map(power).sum();
+            let whole = Line {
+                from: first.from,
+                to: lines[last].to,
+                loud: 10.0 * (sum / long as f32).max(1e-9).log10(),
+            };
+            calls.push((n, whole, 0.6 * begins + 0.4 * air(last + 1)));
+        }
+        calls
+    }
+
     /// The line that ends the sentence which is being sung at the end of a bar, unless that takes
     /// too long to wait for.
     pub fn sentence_end(&self, bar: usize) -> Option<usize> {
@@ -392,7 +484,7 @@ impl<'a> View<'a> {
         const PAUSE: f64 = 0.3;
         /// Beats that it may take.
         const MOST: f64 = 14.0;
-        let lines = &self.details.lines;
+        let lines = &self.lines;
         let until = self.bar_beat(bar) + MOST;
         let is_end = |line: &usize| {
             let next = lines.get(line + 1);
@@ -408,7 +500,7 @@ impl<'a> View<'a> {
         const PAUSE: f64 = 0.2;
         /// Beats that may stay without a voice.
         const MOST: f64 = 8.0;
-        let lines = &self.details.lines;
+        let lines = &self.lines;
         let from = self.bar_beat(bar) - MOST;
         let is_end = |line: &usize| lines[line + 1].from - lines[*line].to >= PAUSE;
         let line = (0..self.exits[bar]?.line).rev().find(is_end)?;
@@ -779,7 +871,7 @@ impl<'a> View<'a> {
 
     fn find_edges(&mut self) {
         let count = self.len();
-        let lines = &self.details.lines;
+        let lines = &self.lines;
         let in_beats: Vec<(f64, f64)> = lines
             .iter()
             .map(|line| (self.beat_at(line.from), self.beat_at(line.to)))
@@ -892,5 +984,29 @@ impl<'a> View<'a> {
         } else {
             REST
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_left_of_a_voice_is_not_sung() {
+        let line = |from: f64, to: f64, loud: f32| Line { from, to, loud };
+        let verse = |from: f64, loud: f32| {
+            (0..8).map(move |n| line(from + n as f64 * 2.0, from + n as f64 * 2.0 + 1.5, loud))
+        };
+        let mut lines: Vec<Line> = verse(0.0, -14.0).collect();
+        // Chopped sounds of a drop, far from everything else.
+        lines.extend([line(40.0, 43.0, -23.0), line(44.0, 45.0, -24.5)]);
+        // A last word that fades away belongs to its sentence.
+        lines.extend([line(50.0, 52.0, -13.0), line(52.02, 53.0, -24.0)]);
+        // Somebody who whispers for a whole verse means it.
+        lines.extend(verse(70.0, -25.0));
+        let left = clear(&lines);
+        assert_eq!(left.len(), lines.len() - 2);
+        assert!(left.iter().all(|line| !(40.0..46.0).contains(&line.from)));
+        assert!(clear(&[]).is_empty());
     }
 }

@@ -697,7 +697,7 @@ impl<'a> Lanes<'a> {
     /// sentence is not begun.
     pub fn last_words(&self, player: usize, cell: usize, bar: usize) -> Option<(usize, f64)> {
         let view = self.view(player);
-        let lines = &view.details.lines;
+        let lines = &view.lines;
         let exit = view.exits[bar]?;
         let end = self.starts[cell];
         let to_beat = |time: f64| view.beat_at(time) - view.bar_beat(bar) + end;
@@ -772,7 +772,7 @@ impl<'a> Lanes<'a> {
             let (Some(entry), Some(exit)) = (view.entries[bar], view.exits[bar + bars]) else {
                 continue;
             };
-            let lines = &view.details.lines;
+            let lines = &view.lines;
             if exit.line < entry.line {
                 continue;
             }

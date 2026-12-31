@@ -505,6 +505,41 @@ fn fit(parts: &mut Vec<Part>, taste: &Taste, seconds: &dyn Fn(&Part) -> f64) {
     }
 }
 
+/// Seconds without a voice after which everybody waits for one.
+pub const QUIET: f64 = 26.0;
+
+/// A build-up and its drop may do without a voice, but not for so long that everybody forgets that
+/// somebody was singing.
+fn waits(parts: &mut [Part], seconds: &dyn Fn(&Part) -> f64) {
+    for at in 1..parts.len() {
+        let (last, next) = (parts[at - 1], parts[at]);
+        let mut before = match last.sung {
+            Sung::Nobody => last.bars,
+            Sung::Until(to) => last.bars.saturating_sub(to),
+            _ => continue,
+        };
+        let Sung::From(mut after) = next.sung else {
+            continue;
+        };
+        if last.kind != Kind::Build {
+            continue;
+        }
+        while before as f64 * seconds(&last) + after as f64 * seconds(&next) > QUIET {
+            if before > 4 {
+                before -= 4;
+            } else if after > 4 {
+                after -= 4;
+            } else {
+                break;
+            }
+        }
+        if before < last.bars {
+            parts[at - 1].sung = Sung::Until(last.bars - before);
+        }
+        parts[at].sung = Sung::From(after);
+    }
+}
+
 /// The sections of a mashup with this cast.
 pub fn sections(taste: &Taste, cast: &Cast, variant: usize) -> Vec<Part> {
     let scenes = cast.scenes.len();
@@ -535,6 +570,8 @@ pub fn sections(taste: &Taste, cast: &Cast, variant: usize) -> Vec<Part> {
             first.sung = Sung::From(8);
         }
     }
+    let bar = |part: &Part| seconds(part) / part.bars as f64;
+    waits(&mut parts, &bar);
     if taste.drop_kind == Some(DropKind::Double) {
         double(&mut parts, scenes);
     }
@@ -801,6 +838,34 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn nobody_waits_forever_for_a_voice() {
+        let silent = |parts: &[Part]| {
+            let before = match parts[0].sung {
+                Sung::Until(to) => parts[0].bars - to,
+                _ => parts[0].bars,
+            };
+            let Sung::From(after) = parts[1].sung else {
+                panic!("{parts:?}");
+            };
+            (before, after)
+        };
+        // Beats in a minute, how the build-up is sung, and bars without a voice before and after.
+        for (bpm, sung, wanted) in [
+            (128.0, Sung::Until(8), (4, 8)),
+            (174.0, Sung::Until(8), (8, 8)),
+            (90.0, Sung::Until(8), (4, 4)),
+            (120.0, Sung::Nobody, (4, 8)),
+        ] {
+            let mut parts = [
+                part(Kind::Build, 16, 0, sung),
+                part(Kind::Drop, 16, 0, Sung::From(8)),
+            ];
+            waits(&mut parts, &|_| 240.0 / bpm);
+            assert_eq!(silent(&parts), wanted, "{bpm} {sung:?}");
         }
     }
 

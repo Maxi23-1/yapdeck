@@ -8,7 +8,7 @@ use crate::{
         bend, between, has_drums, sweep, value_at, words, Ending, Lanes, Span, BRAKE, CLOSED, OFF,
     },
     plan::{Clip, Effect, Kind, Lane, Look, Spot, Stem, Way},
-    study::{lufs, BASS, REST},
+    study::{lufs, Line, BASS, REST},
     wish::{DropKind, Preset, Voices},
 };
 
@@ -556,7 +556,7 @@ impl Dresser<'_> {
             return false;
         };
         let view = base.view(player);
-        let Some(line) = view.details.lines.get(line) else {
+        let Some(line) = view.lines.get(line) else {
             return false;
         };
         let song = base.stage.players[player].song;
@@ -980,16 +980,24 @@ impl Dresser<'_> {
             base.cast.shifts[song] - base.cast.shifts[base.stage.players[cell.slot.music].song];
         let harmony = base.stage.harmony(player, cell.slot.music, by);
         let wanted = base.stand(base.span_at(base.starts[n]));
-        let phrases = view.phrases().into_iter();
+        // Whoever is heard before everybody else has to be understood without what came before.
+        let phrases: Vec<(usize, Line, f32)> = if far {
+            view.calls()
+        } else {
+            let phrases = view.phrases().into_iter();
+            phrases.map(|(at, line)| (at, line, 0.0)).collect()
+        };
         phrases
-            .filter_map(|(at, line)| {
+            .into_iter()
+            .filter_map(|(at, line, whole)| {
                 let from = view.beat_at(line.from);
                 let beats = if is_loose {
                     base.beats(line.to - line.from, gap.0)
                 } else {
                     view.beat_at(line.to) - from
                 };
-                let least = if far { 2.0 } else { 0.8 };
+                // A single shout is over before anybody knows who it was.
+                let least = 2.0;
                 if !(least..=long.min(if far { 9.0 } else { 7.0 })).contains(&beats) {
                     return None;
                 }
@@ -1014,7 +1022,9 @@ impl Dresser<'_> {
                 let hook = view.hook.get(bar).copied().unwrap_or(0.0);
                 let again = used.iter().filter(|x| **x == (player, at)).count() as f32;
                 let loud = ((line.loud - lufs(view.details.voice_top)) / 12.0).min(0.0);
-                let score = 0.5 * (beats / long) as f32 + 0.5 * hook + loud - 0.6 * clash - again
+                let score = 0.5 * (beats / long) as f32 + 0.5 * hook + loud + 0.8 * whole
+                    - 0.6 * clash
+                    - again
                     + 0.3 * share(&[base.taste.seed, 72, n as u64, at as u64]);
                 let (before, after) = (self.pad(0.05, place), self.pad(0.12, place));
                 let clip = Clip {

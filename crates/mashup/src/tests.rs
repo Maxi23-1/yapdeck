@@ -799,11 +799,7 @@ fn everybody_may_finish_what_they_say() {
                 let Some(last) = last else { continue };
                 let own = clip.from + last.1.min(end) - clip.at;
                 let time = view.time(own);
-                let next = view
-                    .details
-                    .lines
-                    .iter()
-                    .find(|line| line.from > time - 0.2);
+                let next = view.lines.iter().find(|line| line.from > time - 0.2);
                 let pause = next.map_or(9.0, |next| next.from - time);
                 assert!(pause > 0.1, "{what}: cut after {last:?}, {pause} s");
                 stops += 1;
@@ -873,6 +869,15 @@ fn what_was_heard_before_is_recognized() {
     for pair in phrases.windows(2) {
         assert!(pair[1].1.from - pair[0].1.to >= 0.2, "{pair:?}");
     }
+    // What is heard before everybody else is a sentence as well, or the end of one.
+    let calls = view.calls();
+    assert!(!calls.is_empty());
+    for (_, line, _) in &calls {
+        let is_end = |other: &(usize, study::Line)| (other.1.to - line.to).abs() < 1e-6;
+        assert!(phrases.iter().any(is_end), "{line:?}");
+    }
+    let calls = calls.iter().map(|(n, line, _)| (*n, *line));
+    let phrases: Vec<(usize, study::Line)> = phrases.iter().copied().chain(calls).collect();
     let mut answers = 0;
     for seed in 0..6 {
         let wish = Wish {
@@ -886,8 +891,8 @@ fn what_was_heard_before_is_recognized() {
             for clip in lane.clips.iter().filter(|clip| clip.beats > 2.1) {
                 let (from, to) = (view.time(clip.from), view.time(clip.from + clip.beats));
                 let near = |(_, line): &&(usize, study::Line)| (line.from - from).abs() < 0.2;
-                let phrase = phrases.iter().find(near);
-                let ends = phrase.is_some_and(|(_, line)| (line.to - to).abs() < 0.3);
+                let mut near = phrases.iter().filter(near);
+                let ends = near.any(|(_, line)| (line.to - to).abs() < 0.3);
                 assert!(ends, "seed {seed}: {from} to {to} s");
                 answers += 1;
             }
